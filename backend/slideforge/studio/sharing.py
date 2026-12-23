@@ -4,6 +4,10 @@ The editor builds the same standalone viewer as the HTML export and uploads it; 
 share directory and served at /s/<token>/. Only that viewer is reachable through a link: its page, styles,
 scripts and pictures, plus a short list of the app's own font and molecule-viewer files. Nothing of the editor,
 its API or other presentations is. Stopping sharing deletes the link and its files.
+
+A bundle's scripts are whatever the uploader sent, and /s/ is on the app's own address: run there as the app itself,
+a crafted bundle could use the API as whoever opened the link. So shared files are sandboxed (SHARE_SANDBOX): the
+browser gives the page an origin of its own, without the app's cookies.
 """
 
 import io
@@ -50,6 +54,10 @@ SHARE_CSP = "; ".join(
         "form-action 'none'",
     ]
 )
+
+
+# No allow-same-origin: that is what keeps the page away from the app. Links to other sites open in a normal tab.
+SHARE_SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"
 
 
 class BundleError(ValueError):
@@ -160,16 +168,21 @@ def _resolve(token: str, path: str) -> Path:
     return candidate
 
 
-def _with_share_headers(response):
+def _with_share_headers(response, sandbox: bool = True):
     for name, value in SHARE_HEADERS.items():
         response[name] = value
-    if response.get("Content-Type", "").startswith("text/html"):
-        response["Content-Security-Policy"] = SHARE_CSP
+    # On every file, not only HTML: an SVG or XML file opened by its own address runs its scripts too.
+    response["Content-Security-Policy"] = f"{SHARE_CSP}; {SHARE_SANDBOX}" if sandbox else SHARE_CSP
+    if sandbox:
+        # The sandboxed page counts as another site, and fonts and stylesheets are only given to one that is allowed.
+        # Anyone with the link can read these files anyway.
+        response["Access-Control-Allow-Origin"] = "*"
     return response
 
 
-def share_response(token: str, path: str = ""):
-    """The HTTP response for a shared file (used by the web app and the desktop share server)."""
+def share_response(token: str, path: str = "", *, sandbox: bool = True):
+    """The HTTP response for a shared file. ``sandbox=False`` only on an address that serves nothing but shares (the
+    desktop app's tunnel): there is no app there to protect, and YouTube's player does not run in a sandbox."""
     try:
         file_path = _resolve(token, path)
     except Http404:
@@ -180,8 +193,8 @@ def share_response(token: str, path: str = ""):
             "This presentation is not available</h1><p>The link may be wrong, or the owner stopped sharing it."
             "</p></div></body>"
         )
-        return _with_share_headers(HttpResponse(page, status=404, content_type="text/html; charset=utf-8"))
+        return _with_share_headers(HttpResponse(page, status=404, content_type="text/html; charset=utf-8"), sandbox)
     content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
     if content_type.startswith("text/") or content_type in ("application/javascript", "application/json"):
         content_type += "; charset=utf-8"
-    return _with_share_headers(FileResponse(open(file_path, "rb"), content_type=content_type))
+    return _with_share_headers(FileResponse(open(file_path, "rb"), content_type=content_type), sandbox)

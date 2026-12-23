@@ -12,6 +12,7 @@
     "lint:python": "ruff check .",
     "test:async-lifecycle": "node tests/browser/test-async-lifecycle.js",
     "test:regressions": "node tests/browser/test-regressions.js",
+    "test:audit-fixes": "node tests/browser/test-audit-fixes.js",
     "test:recorder": "node tests/browser/test-show-recorder.js",
     "test:desktop": "python3 -m pytest",
     "test:landscape-usability": "node tests/browser/test-landscape-usability.js",

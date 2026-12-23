@@ -1475,6 +1475,21 @@ class ShareLinkTests(TestCase):
             self.assertEqual(stranger.get(path + blocked).status_code, 404, blocked)
         self.assertEqual(stranger.get(self.url).status_code, 401)
 
+    def test_shared_files_are_sandboxed_away_from_the_app(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'
+        path = self.share(_viewer_bundle({"index.html": "x", "assets/a.svg": svg})).json()["path"]
+        for name in ("", "assets/a.svg", "vendor/fonts/fonts.css", "missing.html"):
+            response = Client().get(path + name)
+            policy = response["Content-Security-Policy"]
+            self.assertIn("sandbox allow-scripts", policy, name)
+            self.assertNotIn("allow-same-origin", policy, name)
+            self.assertEqual(response["Access-Control-Allow-Origin"], "*", name)
+            response.close()
+        # A visitor cannot switch it off with a header.
+        page = Client().get(path, headers={"slideforge.share_only": "1", "Slideforge-Share-Only": "1"})
+        self.assertIn("sandbox", page["Content-Security-Policy"])
+        page.close()
+
     def test_publishing_again_replaces_the_shared_copy_and_keeps_the_link(self):
         first = self.share().json()
         second = self.share(_viewer_bundle({"index.html": "version two"}))

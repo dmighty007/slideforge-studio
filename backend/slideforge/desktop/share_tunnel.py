@@ -51,7 +51,7 @@ def share_only_app(environ, start_response):
     from slideforge.desktop.wsgi import application
 
     # Requests arrive with the tunnel's public host name, which the app does not serve; only /s/ gets this far.
-    environ = {**environ, "HTTP_HOST": "127.0.0.1", "SERVER_NAME": "127.0.0.1"}
+    environ = {**environ, "HTTP_HOST": "127.0.0.1", "SERVER_NAME": "127.0.0.1", "slideforge.share_only": True}
     environ.pop("HTTP_X_FORWARDED_HOST", None)
     return application(environ, start_response)
 

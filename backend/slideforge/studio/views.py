@@ -1376,4 +1376,5 @@ def presentation_share(request, presentation_id):
 @require_GET
 def shared_presentation(request, token, path=""):
     """A shared presentation: the read-only viewer and its files. No sign-in; the token is the key."""
-    return sharing.share_response(token, path)
+    # Set by the desktop app's share-only server (share_tunnel.py); a request cannot set it.
+    return sharing.share_response(token, path, sandbox=not request.META.get("slideforge.share_only"))
