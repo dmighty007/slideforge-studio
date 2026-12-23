@@ -320,6 +320,23 @@ async function openEditor(context) {
         assert(/master_/.test(outcome.wanted) && outcome.got === outcome.wanted, `wanted ${outcome.wanted}\n  got    ${outcome.got}`);
     });
 
+    await test("export: uploaded pictures and slide backgrounds travel inside the JSON file", async context => {
+        const page = await openEditor(context);
+        const outcome = await page.evaluate(async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 8;
+            const picture = await new Promise(resolve => canvas.toBlob(resolve));
+            const { url } = await _uploadAssetFile(new File([picture], "a.png", { type: "image/png" }));
+            testSlides([{ background: { type: "image", content: url }, elements: [testBox(url, { type: "image" })] }]);
+            const deck = JSON.parse(JSON.stringify(state));
+            await inlineUploadedFilesForExport(deck);
+            await importPresentationJsonFile(new File([JSON.stringify(deck)], "elsewhere.json"));
+            const [slide] = (await testServerDeck()).state.slides;
+            return { url, found: [slide.background.content, slide.elements[0].content].map(text => text.slice(0, 22)) };
+        });
+        assert(/^\/media\/assets\//.test(outcome.url) && outcome.found.every(text => text === "data:image/png;base64,"), JSON.stringify(outcome));
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

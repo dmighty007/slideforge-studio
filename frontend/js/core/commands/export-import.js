@@ -14,7 +14,7 @@ async function exportJSON() {
     // The deck's name travels with it: an imported deck was named after its file ("deck").
     const title = typeof currentPresentationTitle !== "undefined" && currentPresentationTitle ? String(currentPresentationTitle) : "";
     const deck = JSON.parse(JSON.stringify(state));
-    await inlineUploadedVideosForExport(deck);
+    await inlineUploadedFilesForExport(deck);
     const payload = title ? { title, ...deck } : deck;
     // A file, not a data: link: with videos inside, the text is too long for a link.
     const blobUrl = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
@@ -26,15 +26,17 @@ async function exportJSON() {
     setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
 }
 
-// Uploaded videos go into the JSON file itself: the deck held only their address on this computer
-// (/media/assets/…), so on another install, or the desktop app importing a deck made elsewhere, they were missing
-// ("Unsupported Format"). Opening the file uploads them again (migrateInlineVideoAssets).
-async function inlineUploadedVideosForExport(deck) {
-    const elements = (deck.slides || []).flatMap(slide => slide.elements || []);
-    for (const el of elements) {
-        // Sounds too, the same way.
-        if ((el?.type !== "video" && el?.type !== "audio") || typeof el.content !== "string" || !/^\/media\/assets\//.test(el.content)) continue;
-        const kind = el.type === "audio" ? "audio" : "video";
+// Uploaded files go into the JSON file itself: the deck held only their address on this computer (/media/assets/…),
+// so on another install, or the desktop app importing a deck made elsewhere, they were missing ("Unsupported Format").
+// Pictures too, on the slides and behind them (each page of a PDF opened as slides is one). Opening the file uploads
+// the videos and sounds again (migrateInlineVideoAssets); pictures stay in the deck, as inserted ones do.
+const _UPLOAD_KINDS = { image: ["image", "image/png"], video: ["video", "video/mp4"], audio: ["audio", "audio/mpeg"], pdf: ["application", "application/pdf"] };
+
+async function inlineUploadedFilesForExport(deck) {
+    const holders = (deck.slides || []).flatMap(slide => [slide.background, ...(slide.elements || [])]);
+    for (const el of holders) {
+        if (!Object.hasOwn(_UPLOAD_KINDS, el?.type) || typeof el.content !== "string" || !/^\/media\/assets\//.test(el.content)) continue;
+        const [kind, fallbackType] = _UPLOAD_KINDS[el.type];
         try {
             const response = await fetch(el.content);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -43,12 +45,12 @@ async function inlineUploadedVideosForExport(deck) {
                 const reader = new FileReader();
                 reader.onload = () => resolve(reader.result);
                 reader.onerror = () => reject(reader.error);
-                reader.readAsDataURL(blob.type.startsWith(`${kind}/`) ? blob : blob.slice(0, blob.size, el.localMimeType || (kind === "audio" ? "audio/mpeg" : "video/mp4")));
+                reader.readAsDataURL(blob.type.startsWith(`${kind}/`) ? blob : blob.slice(0, blob.size, el.localMimeType || fallbackType));
             });
             delete el.videoWebm; // a copy on this computer only; the importing app makes its own
             delete el.audioWebm;
         } catch (error) {
-            console.warn("Video kept as a link in the JSON export:", el.content, error);
+            console.warn("File kept as a link in the JSON export:", el.content, error);
         }
     }
 }
