@@ -278,6 +278,21 @@ async function openEditor(context) {
         assert(!cut.length, `cut on save: ${cut}`);
     });
 
+    // The deck inside a viewer bundle of the open project.
+    const viewerDeck = page => page.evaluate(async () => {
+        const bundle = await JSZip.loadAsync(await buildViewerBundle({ includeVendor: false }));
+        const html = await bundle.file("index.html").async("string");
+        return JSON.parse(new DOMParser().parseFromString(html, "text/html").getElementById("presentation-data").textContent);
+    });
+
+    await test("viewer: speaker notes are not in shared links or the Web ZIP", async context => {
+        const page = await openEditor(context);
+        await page.evaluate(() => testSlides([{ notes: "do not mention the failed run", elements: [testBox("shown")] }]));
+        const deck = JSON.stringify(await viewerDeck(page));
+        assert(deck.includes("shown") && !deck.includes("failed run"), "the notes are in the viewer");
+        assert(await page.evaluate(() => state.slides[0].notes === "do not mention the failed run"), "the project's own notes are gone");
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

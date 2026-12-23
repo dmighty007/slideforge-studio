@@ -321,6 +321,9 @@ function createZipViewerState(snapshot, theme) {
   }
   // The standalone viewer injects equation markup as-is; sanitize it here like the editor does.
   exportState.slides.forEach((slide) => {
+    // Speaker notes are for the speaker: the viewer never shows them, but anyone with the link could read them in the
+    // page's source.
+    delete slide.notes;
     // Untouched "Click to add ..." boxes are editor-only (an empty list would still draw its bullet).
     if (Array.isArray(slide?.elements) && typeof _isEmptyTextElement === "function") {
       slide.elements = slide.elements.filter((el) => !(el?.placeholder && _isEmptyTextElement(el)));
