@@ -305,6 +305,21 @@ async function openEditor(context) {
         assert(/data-node-id="A"/.test(flow.diagramSvg) && !/script/.test(flow.diagramSvg), `the app's own drawing: ${flow.diagramSvg}`);
     });
 
+    await test("viewer: slides after a hidden one keep their own layout", async context => {
+        const page = await openEditor(context);
+        const outcome = await page.evaluate(() => {
+            state.presentationTheme = "graphite";
+            testSlides([{ masterId: "title" }, { masterId: "section", hidden: true }, { masterId: "content" }, { masterId: "none" }]);
+            const theme = getPresentationTheme();
+            const decorations = elements => elements.filter(el => el.isMasterElement).map(el => el.id.replace(/^zip_\d+_/, "")).join();
+            const wanted = state.slides.map((slide, i) => [slide.id, slide.hidden, decorations(buildMasterSlideElements(slide, i, theme))])
+                .filter(([, hidden]) => !hidden).map(([id, , found]) => [id, found]);
+            const got = createZipViewerState(getPersistableState(), theme).slides.map(slide => [slide.id, decorations(slide.elements)]);
+            return { wanted: JSON.stringify(wanted), got: JSON.stringify(got) };
+        });
+        assert(/master_/.test(outcome.wanted) && outcome.got === outcome.wanted, `wanted ${outcome.wanted}\n  got    ${outcome.got}`);
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

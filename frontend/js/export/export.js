@@ -347,7 +347,11 @@ function withRenderedMasterElements(exportState, theme) {
   if (typeof buildMasterSlideElements !== "function") return exportState;
 
   exportState.masterElementsIncluded = true;
-  exportState.slides = exportState.slides.map((slide, slideIndex) => {
+  // By id: hidden slides are left out of the viewer, and by position every slide after one got its neighbour's
+  // decorations and page number.
+  const positions = new Map((state.slides || []).map((slide, index) => [slide.id, index]));
+  exportState.slides = exportState.slides.map((slide, exportIndex) => {
+    const slideIndex = positions.get(slide.id) ?? exportIndex;
     const sourceSlide = state.slides?.[slideIndex] || slide;
     const masterElements = buildMasterSlideElements(
       sourceSlide,
