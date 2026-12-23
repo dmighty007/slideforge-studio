@@ -1602,6 +1602,19 @@ class BugReviewRegressionTests(TestCase):
             response = self.client.post("/api/slides/cleanup/", json.dumps({"slide": {"elements": elements}}), content_type="application/json")
             self.assertEqual(response.status_code, 200, elements)
 
+    @override_settings(AUTH_PASSWORD_VALIDATORS=[
+        {"NAME": f"django.contrib.auth.password_validation.{name}"}
+        for name in ("UserAttributeSimilarityValidator", "CommonPasswordValidator", "NumericPasswordValidator")
+    ])
+    def test_register_refuses_weak_passwords(self):
+        def register(password):
+            body = json.dumps({"username": "marie-curie", "password": password})
+            return self.client.post("/api/auth/register/", body, content_type="application/json")
+
+        for password in ("password", "5839201746", "marie-curie"):
+            self.assertEqual(register(password).status_code, 400, password)
+        self.assertEqual(register("radium-and-polonium").status_code, 201)
+
     def test_register_validates_username(self):
         for username in ("bad name", "<script>", "x" * 151):
             response = self.client.post(
