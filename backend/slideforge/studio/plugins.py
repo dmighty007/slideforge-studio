@@ -53,8 +53,9 @@ def _state_file() -> Path | None:
 
 
 def can_manage(request) -> bool:
-    if not getattr(settings, "SLIDEFORGE_ACCOUNTS_ENABLED", True):
-        return True  # the desktop app: one local user, who owns the machine
+    # Not "accounts are off": a web server can run without accounts too, and there anyone could add a script for everyone.
+    if getattr(settings, "SLIDEFORGE_DESKTOP_APP", False):
+        return True  # one local user, who owns the machine
     return bool(getattr(request.user, "is_authenticated", False) and request.user.is_staff)
 
 

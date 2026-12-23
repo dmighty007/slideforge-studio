@@ -111,7 +111,7 @@ DJANGO_SECRET_KEY=change-me
 DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost
 ```
 
-With `DJANGO_DEBUG=0`, the app refuses to start unless `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` are set, and it enables HTTPS redirects, secure cookies and HSTS.
+With `DJANGO_DEBUG=0`, the app refuses to start unless `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` are set, and it enables HTTPS redirects, secure cookies and HSTS. Behind a proxy that ends HTTPS (nginx, Caddy), also set `DJANGO_BEHIND_PROXY=1` and have the proxy set `X-Forwarded-Proto` and `X-Forwarded-For` itself; without it every page redirects to itself.
 
 A Content-Security-Policy header is sent on every response (see `CONTENT_SECURITY_POLICY` in `backend/pptmaker_backend/settings.py`). In debug mode it is report-only, so violations appear in the browser console without blocking anything; set `PPTMAKER_CSP_REPORT_ONLY=0` to enforce it locally.
 

@@ -161,6 +161,12 @@ X_FRAME_OPTIONS = "SAMEORIGIN"
 # ========== SECURITY SETTINGS ==========
 _SECURE = not DEBUG and not TESTING
 SECURE_SSL_REDIRECT = _SECURE
+# Behind a proxy that ends HTTPS (nginx, Caddy, a tunnel) Django sees plain HTTP: every page redirected to itself, and
+# the per-address rate limits counted all visitors as one. Only for a proxy that sets both headers itself, replacing
+# any the visitor sent.
+if _env_bool("DJANGO_BEHIND_PROXY", False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    RATELIMIT_IP_META_KEY = "slideforge.studio.middleware.proxied_address"
 SESSION_COOKIE_SECURE = _SECURE
 CSRF_COOKIE_SECURE = _SECURE
 SECURE_HSTS_SECONDS = 31536000 if _SECURE else 0  # 1 year

@@ -1615,6 +1615,15 @@ class BugReviewRegressionTests(TestCase):
             self.assertEqual(register(password).status_code, 400, password)
         self.assertEqual(register("radium-and-polonium").status_code, 201)
 
+    def test_addresses_behind_a_proxy(self):
+        from django.test import RequestFactory
+
+        from slideforge.studio.middleware import proxied_address
+
+        for forwarded, address in (("6.6.6.6, 203.0.113.7", "203.0.113.7"), ("junk", "127.0.0.1"), ("", "127.0.0.1")):
+            request = RequestFactory().get("/", headers={"X-Forwarded-For": forwarded})
+            self.assertEqual(proxied_address(request), address)
+
     def test_register_validates_username(self):
         for username in ("bad name", "<script>", "x" * 151):
             response = self.client.post(
