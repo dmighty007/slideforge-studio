@@ -539,10 +539,17 @@ async function migrateInlineVideoAssets() {
     }
 }
 
+// An embed is kept inside the deck, which is sent whole with each save.
+const MAX_HTML_EMBED_BYTES = 25 * 1024 * 1024;
+
 function handleHtmlFileInsert(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    if (file.size > MAX_HTML_EMBED_BYTES) {
+        showNotification?.(`${file.name} is ${Math.round(file.size / 1048576)} MB. An HTML embed can be up to 25 MB.`, "error");
+        return;
+    }
 
     const reader = new FileReader();
     reader.onload = ev => {

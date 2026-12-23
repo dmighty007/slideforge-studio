@@ -252,6 +252,32 @@ async function openEditor(context) {
         assert((await serverText(page, outcome.mine)) === "made by hand", "the hand-made deck was replaced");
     });
 
+    await test("content: long text, notes, embeds and equations are saved whole", async context => {
+        const page = await openEditor(context);
+        const cut = await page.evaluate(async () => {
+            const long = (n, end) => "word ".repeat(n / 5) + end;
+            const box = (id, type, content, extra) => testBox(content, { id, type, ...extra });
+            const contents = {
+                el_text: `<p>${long(60000, "END")}</p>`,
+                el_html: `<script>const data="${long(3000000, "END")}"</script>`,
+                el_eq: `<span class="katex">${long(60000, "END")}</span>`,
+                el_mol: long(3000000, "END"),
+            };
+            testSlides([{ notes: long(60000, "END"), elements: [
+                box("el_text", "text", contents.el_text), box("el_html", "html", contents.el_html),
+                box("el_eq", "equation", contents.el_eq, { latexSrc: "x" }), box("el_mol", "molecule", contents.el_mol),
+                box("el_list", "text", [{ html: long(60000, "END"), level: 0 }]),
+            ] }]);
+            await autosavePresentationNow();
+            const [slide] = (await testServerDeck()).state.slides;
+            return [
+                ...slide.elements.filter(el => !JSON.stringify(el.content).includes("END")).map(el => el.id),
+                ...(slide.notes.endsWith("END") ? [] : ["notes"]),
+            ];
+        });
+        assert(!cut.length, `cut on save: ${cut}`);
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

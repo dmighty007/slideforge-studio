@@ -1119,11 +1119,13 @@ const SAFE_ELEMENT_STYLE_PROPS = new Set([
 // them, in the open editor too, without a word.
 const MAX_PRESENTATION_SLIDES = 2000;
 const MAX_ELEMENTS_PER_SLIDE = 5000;
-const MAX_TEXT_HTML_LENGTH = 20000;
-const MAX_EMBED_HTML_LENGTH = 100000;
-const MAX_MERMAID_SOURCE_LENGTH = 50000;
-const MAX_MERMAID_SVG_LENGTH = 500000;
+// The user's own content (text, notes, HTML embeds, equations, structures) is never cut to a length: a Plotly export,
+// a long list or an equation's markup lost its end on the next save, without a word. A file too big to keep in a deck
+// is refused when it is inserted. Diagrams keep a ceiling far above any real one, for the regular expressions below.
+const MAX_MERMAID_SOURCE_LENGTH = 1000000;
+const MAX_MERMAID_SVG_LENGTH = 20000000;
 
+// For names and labels, never for content.
 function _truncateStateString(value, maxLength) {
     return String(value ?? "").slice(0, maxLength);
 }
@@ -1168,7 +1170,7 @@ function isSafeClickLink(value) {
 
 function sanitizeTextHtml(html) {
     const template = document.createElement("template");
-    template.innerHTML = _truncateStateString(html, MAX_TEXT_HTML_LENGTH);
+    template.innerHTML = String(html ?? "");
 
     Array.from(template.content.querySelectorAll("*")).forEach(node => {
         if (!SAFE_TEXT_TAGS.has(node.tagName)) {
@@ -1241,7 +1243,7 @@ function sanitizeTextContentValue(content) {
         return content.map(item => ({
             ...(item && typeof item === "object" ? item : {}),
             html: sanitizeTextHtml(item?.html ?? item?.text ?? ""),
-            text: typeof item?.text === "string" ? _truncateStateString(item.text, MAX_TEXT_HTML_LENGTH) : undefined,
+            text: typeof item?.text === "string" ? item.text : undefined,
             level: Math.max(0, Math.min(8, Number(item?.level) || 0)),
         }));
     }
@@ -1262,7 +1264,7 @@ function sanitizeElementContent(safeEl, fallbackType) {
         return sanitizeTextContentValue(safeEl.content);
     }
     if (fallbackType === "html") {
-        return _truncateStateString(safeEl.content || "", MAX_EMBED_HTML_LENGTH);
+        return String(safeEl.content || "");
     }
     if (fallbackType === "image" || fallbackType === "video" || fallbackType === "audio" || fallbackType === "pdf") {
         const content = String(safeEl.content || "");
@@ -1273,12 +1275,12 @@ function sanitizeElementContent(safeEl, fallbackType) {
         if (typeof isMoleculeContentUrl === "function" && isMoleculeContentUrl(content)) {
             return _isSafeAssetUrl(content) ? content : "";
         }
-        return _truncateStateString(content, 2000000);
+        return content;
     }
     if (fallbackType === "latex") {
-        return _truncateStateString(safeEl.content || safeEl.latexSrc || "", 10000);
+        return String(safeEl.content || safeEl.latexSrc || "");
     }
-    return typeof safeEl.content === "string" ? _truncateStateString(safeEl.content, 20000) : "";
+    return typeof safeEl.content === "string" ? safeEl.content : "";
 }
 
 function sanitizeMermaidSvgContent(svg) {
@@ -1856,7 +1858,7 @@ function normalizeStateIds({ truncate = true } = {}) {
             layoutId:
                 typeof safeSlide.layoutId === "string" && safeSlide.layoutId ? safeSlide.layoutId : "blank-titled",
             masterId: resolveSlideMasterId(safeSlide),
-            notes: typeof safeSlide.notes === "string" ? _truncateStateString(safeSlide.notes, 20000) : "",
+            notes: typeof safeSlide.notes === "string" ? safeSlide.notes : "",
             presentationTransition:
                 typeof safeSlide.presentationTransition === "string" &&
                 PRESENTATION_TRANSITION_EFFECTS.has(safeSlide.presentationTransition)
