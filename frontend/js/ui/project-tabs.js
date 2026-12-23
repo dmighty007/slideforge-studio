@@ -93,7 +93,7 @@ function restoreProjectTab(id) {
         syncPresentationPageSetup?.();
         renderSlidesFromState?.();
         updateSlideCounter?.();
-        setProjectSaveHint(_saveConflict ? SAVE_CONFLICT_MESSAGE : _persistedStateIsCurrent() ? "All changes saved" : "Unsaved changes", _saveConflict ? "danger" : "muted");
+        setProjectSaveHint(_saveConflict ? _saveConflictMessage() : _persistedStateIsCurrent() ? "All changes saved" : "Unsaved changes", _saveConflict ? "danger" : "muted");
     } finally {
         setPresentationHydrating(false);
     }

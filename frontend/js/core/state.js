@@ -758,7 +758,20 @@ function _requestCancelledByLeaving(err) {
     return err?.name === "AbortError" || Date.now() - _pageLeavingAt < 5000;
 }
 
+// The server has answered since the page loaded. From then on a request that fails is a passing problem, or about that
+// one address, and the open project stays a server project: its save is tried again (_retrySaveLater). One dropped
+// request used to switch the page to the local copy until it was reloaded, and the reload then opened the server's
+// older deck without a word about the local one.
+let _serverAnswered = false;
+// The sign-in ran out with a project open. Until the user signs in again its edits go to that project's own backup,
+// which is recovered then; they used to go to the guest's local deck, and the project reopened without them.
+let _sessionLapsed = false;
+
 function markBackendUnavailable(reason = "Backend API unavailable") {
+    if (_serverAnswered) {
+        console.warn(reason);
+        return;
+    }
     _backendApiAvailable = false;
     _presentationPersistenceEnabled = false;
     _presentationPersistenceReady = true;
@@ -2166,9 +2179,11 @@ async function _presentationRequest(path, options = {}) {
         markBackendUnavailable(`Presentation API request failed: ${err.message || err}`);
         throw err;
     }
+    if (response.ok) _serverAnswered = true;
     if (response.status === 401) {
         setAuthState(null);
         _presentationPersistenceEnabled = false;
+        _sessionLapsed = Boolean(currentPresentationId);
         openAuthModal("login");
         throw new Error("401 Unauthorized");
     }
@@ -2197,6 +2212,7 @@ async function _authRequest(path, options = {}) {
         markBackendUnavailable(`Auth API request failed: ${err.message || err}`);
         throw err;
     }
+    if (response.ok) _serverAnswered = true;
     let payload = {};
     try {
         payload = await response.json();
@@ -2305,6 +2321,7 @@ async function logoutCurrentUser() {
     ++_presentationLoadGeneration;
     setPresentationHydrating(false);
     await _authRequest("/api/auth/logout/", { method: "POST" });
+    _sessionLapsed = false;
     closeStartScreen?.({ force: true });
     sessionStorage.removeItem(ENTRY_GATE_DISMISSED_KEY);
     setAuthState(null);
@@ -2437,6 +2454,11 @@ async function initPresentationPersistence(force = false) {
         loadLocalPresentation();
         return false;
     }
+    // Signed in again: the last edits go into the backup that opening the project recovers.
+    if (_sessionLapsed && currentAuthUser) {
+        keepUnsavedBackup();
+        _sessionLapsed = false;
+    }
     setPresentationHydrating(true);
     try {
         const session = _authReady ? { user: currentAuthUser } : await refreshAuthSession();
@@ -2499,6 +2521,10 @@ function _ensurePresentationRecord() {
     if (!_creatingPresentationRecord) {
         _creatingPresentationRecord = createPresentationRecord()
             .then(() => true)
+            .catch(err => {
+                _retrySaveLater(err);
+                throw err;
+            })
             .finally(() => {
                 _creatingPresentationRecord = null;
             });
@@ -2510,6 +2536,11 @@ async function saveCurrentProject() {
     if (!_backendApiAvailable) {
         return saveLocalPresentationNow();
     }
+    if (_sessionLapsed) {
+        keepUnsavedBackup();
+        openAuthModal("login");
+        return false;
+    }
     if (!currentAuthUser) {
         return saveLocalPresentationNow();
     }
@@ -2518,6 +2549,15 @@ async function saveCurrentProject() {
         if (!created) return false;
         setProjectSaveHint("Project saved", "success");
         return true;
+    }
+    // Deleted elsewhere while it was open here: what is on screen becomes a new project.
+    if (_saveConflict?.id === currentPresentationId && _saveConflict.deleted) {
+        window.forgetProjectTab?.(currentPresentationId);
+        _clearUnsavedBackup(currentPresentationId);
+        _saveConflict = null;
+        currentPresentationId = null;
+        currentPresentationAutosaveVersion = 0;
+        return Boolean(await createPresentationRecord());
     }
     const saved = await autosavePresentationNow({ keepMine: true });
     // Saved again from elsewhere while this save went: not saved (the hint says what to do).

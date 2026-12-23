@@ -36,6 +36,7 @@ tests/browser/*
 !tests/browser/test-ui-smoke.js
 !tests/browser/test-phase2-functional.js
 !tests/browser/test-animations.js
+!tests/browser/test-audit-fixes.js
 !tests/browser/test-regressions.js
 !tests/browser/test-start-screen.js
 !tests/browser/test-projects-tab.js
