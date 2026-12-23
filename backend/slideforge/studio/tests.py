@@ -1840,6 +1840,50 @@ class FontFilesTests(TestCase):
         self.override.disable()
         shutil.rmtree(self.media, ignore_errors=True)
 
+    def test_damaged_fonts_are_refused_not_a_server_error(self):
+        import io
+        import struct
+        import zipfile
+
+        def sfnt(name_table):
+            directory = struct.pack(">4sHHHH", b"\0\1\0\0", 2, 0, 0, 0)
+            directory += struct.pack(">4sIII", b"glyf", 0, 44, 4) + struct.pack(">4sIII", b"name", 0, 48, len(name_table))
+            return directory + b"1234" + name_table
+
+        cut_name_table = sfnt(struct.pack(">HHH", 0, 50, 6))
+        damaged = {
+            "a.ttf": cut_name_table,
+            "a.ttc": b"ttcf\0\1\0\0" + struct.pack(">I", 5) + b"\0" * 4,
+            "a.woff": b"wOFF\0\1\0\0" + struct.pack(">IH", 0, 5) + b"\0" * 40,
+        }
+        for name, data in damaged.items():
+            self.assertEqual(self._upload(data, name).status_code, 422, name)
+        # One bad font in a .zip does not stop the good ones.
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("a.ttf", cut_name_table)
+            archive.write(self.FONT, "good.ttf")
+        self.assertEqual(self._upload(buffer.getvalue(), "fonts.zip").status_code, 200)
+
+    def test_a_woff_is_not_unpacked_past_the_size_it_states(self):
+        import struct
+        import tracemalloc
+        import zlib
+
+        from slideforge.studio import font_files
+
+        bomb = zlib.compress(b"\0" * 60_000_000, 9)
+        header = b"wOFF\0\1\0\0" + struct.pack(">IH", 0, 1) + b"\0" * 30
+        woff = header + struct.pack(">4sIIII", b"glyf", 64, len(bomb), len(bomb) + 1, 0) + bomb
+        tracemalloc.start()
+        try:
+            with self.assertRaises(font_files.FontFileError):
+                font_files.read_faces(woff)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 5_000_000)
+
     def _upload(self, data, name="font.ttf", **fields):
         return self.client.post("/api/fonts/files/", data={"file": SimpleUploadedFile(name, data), **fields})
 

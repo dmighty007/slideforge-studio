@@ -65,6 +65,8 @@ def _standalone(data: bytes, offset: int) -> bytes:
     """One font of a collection as its own sfnt (its tables copied after a new directory)."""
     flavor = data[offset : offset + 4]
     tables = sorted(_sfnt_tables(data, offset).items())
+    if sum(length for _tag, (_offset, length) in tables) > len(data):
+        raise FontFileError("The font file is damaged")  # overlapping tables: a small file made to grow
     count = len(tables)
     power = 1 << (count.bit_length() - 1)
     header = struct.pack(">4sHHHH", flavor, count, power * 16, power.bit_length() - 1, count * 16 - power * 16)
@@ -85,22 +87,33 @@ def _checksum(chunk: bytes) -> int:
     return sum(struct.unpack(f">{len(padded) // 4}I", padded)) & 0xFFFFFFFF
 
 
+def _inflate(chunk: bytes, size: int) -> bytes:
+    """A zlib stream that must hold exactly ``size`` bytes. Never unpacks more: 280 KB can hold 300 MB."""
+    unpacker = zlib.decompressobj()
+    try:
+        out = unpacker.decompress(chunk, size + 1)
+    except zlib.error as exc:
+        raise FontFileError("The font file is damaged") from exc
+    if len(out) != size:
+        raise FontFileError("The font file is damaged")
+    return out
+
+
 def _from_woff(data: bytes) -> bytes:
     """A WOFF 1 file as the sfnt it wraps (zlib tables inflated)."""
     if len(data) < 44:
         raise FontFileError("The font file is cut short")
     flavor, _length, num_tables = struct.unpack_from(">4sIH", data, 4)
     entries = []
+    total = 0  # tables may point at the same bytes, so each being small is not enough
     for index in range(num_tables):
         tag, offset, comp_length, orig_length, _stored_checksum = struct.unpack_from(">4sIIII", data, 44 + 20 * index)
-        if offset + comp_length > len(data) or orig_length > MAX_FILE_BYTES:
+        total += max(comp_length, orig_length)
+        if offset + comp_length > len(data) or total > MAX_FILE_BYTES:
             raise FontFileError("The font file is damaged")
         chunk = data[offset : offset + comp_length]
         if comp_length < orig_length:
-            try:
-                chunk = zlib.decompress(chunk)
-            except zlib.error as exc:
-                raise FontFileError("The font file is damaged") from exc
+            chunk = _inflate(chunk, orig_length)
         entries.append((tag, chunk))
     count = len(entries)
     power = 1 << (count.bit_length() - 1)
@@ -230,12 +243,20 @@ def _read_zip(data: bytes) -> list[dict]:
 
 
 def read_faces(data: bytes, fallback_family: Optional[str] = None, *, _nested: bool = False) -> list[dict]:
-    """Every font in a file (a collection holds several; a .zip, every font file in it)."""
+    """Every font in a file (a collection holds several; a .zip, every font file in it). FontFileError when it cannot
+    be read, a file cut short anywhere included."""
+    try:
+        return _read_faces(data, fallback_family, nested=_nested)
+    except (struct.error, IndexError) as exc:
+        raise FontFileError("The font file is damaged") from exc
+
+
+def _read_faces(data: bytes, fallback_family: Optional[str], *, nested: bool) -> list[dict]:
     if len(data) > MAX_FILE_BYTES:
         raise FontFileError("The font file is too large")
     if len(data) < 12:
         raise FontFileError("Not a font file")
-    if data[:4] == b"PK\x03\x04" and not _nested:
+    if data[:4] == b"PK\x03\x04" and not nested:
         return _read_zip(data)
     magic = data[:4]
     if _is_eot(data):
