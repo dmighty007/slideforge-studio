@@ -17,26 +17,41 @@ function setProjectTabImportSource(id, fileName) {
     const tab = _openProjectTabs.get(String(id));
     if (tab) {
         tab.importedFileKey = String(fileName).trim().toLowerCase();
+        tab.importedContent = String(id) === String(currentPresentationId) ? _importedContentKey(getPersistableState()) : "";
     }
 }
 
-function findOpenProjectTabForImport(fileName, baseTitle = "", { matchByTitle = true } = {}) {
+// What a user edits, without what the app fills in by itself after an import (measured heights, text documents).
+function _importedContentKey(deck) {
+    return JSON.stringify([
+        deck.presentationTheme,
+        deck.pageSetup,
+        (deck.slides || []).map(slide => [
+            slide.notes, slide.hidden, slide.background, slide.masterId, slide.transition,
+            (slide.elements || []).map(({ height, textDocument, _textDocumentSourceContent, ...el }) => el),
+        ]),
+    ]);
+}
+
+// Still exactly what its file gave: importing the file again loses nothing.
+function _isUneditedImport(tab) {
+    const current = tab.id === String(currentPresentationId);
+    if (!tab.importedContent || (!current && !tab.snapshot)) return false;
+    if ((current ? undoStack : tab.snapshot.undo).length) return false;
+    return _importedContentKey(current ? getPersistableState() : tab.snapshot.state) === tab.importedContent;
+}
+
+// The open tab that importing this file again may update: one made from a file of that name and not edited since. A
+// tab was also taken for having the file's name as its title, or after edits: importing "talk.pptx" then replaced a
+// hand-made deck called "talk", or the user's changes, with no question and no undo.
+function findOpenProjectTabForImport(fileName) {
     if (typeof currentPresentationId !== "undefined" && currentPresentationId) {
         registerProjectTab();
     }
     const fileKey = String(fileName || "").trim().toLowerCase();
-    const titleKey = String(baseTitle || "").trim().toLowerCase();
     const tabs = [..._openProjectTabs.values()];
     tabs.sort((a, b) => (b.id === String(currentPresentationId)) - (a.id === String(currentPresentationId)));
-    if (fileKey) {
-        const byFile = tabs.find(tab => tab.importedFileKey && tab.importedFileKey === fileKey);
-        if (byFile) return byFile;
-    }
-    if (matchByTitle && titleKey) {
-        const byTitle = tabs.find(tab => String(tab.title || "").trim().toLowerCase() === titleKey);
-        if (byTitle) return byTitle;
-    }
-    return null;
+    return (fileKey && tabs.find(tab => tab.importedFileKey === fileKey && _isUneditedImport(tab))) || null;
 }
 
 window.setProjectTabImportSource = setProjectTabImportSource;

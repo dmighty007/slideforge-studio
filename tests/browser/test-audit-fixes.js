@@ -202,6 +202,56 @@ async function openEditor(context) {
         assert((await serverText(page, id)) === "third", `server has: ${await serverText(page, id)}`);
     });
 
+    // Imports a one-slide deck file and gives [its project, the text on its first slide].
+    const importDeck = (page, name, text) => page.evaluate(async ([name, text]) => {
+        const deck = { title: name.replace(/\.json$/, ""), slides: [{ id: "s1", masterId: "none", elements: [testBox(text)] }] };
+        await importPresentationJsonFile(new File([JSON.stringify(deck)], name, { type: "application/json" }));
+        return [currentPresentationId, state.slides[0].elements[0].content, currentPresentationTitle];
+    }, [name, text]);
+
+    await test("import: importing a file again updates its tab only while it was not edited", async context => {
+        const page = await openEditor(context);
+        const first = await importDeck(page, "deck.json", "version one");
+        const again = await importDeck(page, "deck.json", "version two");
+        assert(again[0] === first[0] && again[1] === "version two", "an unedited import was not updated in its tab");
+        await page.evaluate(() => {
+            saveStateToUndo();
+            state.slides[0].elements[0].content = "my edits";
+            renderSlidesFromState();
+        });
+        await page.evaluate(() => autosavePresentationNow());
+        const other = await importDeck(page, "deck.json", "another file of that name");
+        assert(other[0] !== first[0] && other[1] === "another file of that name", "the edited project was reused");
+        assert((await serverText(page, first[0])) === "my edits", `the edits were replaced: ${await serverText(page, first[0])}`);
+        // Edits that make no undo step (speaker notes) count as well, and so do those of a tab in the background.
+        await page.evaluate(() => {
+            state.slides[0].notes = "what to say";
+            return createNewProject({ offerUndo: false });
+        });
+        const third = await importDeck(page, "deck.json", "third");
+        assert(third[0] !== other[0], "a background tab with edited notes was reused");
+    });
+
+    await test("import: a deck that only shares the file's name is left alone", async context => {
+        const page = await openEditor(context);
+        const outcome = await page.evaluate(async () => {
+            setCurrentPresentationTitle("talk");
+            testSlides([{ elements: [testBox("made by hand")] }]);
+            await autosavePresentationNow();
+            const mine = currentPresentationId;
+            const zip = new JSZip();
+            zip.file("[Content_Types].xml", "<Types/>");
+            zip.file("ppt/presentation.xml", '<p:presentation xmlns:p="p" xmlns:r="r"><p:sldSz cx="9144000" cy="6858000"/><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>');
+            zip.file("ppt/_rels/presentation.xml.rels", '<Relationships><Relationship Id="rId1" Type="x/slide" Target="slides/slide1.xml"/></Relationships>');
+            zip.file("ppt/slides/slide1.xml", '<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree/></p:cSld></p:sld>');
+            await importPptx(new File([await zip.generateAsync({ type: "blob" })], "talk.pptx"));
+            return { mine, now: currentPresentationId, title: currentPresentationTitle };
+        });
+        assert(outcome.now !== outcome.mine, "the import went into the hand-made deck");
+        assert(/^talk .*imported/.test(outcome.title), `title: ${outcome.title}`);
+        assert((await serverText(page, outcome.mine)) === "made by hand", "the hand-made deck was replaced");
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

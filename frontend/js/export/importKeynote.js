@@ -446,7 +446,7 @@ async function importKeynote(file) {
                 : rawBaseTitle;
         // Its own project first, so the pictures the server stores belong to it (or reuses the open tab for this file).
         busy.update({ detail: "Saving the open project…" });
-        if (typeof startNewProjectForImport === "function") await startNewProjectForImport(file, { baseTitle: rawBaseTitle });
+        if (typeof startNewProjectForImport === "function") await startNewProjectForImport(file);
 
         const form = new FormData();
         form.append("file", file, file.name || "presentation.key");

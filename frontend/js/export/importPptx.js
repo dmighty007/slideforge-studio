@@ -3464,7 +3464,7 @@ async function importPptx(file) {
                 ? await uniqueImportTitle(rawBaseTitle, file)
                 : rawBaseTitle;
         busy.update({ detail: "Saving the open project…", progress: 0.03 });
-        if (typeof startNewProjectForImport === "function") await startNewProjectForImport(file, { baseTitle: rawBaseTitle });
+        if (typeof startNewProjectForImport === "function") await startNewProjectForImport(file);
 
         // The slides take nearly all the time: 5% to 95% of the bar, one step per slide.
         const slides = [];
