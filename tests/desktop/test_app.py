@@ -329,3 +329,32 @@ class OpenFilesFromTheCommandLineTests(SimpleTestCase):
             prepare.assert_not_called()
             self.assertIn(words, notify.call_args.args[0])
         self.assertFalse((self.data_dir / "open-requests").exists())
+
+
+def test_an_update_started_during_a_check_stays_the_only_one(tmp_path, monkeypatch):
+    from slideforge.desktop import updates
+
+    updater = updates.Updater(tmp_path)
+    updater.origin = updates.Origin("pypi", "pip")
+    runs = []
+    monkeypatch.setattr(updates, "update_command", lambda origin: ["true"])
+    monkeypatch.setattr(updater, "_run_update", runs.append)
+
+    def latest_version(origin):  # the user presses Update while the check waits for its answer
+        assert updater.start_update()
+        return "99.0"
+
+    monkeypatch.setattr(updates, "latest_version", latest_version)
+    updater.check()
+    assert updater.state == "updating"
+    updater.start_update()
+    assert len(runs) == 1
+
+
+def test_a_malformed_update_file_is_ignored(tmp_path):
+    from slideforge.desktop import updates
+
+    kind = updates.detect_origin().kind
+    for text in ("[]", '{"origin": "%s", "latest": "1.0", "checkedAt": null}' % kind):
+        (tmp_path / "updates.json").write_text(text)
+        assert updates.Updater(tmp_path).checked_at == 0.0
