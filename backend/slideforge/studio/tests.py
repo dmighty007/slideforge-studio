@@ -1532,8 +1532,10 @@ class ShareLinkTests(TestCase):
 
     def test_deleting_the_presentation_ends_the_link(self):
         path = self.share().json()["path"]
-        self.presentation.delete()
+        self.assertTrue(any(Path(self.share_dir.name).iterdir()))
+        self.assertEqual(self.client.delete(f"/api/presentations/{self.presentation.id}/").status_code, 200)
         self.assertEqual(Client().get(path).status_code, 404)
+        self.assertFalse(any(Path(self.share_dir.name).iterdir()), "the shared copy is still on the disk")
 
 
 class BugReviewRegressionTests(TestCase):
