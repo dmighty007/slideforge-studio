@@ -293,6 +293,18 @@ async function openEditor(context) {
         assert(await page.evaluate(() => state.slides[0].notes === "do not mention the failed run"), "the project's own notes are gone");
     });
 
+    await test("viewer: markup carried in a deck file does not run there", async context => {
+        const page = await openEditor(context);
+        await page.evaluate(() => testSlides([{ elements: [
+            testBox("", { id: "el_pic", type: "image", content: "/media/assets/none.png", diagramSvg: '<img src="x" onerror="window.pwned=1">', diagramRevealSteps: [] }),
+            testBox("", { id: "el_flow", type: "mermaid", svgContent: '<svg xmlns="http://www.w3.org/2000/svg"><g id="ok"/><script>1</script></svg>',
+                graphDocument: { nodes: [{ id: "A", label: "A" }], edges: [], presentationState: { activePreset: "branch-reveal" } } }),
+        ] }]));
+        const [picture, flow] = (await viewerDeck(page)).slides[0].elements;
+        assert(!("diagramSvg" in picture), "the deck's own markup reached the viewer");
+        assert(/data-node-id="A"/.test(flow.diagramSvg) && !/script/.test(flow.diagramSvg), `the app's own drawing: ${flow.diagramSvg}`);
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

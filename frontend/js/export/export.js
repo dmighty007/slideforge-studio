@@ -329,6 +329,10 @@ function createZipViewerState(snapshot, theme) {
       slide.elements = slide.elements.filter((el) => !(el?.placeholder && _isEmptyTextElement(el)));
     }
     (slide?.elements || []).forEach((el) => {
+      // Set by drawChartsAndDiagramsAsPictures, sanitised, and put in the page as markup: one that comes with the deck
+      // (a crafted JSON file) is not ours.
+      delete el?.diagramSvg;
+      delete el?.diagramRevealSteps;
       if (el?.type !== "equation" || typeof DOMPurify === "undefined") return;
       el.content = DOMPurify.sanitize(el.content || el.latexSrc || "");
       if (!el.content) el.latexSrc = "";
