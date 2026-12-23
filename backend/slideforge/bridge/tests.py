@@ -561,6 +561,18 @@ class PPTXExportMediaTests(TestCase):
         # Without errors, the usual places.
         self.assertEqual(labels_of("bar", [0, 0]).position, XL_LABEL_POSITION.OUTSIDE_END)
 
+    def test_scatter_chart_keeps_its_place_on_the_slide(self):
+        for last in (6, None):  # an empty last value dropped the whole chart
+            slide = self._export([{
+                "type": "chart", "x": 300, "y": 200, "width": "400px", "height": "300px", "chartType": "scatter",
+                "styles": {"backgroundColor": "#ffffff"},
+                "chartData": {"labels": ["1", "2", "3"], "datasets": [{"label": "s", "data": [4, 5, last]}]},
+            }])
+            card, chart = slide.shapes
+            self.assertTrue(chart.has_chart)
+            for shape in (card, chart):
+                self.assertEqual((round(shape.left / 9525), round(shape.top / 9525)), (300, 200), last)
+
     def test_scatter_and_stacked_horizontal_charts_export_as_native_charts(self):
         from pptx.enum.chart import XL_CHART_TYPE
 

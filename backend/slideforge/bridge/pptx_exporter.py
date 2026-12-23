@@ -1225,10 +1225,11 @@ class PPTXExporter:
             for index, dataset in enumerate(datasets):
                 series_data = chart_data.add_series(str(dataset.get("label") or f"Series {index + 1}"))
                 # A series may have more or fewer values than there are labels: only the pairs are plotted.
-                for x, value in zip(xs, list(dataset.get("data") or []), strict=False):
-                    y = self._chart_number(value)
-                    if y is not None:
-                        series_data.add_data_point(x, y)
+                # (Not named x and y: those are the chart's place on the slide, used below.)
+                for point_x, value in zip(xs, list(dataset.get("data") or []), strict=False):
+                    point_y = self._chart_number(value)
+                    if point_y is not None:
+                        series_data.add_data_point(point_x, point_y)
         else:
             chart_data = CategoryChartData()
             chart_data.categories = labels
