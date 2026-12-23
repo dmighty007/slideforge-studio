@@ -1515,6 +1515,11 @@ class ShareLinkTests(TestCase):
             response = self.share(_viewer_bundle(files))
             self.assertEqual(response.status_code, 400, files)
         self.assertEqual(self.share(b"not a zip").status_code, 400)
+        damaged = bytearray(_viewer_bundle({"index.html": "x"}))
+        damaged[damaged.find(b"index.html") + 10] ^= 0xFF
+        self.assertEqual(self.share(bytes(damaged)).status_code, 400)
+        self.assertEqual(self.share(_viewer_bundle({"index.html": "x", "css/a": "1", "css/a/b": "2"})).status_code, 400)
+        self.assertEqual(list(Path(self.share_dir.name).iterdir()), [])
         self.assertEqual(self.client.get(self.url).json(), {"active": False})
 
     def test_only_the_owner_can_share(self):

@@ -16,6 +16,7 @@ import posixpath
 import secrets
 import shutil
 import zipfile
+import zlib
 from pathlib import Path
 
 from django.conf import settings
@@ -119,6 +120,11 @@ def store_bundle(token: str, data: bytes) -> None:
             destination.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(info) as source, open(destination, "wb") as out:
                 shutil.copyfileobj(source, out)
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, OSError) as exc:
+        # Damaged, encrypted or a file where a folder should be: the link keeps the version it had.
+        shutil.rmtree(staging, ignore_errors=True)
+        raise BundleError("The bundle could not be unpacked") from exc
+    try:
         old = target.with_name(f".{token}.old")
         shutil.rmtree(old, ignore_errors=True)
         if target.exists():
