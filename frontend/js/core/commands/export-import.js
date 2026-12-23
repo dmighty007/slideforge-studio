@@ -230,7 +230,7 @@ async function importPresentationJsonFile(file) {
         let importedState = null;
         if (_looksLikeBridgeExport(imported)) {
             importedState = _convertBridgeExportToEditorState(imported);
-        } else if (imported.slides) {
+        } else if (Array.isArray(imported?.slides) && imported.slides.length && imported.slides.every(slide => slide && typeof slide === "object")) {
             const { title: _exportedTitle, ...deck } = imported; // the name is the project's, not part of the deck
             importedState = {
                 ...deck,
@@ -266,8 +266,12 @@ async function importPresentationJsonFile(file) {
         } else {
             schedulePresentationAutosave?.(0);
         }
+        clearImportProjectRollback();
     } catch (err) {
+        // Back to the project that was open: the one made for the import would stay behind, empty or broken.
+        await rollbackFailedImportProject();
         setProjectSaveHint?.(`Invalid JSON file: ${err.message}`, "danger");
+        if (typeof showNotification === "function") showNotification(`${file.name} could not be opened: ${err.message}`, "error");
     }
 }
 

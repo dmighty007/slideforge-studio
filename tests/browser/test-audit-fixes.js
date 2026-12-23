@@ -337,6 +337,24 @@ async function openEditor(context) {
         assert(/^\/media\/assets\//.test(outcome.url) && outcome.found.every(text => text === "data:image/png;base64,"), JSON.stringify(outcome));
     });
 
+    await test("import: a file that is not a deck changes nothing", async context => {
+        const page = await openEditor(context);
+        await edit(page, "my work");
+        await untilSaved(page);
+        const outcome = await page.evaluate(async () => {
+            const before = [currentPresentationId, (await listSavedProjects()).length];
+            const files = ['{"slides":"oops"}', '{"slides":[]}', '{"slides":[null]}', "null", "[1]", "not json", '{"slides":[{"id":"s","elements":"x"}]}'];
+            for (const text of files.slice(0, -1)) await importPresentationJsonFile(new File([text], "bad.json"));
+            const after = [currentPresentationId, (await listSavedProjects()).length];
+            const text = state.slides[0].elements[0].content;
+            await importPresentationJsonFile(new File([files.at(-1)], "odd.json")); // a deck, with one odd slide
+            addSlide();
+            return { before: before.join(), after: after.join(), text, slides: state.slides.length };
+        });
+        assert(outcome.before === outcome.after && outcome.text === "my work", JSON.stringify(outcome));
+        assert(outcome.slides === 2, `the editor broke on an odd slide: ${JSON.stringify(outcome)}`);
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);
