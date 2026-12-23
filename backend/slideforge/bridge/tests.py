@@ -356,6 +356,16 @@ class PPTXExportFidelityTests(TestCase):
         borders = table.cell(0, 0)._tc.tcPr.xpath("./a:lnL | ./a:lnR | ./a:lnT | ./a:lnB")
         self.assertEqual(len(borders), 4)
 
+    def test_a_long_table_is_exported_whole(self):
+        cells = [[f"{row}/{col}" for col in range(24)] for row in range(120)]
+        slide = self._slide([{
+            "type": "table", "x": 0, "y": 0, "width": "900px", "height": "700px", "styles": {},
+            "tableData": {"rows": 120, "cols": 24, "cells": cells},
+        }])
+        table = next(s for s in slide.shapes if s.has_table).table
+        self.assertEqual((len(table.rows), len(table.columns)), (120, 24))
+        self.assertEqual([[cell.text for cell in row.cells] for row in table.rows], cells)
+
     def test_merged_table_cells_and_vertical_alignment_are_kept(self):
         from pptx.enum.text import MSO_ANCHOR
 
