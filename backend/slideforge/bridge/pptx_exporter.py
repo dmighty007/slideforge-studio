@@ -344,8 +344,10 @@ class PPTXExporter:
         return Path(__file__).resolve().parent.parent
 
     def _safe_asset_roots(self) -> list[Path]:
+        # Of the media folder only the uploads that decks use: users' own fonts and source PDFs are kept there too, and
+        # anyone may export a deck that names any file.
         roots = [
-            self.project_root / "media",
+            self.project_root / "media" / "assets",
             self.project_root / "static",
             self.project_root / "staticfiles",
             self.project_root / "assets",
@@ -356,7 +358,7 @@ class PPTXExporter:
             for setting_name in ("MEDIA_ROOT", "STATIC_ROOT"):
                 configured = getattr(settings, setting_name, None)
                 if configured:
-                    roots.append(Path(configured))
+                    roots.append(Path(configured) / "assets" if setting_name == "MEDIA_ROOT" else Path(configured))
             for static_dir in getattr(settings, "STATICFILES_DIRS", []) or []:
                 roots.append(Path(static_dir))
         except Exception:
@@ -1837,7 +1839,7 @@ class PPTXExporter:
                 path = candidate.expanduser().resolve()
             except Exception:
                 continue
-            if path.exists() and path.is_file():
+            if path.suffix.lower() in self.MEDIA_MIME and path.is_file():
                 if any(path == root or path.is_relative_to(root) for root in safe_roots):
                     return path
         return None
@@ -1846,6 +1848,12 @@ class PPTXExporter:
         ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".ogg": "audio/ogg",
         ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac", ".weba": "audio/webm",
     }
+    VIDEO_MIME = {
+        ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".ogv": "video/ogg",
+        ".ogg": "video/ogg", ".avi": "video/x-msvideo", ".mkv": "video/x-matroska", ".wmv": "video/x-ms-wmv",
+        ".mpg": "video/mpeg", ".mpeg": "video/mpeg",
+    }
+    MEDIA_MIME = {**AUDIO_MIME, **VIDEO_MIME}  # the only files embedded as a sound or a video
 
     @staticmethod
     def _speaker_picture(size: int = 256) -> io.BytesIO:
@@ -1910,7 +1918,7 @@ class PPTXExporter:
                     y,
                     width=w,
                     height=h,
-                    mime_type="video/mp4"
+                    mime_type=self.VIDEO_MIME.get(video_path.suffix.lower(), "video/mp4"),
                 )
                 return
             except Exception as e:

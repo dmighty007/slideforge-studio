@@ -561,6 +561,24 @@ class PPTXExportMediaTests(TestCase):
         # Without errors, the usual places.
         self.assertEqual(labels_of("bar", [0, 0]).position, XL_LABEL_POSITION.OUTSIDE_END)
 
+    def test_only_uploads_are_embedded_from_the_media_folder(self):
+        import tempfile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as media:
+            files = {"fonts/users/1/index.json": "{}", "fonts/users/1/a.mp4": "x", "source_pdfs/b.mp4": "x", "assets/notes.json": "{}", "assets/clip.webm": "x"}
+            for name, text in files.items():
+                (Path(media) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(media) / name).write_text(text)
+            with override_settings(MEDIA_ROOT=media):
+                for kind in ("video", "audio"):
+                    embedded = []
+                    for name in [*files, "assets/../fonts/users/1/a.mp4"]:
+                        slide = self._export([{"type": kind, "content": f"/media/{name}", "x": 0, "y": 0, "width": "300px", "height": "200px"}])
+                        if any(rel.reltype.endswith("/media") for rel in slide.part.rels.values()):
+                            embedded.append(name)
+                    self.assertEqual(embedded, ["assets/clip.webm"], kind)
+
     def test_scatter_chart_keeps_its_place_on_the_slide(self):
         for last in (6, None):  # an empty last value dropped the whole chart
             slide = self._export([{

@@ -498,13 +498,13 @@ class PPTXExporterRegressionTests(TestCase):
     def test_image_stream_uses_configurable_project_root(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             project_root = Path(tmpdir)
-            media_dir = project_root / "media"
-            media_dir.mkdir()
+            media_dir = project_root / "media" / "assets"
+            media_dir.mkdir(parents=True)
             image_path = media_dir / "sample.png"
             Image.new("RGB", (1, 1), color=(255, 0, 0)).save(image_path)
 
             exporter = PPTXExporter({"slides": []}, project_root=project_root)
-            stream = exporter._get_image_stream("/media/sample.png")
+            stream = exporter._get_image_stream("/media/assets/sample.png")
 
             self.assertIsNotNone(stream)
             self.assertGreater(len(stream.getvalue()), 0)
@@ -531,8 +531,8 @@ class PPTXExporterRegressionTests(TestCase):
     def test_image_crop_transform_maps_to_pptx_crop_fractions(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             project_root = Path(tmpdir)
-            media_dir = project_root / "media"
-            media_dir.mkdir()
+            media_dir = project_root / "media" / "assets"
+            media_dir.mkdir(parents=True)
             image_path = media_dir / "wide.png"
             Image.new("RGB", (400, 200), color=(255, 0, 0)).save(image_path)
 
@@ -546,7 +546,7 @@ class PPTXExporterRegressionTests(TestCase):
                                 "y": 0,
                                 "width": "400px",
                                 "height": "200px",
-                                "content": "/media/wide.png",
+                                "content": "/media/assets/wide.png",
                                 "cropTransform": {
                                     "leftPercent": -50,
                                     "topPercent": -25,
