@@ -1573,6 +1573,28 @@ class BugReviewRegressionTests(TestCase):
                 self.assertEqual(self.client.post(url, data=body, content_type="application/json").status_code, 400)
             self.assertEqual(self.client.post(url, data=b"\xff\xfe", content_type="application/json").status_code, 400)
 
+    def test_malformed_requests_are_refused_not_a_server_error(self):
+        from io import BytesIO
+        from unittest import mock
+
+        self.client.force_login(get_user_model().objects.create_user(username="uploader", password="strong-password-123"))
+        picture = BytesIO()
+        Image.new("RGB", (40, 40)).save(picture, "PNG")
+
+        def upload(name, data, **fields):
+            kind = "image/png" if name.endswith(".png") else "audio/mpeg"
+            return self.client.post("/api/assets/upload/", {"file": SimpleUploadedFile(name, data, content_type=kind), **fields})
+
+        self.assertEqual(upload("a.png", picture.getvalue(), presentationId="not-an-id").status_code, 404)
+        self.assertEqual(upload("a.mp3", b"\xff").status_code, 400)
+        with mock.patch.object(Image, "MAX_IMAGE_PIXELS", 100):  # 1600 pixels are then over twice the limit
+            response = upload("a.png", picture.getvalue())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("too large", response.json()["error"])
+        for elements in (None, "x", 5):
+            response = self.client.post("/api/slides/cleanup/", json.dumps({"slide": {"elements": elements}}), content_type="application/json")
+            self.assertEqual(response.status_code, 200, elements)
+
     def test_register_validates_username(self):
         for username in ("bad name", "<script>", "x" * 151):
             response = self.client.post(

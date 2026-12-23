@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any, Tuple
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.files.base import File
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import models, transaction
@@ -59,7 +60,7 @@ def _auth_required(request) -> Optional[JsonResponse]:
 def _owned_presentation(request, presentation_id: str) -> Optional[Presentation]:
     try:
         presentation = Presentation.objects.select_related("owner").get(id=presentation_id, owner=request.user)
-    except Presentation.DoesNotExist:
+    except (Presentation.DoesNotExist, ValidationError):  # ValidationError: not a presentation's id at all
         return None
     return presentation
 
@@ -427,7 +428,9 @@ def _validate_image_upload(uploaded_file):
     try:
         Image.open(uploaded_file).verify()
         uploaded_file.seek(0)
-    except (UnidentifiedImageError, OSError, ValueError):
+    except Image.DecompressionBombError:
+        return f"The picture is too large: at most {2 * Image.MAX_IMAGE_PIXELS // 1_000_000} megapixels"
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
         return "Uploaded image is not a valid image file"
     return None
 
@@ -479,7 +482,7 @@ def _validate_audio_upload(uploaded_file) -> Optional[str]:
         head.startswith((b"ID3", b"OggS", b"fLaC", b"\x1a\x45\xdf\xa3"))
         or (head[:4] == b"RIFF" and head[8:12] == b"WAVE")
         or head[4:8] == b"ftyp"
-        or (head[0] == 0xFF and (head[1] & 0xE0) == 0xE0)  # MPEG audio or ADTS AAC frame
+        or (len(head) > 1 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0)  # MPEG audio or ADTS AAC frame
     )
     return None if known else "Uploaded file is not a sound file this app can play"
 
@@ -1224,7 +1227,8 @@ def slide_cleanup_view(request):
     if not isinstance(slide, dict):
         return _json_error("Missing slide")
 
-    elements = [el for el in slide.get("elements", []) if isinstance(el, dict) and el.get("id")]
+    elements = slide.get("elements")
+    elements = [el for el in elements if isinstance(el, dict) and el.get("id")] if isinstance(elements, list) else []
     if not elements:
         return JsonResponse({"elements": [], "summary": "No elements to clean up"})
 
