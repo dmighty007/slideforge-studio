@@ -52,6 +52,37 @@ async function openEditor(context) {
     return page;
 }
 
+// A two-atom structure and a trajectory of it (DCD), with three frames 1 Å apart along x; made in the page.
+const addMoleculeHelpers = page => page.evaluate(() => {
+    window.testPdb = [1, 2].map(i => `ATOM      ${i}  CA  ALA A   ${i}    ${["0.000", String(i * 4) + ".000", "0.000"].map(v => v.padStart(8)).join("")}  1.00 20.00           C`).join("\n") + "\nEND\n";
+    window.testDcd = () => {
+        const record = body => [new Int32Array([body.byteLength]), body, new Int32Array([body.byteLength])];
+        const header = new Int32Array(21);
+        header.set([0x44524f43, 3, 0, 1, 3]);
+        header[20] = 24;
+        const title = new Uint8Array(84);
+        title[0] = 1;
+        const axes = [0, 1, 2].flatMap(f => [[f, f], [4, 8], [0, 0]].map(axis => new Float32Array(axis)));
+        return new File([header, title, new Int32Array([2]), ...axes].flatMap(record), "swing.dcd");
+    };
+    window.testMolecule = async () => {
+        const { url } = await _uploadAssetFile(testDcd());
+        return testBox(testPdb, { id: "el_mol", type: "molecule", width: "500px", height: "400px", moleculeFormat: "pdb", moleculeName: "two.pdb",
+            moleculeIsTrajectory: true, moleculeTrajectory: { url, format: "dcd", name: "swing.dcd" } });
+    };
+});
+// Frames of the molecule on the current slide once drawn, and what its viewer says.
+const drawnMolecule = async page => {
+    const element = await page.waitForSelector(".slides .molecule-embed-frame", { state: "attached" });
+    const frame = await element.contentFrame();
+    await frame.waitForFunction(() => window.sfMoleculeViewer?.component() && !document.querySelector(".top").className.includes("is-loading"), null, { timeout: 20000 });
+    return frame.evaluate(() => ({
+        atoms: sfMoleculeViewer.component().structure.atomCount,
+        frames: sfMoleculeViewer.trajectory()?.frameCount || 0,
+        status: document.querySelector(".top").textContent.trim(),
+    }));
+};
+
 (async () => {
     const browser = await chromium.launch({ headless: true });
 
@@ -353,6 +384,25 @@ async function openEditor(context) {
         });
         assert(outcome.before === outcome.after && outcome.text === "my work", JSON.stringify(outcome));
         assert(outcome.slides === 2, `the editor broke on an odd slide: ${JSON.stringify(outcome)}`);
+    });
+
+    await test("molecules: a trajectory that could not be reached stays in the deck", async context => {
+        const page = await openEditor(context);
+        await addMoleculeHelpers(page);
+        await page.route("**/*.dcd", route => route.abort());
+        await page.evaluate(async () => testSlides([{ elements: [await testMolecule()] }]));
+        const away = await drawnMolecule(page);
+        await page.waitForTimeout(500);
+        assert(away.atoms === 2 && away.frames === 0 && /could not be loaded/.test(away.status), JSON.stringify(away));
+        assert(await page.evaluate(() => state.slides[0].elements[0].moleculeTrajectory?.name === "swing.dcd"), "one lost request removed the trajectory");
+        await page.unroute("**/*.dcd");
+        await page.evaluate(async () => autosavePresentationNow());
+        const id = await page.evaluate(() => currentPresentationId);
+        await page.reload({ waitUntil: "networkidle" });
+        await ready(page);
+        await page.evaluate(id => loadProjectById(id), id);
+        const back = await drawnMolecule(page);
+        assert(back.frames === 3, JSON.stringify(back));
     });
 
     // --- end of tests ---
