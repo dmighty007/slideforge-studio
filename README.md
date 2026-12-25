@@ -108,6 +108,15 @@ from PyPI, then `slideforge`, and `slideforge --install-shortcut` for the icons.
 
 To run it from this repository instead, or to help build it, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## New in 0.8.6
+
+- **Saving goes on after a lost connection,** and importing a file again no longer replaces a deck you edited.
+- **Shared links** no longer hold your speaker notes, those shared earlier included, and run in a sandbox away from the app.
+- **JSON export is complete:** pictures, molecular trajectories and large structures travel inside the file.
+- **PowerPoint:** scatter charts land in their place and large tables are exported whole.
+
+See the [0.8.6 release notes](docs/releases/v0.8.6.md).
+
 ## New in 0.8.5
 
 See the [0.8.5 release notes](docs/releases/v0.8.5.md).
