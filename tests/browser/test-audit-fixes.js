@@ -405,6 +405,43 @@ const drawnMolecule = async page => {
         assert(back.frames === 3, JSON.stringify(back));
     });
 
+    await test("export: a molecule's trajectory and large structure travel inside the JSON file", async context => {
+        const page = await openEditor(context);
+        await addMoleculeHelpers(page);
+        const outcome = await page.evaluate(async () => {
+            const large = testPdb + "REMARK padding\n".repeat(150000); // over the 2 MB kept in the deck
+            const structure = (await _uploadAssetFile(new File([large], "large.pdb"))).url;
+            const molecule = await testMolecule();
+            testSlides([{ elements: [{ ...molecule, content: structure, moleculeSourceType: "url" }] }]);
+            const file = JSON.parse(JSON.stringify(state));
+            const leftOut = await inlineUploadedFilesForExport(file);
+            const text = JSON.stringify(file);
+            const tooSmall = await inlineUploadedFilesForExport(JSON.parse(JSON.stringify(state)), 5000);
+            window.testFile = text;
+            await importPresentationJsonFile(new File([text], "elsewhere.json"));
+            const el = (await testServerDeck()).state.slides[0].elements[0];
+            return {
+                leftOut, tooSmall, links: /media\/assets/.test(text), before: [structure, molecule.moleculeTrajectory.url],
+                after: [el.content, el.moleculeTrajectory.url], same: (await (await fetch(el.content)).text()) === large,
+            };
+        });
+        assert(!outcome.leftOut.length && !outcome.links, `left out of the file: ${JSON.stringify(outcome)}`);
+        assert(outcome.tooSmall.join() === "two.pdb", `a full file does not say what is missing: ${outcome.tooSmall}`);
+        assert(outcome.same && outcome.after.every((url, i) => /^\/media\/assets\//.test(url) && url !== outcome.before[i]), JSON.stringify(outcome));
+        const drawn = await drawnMolecule(page);
+        assert(drawn.atoms === 2 && drawn.frames === 3, JSON.stringify(drawn));
+        // Where the files cannot be stored they stay in the deck, and still play.
+        await page.route("**/api/assets/upload/", route => route.fulfill({ status: 413, json: { error: "Asset storage quota exceeded" } }));
+        await page.evaluate(async () => {
+            const deck = JSON.parse(testFile);
+            deck.slides[0].elements[0].content = testPdb;
+            deck.slides[0].elements[0].id = "el_other";
+            await importPresentationJsonFile(new File([JSON.stringify(deck)], "full.json"));
+        });
+        const inline = await drawnMolecule(page);
+        assert(inline.frames === 3 && (await page.evaluate(() => state.slides[0].elements[0].moleculeTrajectory.url.startsWith("data:"))), JSON.stringify(inline));
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

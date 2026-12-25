@@ -460,6 +460,30 @@ function _dataUrlToFile(dataUrl, filename = "video.mp4") {
     return new File([bytes], filename, { type: mime });
 }
 
+// The files a molecule carries in the deck itself (it came from a JSON export): a binary trajectory, and a structure
+// too large to be kept there. They are stored as uploads again, as when they were inserted.
+function _inlineMoleculeFiles(el) {
+    const files = [];
+    const motion = el.moleculeTrajectory;
+    if (typeof motion?.url === "string" && motion.url.startsWith("data:")) {
+        const url = motion.url;
+        files.push({
+            file: () => _dataUrlToFile(url, `trajectory.${String(motion.format || "xtc")}`),
+            holds: target => target.moleculeTrajectory?.url === url,
+            store: (target, upload) => (target.moleculeTrajectory = { ...target.moleculeTrajectory, url: upload.url }),
+        });
+    }
+    if (typeof el.content === "string" && el.content.length > MOLECULE_INLINE_CONTENT_LIMIT) {
+        const content = el.content;
+        files.push({
+            file: () => new File([content], `structure.${normalizeMoleculeFormat(el.moleculeFormat)}`, { type: "text/plain" }),
+            holds: target => target.content === content,
+            store: (target, upload) => Object.assign(target, { content: upload.url, moleculeSourceType: "url" }),
+        });
+    }
+    return files;
+}
+
 async function migrateInlineVideoAssets() {
     if (typeof isBackendApiAvailable === "function" && !isBackendApiAvailable()) return false;
     const presentation = state, presentationId = currentPresentationId;
@@ -474,6 +498,9 @@ async function migrateInlineVideoAssets() {
         const candidates = [];
         (presentation.slides || []).forEach(slide => {
             (slide.elements || []).forEach(el => {
+                if (el?.type === "molecule") {
+                    _inlineMoleculeFiles(el).forEach(molecule => candidates.push({ slideId: slide.id, el: { id: el.id, type: el.type }, molecule }));
+                }
                 if (el?.type === "video" && typeof el.content === "string" && el.content.startsWith("data:video/")) {
                     candidates.push({ slideId: slide.id, el: { id: el.id, type: el.type, content: el.content } });
                 }
@@ -487,12 +514,22 @@ async function migrateInlineVideoAssets() {
         if (!candidates.length) return false;
 
         if (typeof setProjectSaveHint === "function") {
-            setProjectSaveHint("Optimizing local videos…", "warn");
+            setProjectSaveHint("Storing the deck's files…", "warn");
         }
 
         let changed = false;
         for (const candidate of candidates) {
             if (!stillCurrent()) return false;
+            const { molecule } = candidate;
+            if (molecule) {
+                const upload = await _uploadAssetFile(molecule.file(), { presentationId });
+                if (!stillCurrent()) return false;
+                const target = state.slides.find(slide => slide.id === candidate.slideId)?.elements?.find(el => el.id === candidate.el.id);
+                if (target?.type !== "molecule" || !molecule.holds(target)) continue;
+                molecule.store(target, upload);
+                changed = true;
+                continue;
+            }
             const isAudio = candidate.el.type === "audio";
             const audioType = isAudio ? candidate.el.content.slice(11).split(/[;,]/)[0].toLowerCase() : "";
             const audioExt = { mpeg: "mp3", mp3: "mp3", mp4: "m4a", "x-m4a": "m4a", aac: "aac", wav: "wav", "x-wav": "wav", ogg: "ogg", flac: "flac", webm: "weba" }[audioType] || "mp3";
@@ -522,7 +559,7 @@ async function migrateInlineVideoAssets() {
             renderSlidesFromState?.();
             schedulePresentationAutosave?.(150);
             if (typeof setProjectSaveHint === "function") {
-                setProjectSaveHint("Local videos optimized", "success");
+                setProjectSaveHint("The deck's files are stored", "success");
             }
         }
         return changed;

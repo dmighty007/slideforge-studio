@@ -317,7 +317,13 @@ async function resolveMoleculeData() {
 // The frames of a binary trajectory, fetched by the editor (this frame has no access to the app) unless they are
 // in the page itself (an exported HTML file).
 async function resolveTrajectoryData(url) {
-  if (/^data:/i.test(url)) return await (await fetch(url)).arrayBuffer();
+  if (/^data:/i.test(url)) {
+    // Not with fetch: the editor's content policy refuses data: addresses there.
+    const text = atob(url.slice(url.indexOf(",") + 1));
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+    return bytes.buffer;
+  }
   try {
     return await requestMoleculeDataFromParent(url, true);
   } catch (_parentErr) {

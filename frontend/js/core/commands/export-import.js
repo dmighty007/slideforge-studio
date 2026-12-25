@@ -14,7 +14,7 @@ async function exportJSON() {
     // The deck's name travels with it: an imported deck was named after its file ("deck").
     const title = typeof currentPresentationTitle !== "undefined" && currentPresentationTitle ? String(currentPresentationTitle) : "";
     const deck = JSON.parse(JSON.stringify(state));
-    await inlineUploadedFilesForExport(deck);
+    const leftOut = await inlineUploadedFilesForExport(deck);
     const payload = title ? { title, ...deck } : deck;
     // A file, not a data: link: with videos inside, the text is too long for a link.
     const blobUrl = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
@@ -24,35 +24,70 @@ async function exportJSON() {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+    if (leftOut.length) {
+        const names = [...new Set(leftOut)].join(", ");
+        showNotification?.(`Not in the JSON file, so missing on another computer: ${names}. They were too large or could not be read.`, "error");
+    }
 }
 
 // Uploaded files go into the JSON file itself: the deck held only their address on this computer (/media/assets/…),
 // so on another install, or the desktop app importing a deck made elsewhere, they were missing ("Unsupported Format").
-// Pictures too, on the slides and behind them (each page of a PDF opened as slides is one). Opening the file uploads
-// the videos and sounds again (migrateInlineVideoAssets); pictures stay in the deck, as inserted ones do.
+// Pictures too, on the slides and behind them (each page of a PDF opened as slides is one), and a molecule's large
+// structure and binary trajectory. Opening the file uploads all but the pictures again (migrateInlineVideoAssets);
+// pictures stay in the deck, as inserted ones do. Returns the names of files that had to stay links.
 const _UPLOAD_KINDS = { image: ["image", "image/png"], video: ["video", "video/mp4"], audio: ["audio", "audio/mpeg"], pdf: ["application", "application/pdf"] };
+// Browsers hold at most 536 million characters in one text, and the file is written and read as one.
+const MAX_JSON_EXPORT_CHARS = 480_000_000;
 
-async function inlineUploadedFilesForExport(deck) {
-    const holders = (deck.slides || []).flatMap(slide => [slide.background, ...(slide.elements || [])]);
-    for (const el of holders) {
-        if (!Object.hasOwn(_UPLOAD_KINDS, el?.type) || typeof el.content !== "string" || !/^\/media\/assets\//.test(el.content)) continue;
-        const [kind, fallbackType] = _UPLOAD_KINDS[el.type];
+async function inlineUploadedFilesForExport(deck, maxChars = MAX_JSON_EXPORT_CHARS) {
+    const leftOut = [];
+    let chars = JSON.stringify(deck).length;
+    const include = async (url, name, read) => {
+        if (typeof url !== "string" || !/^(\/media\/assets\/|blob:)/.test(url)) return null;
         try {
-            const response = await fetch(el.content);
+            const response = await fetch(url);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const blob = await response.blob();
-            el.content = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = () => reject(reader.error);
-                reader.readAsDataURL(blob.type.startsWith(`${kind}/`) ? blob : blob.slice(0, blob.size, el.localMimeType || fallbackType));
-            });
-            delete el.videoWebm; // a copy on this computer only; the importing app makes its own
-            delete el.audioWebm;
+            const size = Math.ceil(blob.size / 3) * 4; // as base64
+            if (chars + size > maxChars) throw new Error("the JSON file would be too large");
+            const text = await read(blob);
+            chars += size;
+            return text;
         } catch (error) {
-            console.warn("File kept as a link in the JSON export:", el.content, error);
+            console.warn("File kept as a link in the JSON export:", url, error);
+            leftOut.push(name);
+            return null;
         }
+    };
+    const asDataUrl = (blob, type) =>
+        new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob.type === type ? blob : blob.slice(0, blob.size, type));
+        });
+
+    const holders = (deck.slides || []).flatMap(slide => [slide.background, ...(slide.elements || [])]);
+    for (const el of holders) {
+        if (el?.type === "molecule") {
+            const structure = await include(el.content, el.moleculeName || "a molecule", blob => blob.text());
+            if (structure !== null) Object.assign(el, { content: structure, moleculeSourceType: "inline" });
+            const motion = el.moleculeTrajectory;
+            const frames = await include(motion?.url, motion?.name || "a trajectory", blob => asDataUrl(blob, "application/octet-stream"));
+            if (frames !== null) motion.url = frames;
+            continue;
+        }
+        if (!Object.hasOwn(_UPLOAD_KINDS, el?.type)) continue;
+        const [kind, fallbackType] = _UPLOAD_KINDS[el.type];
+        const content = await include(el.content, el.name || el.fileName || `a file (${el.type})`, blob =>
+            asDataUrl(blob, blob.type.startsWith(`${kind}/`) ? blob.type : el.localMimeType || fallbackType),
+        );
+        if (content === null) continue;
+        el.content = content;
+        delete el.videoWebm; // a copy on this computer only; the importing app makes its own
+        delete el.audioWebm;
     }
+    return leftOut;
 }
 
 function exportPresentationJson() {
@@ -251,10 +286,10 @@ async function importPresentationJsonFile(file) {
         if (typeof syncPresentationPageSetup === "function") syncPresentationPageSetup();
         applyPresentationTheme(state.presentationTheme, { persist: false });
         resetUndoHistory?.();
-        // Videos carried in the file are uploaded into this install (the last opened deck's run is done).
+        // Videos, sounds and molecules carried in the file are uploaded into this install (the last opened deck's run is done).
         if (typeof migrateInlineVideoAssets === "function") {
             window.__inlineVideoMigrationPromise = null;
-            await migrateInlineVideoAssets().catch(err => console.warn("Imported videos stay inline:", err));
+            await migrateInlineVideoAssets().catch(err => console.warn("Imported files stay inline:", err));
         }
         renderSlidesFromState();
         updateSlideCounter();
