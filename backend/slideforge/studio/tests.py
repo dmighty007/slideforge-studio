@@ -1451,6 +1451,49 @@ class ShareLinkTests(TestCase):
         upload = SimpleUploadedFile("viewer.zip", data or _viewer_bundle(), content_type="application/zip")
         return self.client.post(self.url, {"bundle": upload})
 
+    def test_notes_are_taken_out_of_pages_published_earlier(self):
+        from slideforge.studio import sharing
+
+        def page(deck):
+            text = json.dumps(deck, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            return f'<!doctype html><script id="presentation-data" type="application/json">{text}</script><body>é</body>'
+
+        text = 'a <b>&amp;</b> "notes":"x" \\ é 水 </script>'
+        slides = [{"id": "s1", "notes": "SECRET", "elements": [{"content": text, "x": 1.5}]}, {"id": "s2", "notes": ""}]
+        path = self.share(_viewer_bundle({"index.html": page({"slides": slides, "notes": "a title"})})).json()["path"]
+        others = {"a" * 24: "<p>no deck</p>", "b" * 24: page([1]), "c" * 24: page({"slides": None}).replace("null", "{oops")}
+        for name, html in others.items():
+            (Path(self.share_dir.name) / name).mkdir()
+            (Path(self.share_dir.name) / name / "index.html").write_text(html, encoding="utf-8")
+
+        with self.assertLogs("slideforge.studio.sharing", "ERROR") as log:
+            self.assertEqual(sharing.remove_published_notes(), 1)
+        self.assertEqual(len(log.records), 1)  # the damaged one, which stops nothing
+        html = b"".join(Client().get(path).streaming_content).decode()
+        self.assertNotIn("SECRET", html)
+        self.assertTrue(html.endswith("</script><body>é</body>"))
+        deck = json.loads(html.split('json">')[1].split("</script>")[0])
+        self.assertEqual(deck, {"slides": [{"id": "s1", "elements": slides[0]["elements"]}, {"id": "s2"}], "notes": "a title"})
+        self.assertEqual(sharing.remove_published_notes(), 0)
+        for name, html in others.items():
+            self.assertEqual((Path(self.share_dir.name) / name / "index.html").read_text(encoding="utf-8"), html)
+
+    def test_cleanup_removes_only_old_copies_without_a_link(self):
+        from slideforge.studio.asset_cleanup import collect_unused_assets
+
+        shared = Path(self.share_dir.name) / self.share().json()["path"].strip("/").split("/")[-1]
+        old, recent, other = (Path(self.share_dir.name) / name for name in ("o" * 24, "r" * 24, "my-folder"))
+        for folder in (old, recent, other):
+            folder.mkdir()
+            (folder / "index.html").write_text("x")
+        for folder in (shared, old, other):
+            os.utime(folder, (1, 1))
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            self.assertEqual(collect_unused_assets(dry_run=True)["shared_copies"], 1)
+            self.assertTrue(old.exists())
+            self.assertEqual(collect_unused_assets()["shared_copies"], 1)
+        self.assertEqual([folder.exists() for folder in (shared, old, recent, other)], [True, False, True, True])
+
     def test_link_serves_the_viewer_to_anyone_without_sign_in(self):
         self.assertEqual(self.client.get(self.url).json(), {"active": False})
         created = self.share()

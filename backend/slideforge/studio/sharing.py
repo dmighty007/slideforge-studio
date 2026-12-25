@@ -11,8 +11,11 @@ browser gives the page an origin of its own, without the app's cookies.
 """
 
 import io
+import json
+import logging
 import mimetypes
 import posixpath
+import re
 import secrets
 import shutil
 import zipfile
@@ -24,6 +27,8 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.utils import timezone
 
 from .models import ShareLink
+
+logger = logging.getLogger(__name__)
 
 MAX_BUNDLE_BYTES = 300 * 1024 * 1024  # uncompressed
 MAX_BUNDLE_FILES = 2000
@@ -74,6 +79,9 @@ def share_root() -> Path:
 
 def share_directory(token: str) -> Path:
     return share_root() / token
+
+
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{24}")  # what new_token() makes
 
 
 def new_token() -> str:
@@ -149,6 +157,42 @@ def publish(share: ShareLink, data: bytes) -> ShareLink:
 def stop_sharing(share: ShareLink) -> None:
     delete_bundle(share.token)
     share.delete()
+
+
+# The deck inside a published page (generateViewerHtml in export.js). Its text has no "<", so it ends at the first one.
+_DECK_IN_PAGE = re.compile(r'(<script id="presentation-data" type="application/json">)([^<]*)(</script>)')
+
+
+def remove_published_notes() -> int:
+    """Take the speaker notes out of pages published before the editor left them out. Returns the pages changed."""
+    changed = 0
+    for page in share_root().glob("*/index.html"):
+        try:
+            html = page.read_text(encoding="utf-8")
+            found = _DECK_IN_PAGE.search(html)
+            deck = json.loads(found[2]) if found else None
+            slides = deck.get("slides") if isinstance(deck, dict) else None
+            with_notes = [slide for slide in slides or [] if isinstance(slide, dict) and slide.pop("notes", None)]
+            if not with_notes:
+                continue
+            text = json.dumps(deck, separators=(",", ":"))
+            for char in "<>&":
+                text = text.replace(char, f"\\u{ord(char):04x}")
+            rewritten = page.with_name(".index.html.new")
+            rewritten.write_text(html[: found.start(2)] + text + html[found.end(2) :], encoding="utf-8")
+            rewritten.replace(page)
+            changed += 1
+        except (OSError, ValueError, TypeError):
+            logger.exception("Could not remove the speaker notes from the shared page %s", page)
+    return changed
+
+
+def unused_bundles(older_than: float) -> list[Path]:
+    """Published copies without a link, last changed before ``older_than`` (a timestamp): nobody can open them. Up to
+    0.8.5 one stayed behind whenever a shared presentation was deleted."""
+    folders = [path for path in share_root().iterdir() if _TOKEN.fullmatch(path.name) and (path / "index.html").is_file()]
+    linked = set(ShareLink.objects.values_list("token", flat=True))  # read after the folders: a new link has its row first
+    return [path for path in folders if path.name not in linked and path.stat().st_mtime < older_than]
 
 
 def _resolve(token: str, path: str) -> Path:

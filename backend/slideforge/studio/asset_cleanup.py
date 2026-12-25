@@ -3,12 +3,13 @@
 Decks reference uploads only by URL (".../media/assets/<name>"), and the same file can be used by several decks
 (duplicated projects, pasted elements), so files are never deleted together with a deck. Instead this sweep removes
 files that no presentation or revision references and that are older than a grace period, which protects uploads
-sitting in edits that have not been saved yet.
+sitting in edits that have not been saved yet. Published copies whose link is gone (sharing.py) go the same way.
 """
 
 import json
 import logging
 import re
+import shutil
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 from django.conf import settings
 from django.utils import timezone
 
+from . import sharing
 from .models import Asset, Presentation, PresentationRevision
 
 logger = logging.getLogger(__name__)
@@ -38,7 +40,7 @@ def collect_unused_assets(*, grace: timedelta = DEFAULT_GRACE, dry_run: bool = F
     """Remove unreferenced uploads older than ``grace``. Returns counts and freed bytes."""
     referenced = referenced_asset_names()
     cutoff = timezone.now() - grace
-    stats = {"asset_rows": 0, "orphan_files": 0, "bytes": 0}
+    stats = {"asset_rows": 0, "orphan_files": 0, "shared_copies": 0, "bytes": 0}
 
     for asset in Asset.objects.filter(created_at__lt=cutoff).iterator():
         name = Path(asset.file.name or "").name
@@ -73,7 +75,13 @@ def collect_unused_assets(*, grace: timedelta = DEFAULT_GRACE, dry_run: bool = F
             if not dry_run:
                 path.unlink(missing_ok=True)
 
-    if stats["asset_rows"] or stats["orphan_files"]:
+    for folder in sharing.unused_bundles(older_than=time.time() - grace.total_seconds()):
+        stats["shared_copies"] += 1
+        stats["bytes"] += sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
+        if not dry_run:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    if stats["asset_rows"] or stats["orphan_files"] or stats["shared_copies"]:
         logger.info("Asset cleanup%s: %s", " (dry run)" if dry_run else "", stats)
     return stats
 
