@@ -53,6 +53,8 @@ class QtPlatformTests(SimpleTestCase):
             mock.patch.object(qt_support.subprocess, "run", return_value=subprocess.CompletedProcess(
                 [], -6, "", "Failed to create wl_display"
             )),
+            mock.patch.object(qt_support.ctypes, "CDLL"),
+            mock.patch.dict(os.environ, {"DISPLAY": ":0"}),
             mock.patch.object(app, "_notify") as notify,
         ):
             self.assertFalse(app._open_window("http://127.0.0.1/", Path("/tmp"), gui=False))
@@ -69,6 +71,42 @@ class QtPlatformTests(SimpleTestCase):
             qt_support.check_platform()
         self.assertNotIn("env", run.call_args.kwargs)
         self.assertEqual(run.call_args.kwargs["timeout"], 15)
+
+    def _check(self, chosen, working, *, display=":0", library=True):
+        """check_platform() where only the platforms in `working` start; what QT_QPA_PLATFORM is after it."""
+
+        def run(_command, env=None, **_kwargs):
+            platform = (env or os.environ).get("QT_QPA_PLATFORM")
+            return subprocess.CompletedProcess([], 0 if platform in working else -6, "", "")
+
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(qt_support.sys, "platform", "linux"),
+            mock.patch.object(qt_support.subprocess, "run", side_effect=run),
+            mock.patch.object(qt_support.ctypes, "CDLL", side_effect=None if library else OSError("not found")),
+        ):
+            for name in ("QT_QPA_PLATFORM", "WAYLAND_DISPLAY"):
+                os.environ.pop(name, None)
+            os.environ["DISPLAY"] = display
+            if chosen:
+                os.environ["QT_QPA_PLATFORM"] = chosen
+            qt_support.check_platform()
+            return os.environ.get("QT_QPA_PLATFORM")
+
+    def test_the_other_display_system_is_used_when_the_chosen_one_cannot_start(self):
+        self.assertEqual(self._check("wayland", {"xcb"}), "xcb")  # issue 14: Wayland forced on an X11 desktop
+        self.assertEqual(self._check("xcb", {"wayland"}), "wayland")
+        self.assertEqual(self._check(None, {"wayland"}), "wayland")
+        self.assertEqual(self._check("offscreen", {"offscreen", "xcb"}), "offscreen")  # one that works is kept
+
+    def test_the_message_names_the_actual_reason(self):
+        for reason, options in {
+            "which is not installed.*\n.*sudo apt install libxcb-cursor0 ": {"library": False},
+            "There is no desktop here": {"display": "", "library": False},
+            "could not connect to the desktop": {},
+        }.items():
+            with self.subTest(reason), self.assertRaisesRegex(qt_support.QtPlatformError, reason):
+                self._check("wayland", set(), **options)
 
     def test_probe_errors_and_timeouts_are_recoverable(self):
         for error in (OSError("cannot spawn"), subprocess.TimeoutExpired("qt", 15)):
