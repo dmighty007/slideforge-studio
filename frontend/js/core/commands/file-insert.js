@@ -468,6 +468,7 @@ function _inlineMoleculeFiles(el) {
     if (typeof motion?.url === "string" && motion.url.startsWith("data:")) {
         const url = motion.url;
         files.push({
+            name: motion.name || "a trajectory",
             file: () => _dataUrlToFile(url, `trajectory.${String(motion.format || "xtc")}`),
             holds: target => target.moleculeTrajectory?.url === url,
             store: (target, upload) => (target.moleculeTrajectory = { ...target.moleculeTrajectory, url: upload.url }),
@@ -476,6 +477,7 @@ function _inlineMoleculeFiles(el) {
     if (typeof el.content === "string" && el.content.length > MOLECULE_INLINE_CONTENT_LIMIT) {
         const content = el.content;
         files.push({
+            name: el.moleculeName || "a molecule",
             file: () => new File([content], `structure.${normalizeMoleculeFormat(el.moleculeFormat)}`, { type: "text/plain" }),
             holds: target => target.content === content,
             store: (target, upload) => Object.assign(target, { content: upload.url, moleculeSourceType: "url" }),
@@ -484,6 +486,7 @@ function _inlineMoleculeFiles(el) {
     return files;
 }
 
+// Rejects, once the rest is stored, with a message naming the files that could not be; those stay in the deck.
 async function migrateInlineVideoAssets() {
     if (typeof isBackendApiAvailable === "function" && !isBackendApiAvailable()) return false;
     const presentation = state, presentationId = currentPresentationId;
@@ -518,12 +521,24 @@ async function migrateInlineVideoAssets() {
         }
 
         let changed = false;
+        const refused = [];
+        // null when it could not be stored: the others still are.
+        const storeFile = async (candidate, makeFile) => {
+            try {
+                return await _uploadAssetFile(makeFile(), { presentationId });
+            } catch (err) {
+                const name = candidate.molecule?.name || (candidate.el.type === "audio" ? "a sound" : "a video");
+                refused.push(`${name} (${err?.message || err})`);
+                return null;
+            }
+        };
         for (const candidate of candidates) {
             if (!stillCurrent()) return false;
             const { molecule } = candidate;
             if (molecule) {
-                const upload = await _uploadAssetFile(molecule.file(), { presentationId });
+                const upload = await storeFile(candidate, molecule.file);
                 if (!stillCurrent()) return false;
+                if (!upload) continue;
                 const target = state.slides.find(slide => slide.id === candidate.slideId)?.elements?.find(el => el.id === candidate.el.id);
                 if (target?.type !== "molecule" || !molecule.holds(target)) continue;
                 molecule.store(target, upload);
@@ -536,9 +551,9 @@ async function migrateInlineVideoAssets() {
             const filename = isAudio
                 ? `${candidate.el.id || "audio"}.${audioExt}`
                 : `${candidate.el.id || "video"}${candidate.el.content.includes("data:video/webm") ? ".webm" : ".mp4"}`;
-            const file = _dataUrlToFile(candidate.el.content, filename);
-            const upload = await _uploadAssetFile(file, { presentationId });
+            const upload = await storeFile(candidate, () => _dataUrlToFile(candidate.el.content, filename));
             if (!stillCurrent()) return false;
+            if (!upload) continue;
             const target = state.slides.find(slide => slide.id === candidate.slideId)?.elements?.find(el => el.id === candidate.el.id);
             // Reordering, deletion or replacing the source while uploading must not retarget the result.
             if (!target || target.type !== candidate.el.type || target.content !== candidate.el.content) continue;
@@ -561,6 +576,11 @@ async function migrateInlineVideoAssets() {
             if (typeof setProjectSaveHint === "function") {
                 setProjectSaveHint("The deck's files are stored", "success");
             }
+        }
+        if (refused.length) {
+            const message = `Kept inside the deck, which makes it slower to save, because they could not be stored: ${refused.join(", ")}`;
+            setProjectSaveHint?.(message, "warn");
+            throw new Error(message);
         }
         return changed;
     })();

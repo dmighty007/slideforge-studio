@@ -442,6 +442,29 @@ const drawnMolecule = async page => {
         assert(inline.frames === 3 && (await page.evaluate(() => state.slides[0].elements[0].moleculeTrajectory.url.startsWith("data:"))), JSON.stringify(inline));
     });
 
+    await test("import: one file that cannot be stored does not stop the others", async context => {
+        const page = await openEditor(context);
+        await addMoleculeHelpers(page);
+        await page.route("**/api/assets/upload/", route =>
+            /filename="[^"]*\.mp4"/.test(route.request().postDataBuffer().toString("latin1"))
+                ? route.fulfill({ status: 413, json: { error: "File is too large" } })
+                : route.continue());
+        const outcome = await page.evaluate(async () => {
+            const molecule = await testMolecule();
+            testSlides([{ elements: [testBox("data:video/mp4;base64,AAAA", { id: "el_vid", type: "video" }), molecule] }]);
+            const deck = JSON.parse(JSON.stringify(state));
+            await inlineUploadedFilesForExport(deck);
+            await importPresentationJsonFile(new File([JSON.stringify(deck)], "two-files.json"));
+            const [video, stored] = (await testServerDeck()).state.slides[0].elements;
+            return {
+                video: video.content.slice(0, 15), trajectory: stored.moleculeTrajectory.url.slice(0, 14),
+                said: [...document.querySelectorAll(".notification")].map(note => note.textContent).join(" | "),
+            };
+        });
+        assert(outcome.trajectory === "/media/assets/", `the trajectory after it was not stored: ${JSON.stringify(outcome)}`);
+        assert(outcome.video === "data:video/mp4;" && /a video \(File is too large\)/.test(outcome.said), JSON.stringify(outcome));
+    });
+
     // --- end of tests ---
     await browser.close();
     console.log(`\n${results.passed} passed, ${results.failed} failed`);

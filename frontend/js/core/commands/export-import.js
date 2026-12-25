@@ -289,7 +289,10 @@ async function importPresentationJsonFile(file) {
         // Videos, sounds and molecules carried in the file are uploaded into this install (the last opened deck's run is done).
         if (typeof migrateInlineVideoAssets === "function") {
             window.__inlineVideoMigrationPromise = null;
-            await migrateInlineVideoAssets().catch(err => console.warn("Imported files stay inline:", err));
+            await migrateInlineVideoAssets().catch(err => {
+                console.warn("Imported files stay inline:", err);
+                showNotification?.(err.message, "info");
+            });
         }
         renderSlidesFromState();
         updateSlideCounter();
