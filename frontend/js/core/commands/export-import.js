@@ -14,7 +14,7 @@ async function exportJSON() {
     // The deck's name travels with it: an imported deck was named after its file ("deck").
     const title = typeof currentPresentationTitle !== "undefined" && currentPresentationTitle ? String(currentPresentationTitle) : "";
     const deck = JSON.parse(JSON.stringify(state));
-    await inlineUploadedVideosForExport(deck);
+    const leftOut = await inlineUploadedFilesForExport(deck);
     const payload = title ? { title, ...deck } : deck;
     // A file, not a data: link: with videos inside, the text is too long for a link.
     const blobUrl = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
@@ -24,55 +24,83 @@ async function exportJSON() {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+    if (leftOut.length) {
+        const names = [...new Set(leftOut)].join(", ");
+        showNotification?.(`Not in the JSON file, so missing on another computer: ${names}. They were too large or could not be read.`, "error");
+    }
 }
 
-// Uploaded videos go into the JSON file itself: the deck held only their address on this computer
-// (/media/assets/…), so on another install, or the desktop app importing a deck made elsewhere, they were missing
-// ("Unsupported Format"). Opening the file uploads them again (migrateInlineVideoAssets).
-async function inlineUploadedVideosForExport(deck) {
-    const elements = (deck.slides || []).flatMap(slide => slide.elements || []);
-    for (const el of elements) {
-        // Sounds too, the same way.
-        if ((el?.type !== "video" && el?.type !== "audio") || typeof el.content !== "string" || !/^\/media\/assets\//.test(el.content)) continue;
-        const kind = el.type === "audio" ? "audio" : "video";
+// Uploaded files go into the JSON file itself: the deck held only their address on this computer (/media/assets/…),
+// so on another install, or the desktop app importing a deck made elsewhere, they were missing ("Unsupported Format").
+// Pictures too, on the slides and behind them (each page of a PDF opened as slides is one), and a molecule's large
+// structure and binary trajectory. Opening the file uploads all but the pictures again (migrateInlineVideoAssets);
+// pictures stay in the deck, as inserted ones do. Returns the names of files that had to stay links.
+const _UPLOAD_KINDS = { image: ["image", "image/png"], video: ["video", "video/mp4"], audio: ["audio", "audio/mpeg"], pdf: ["application", "application/pdf"] };
+// Browsers hold at most 536 million characters in one text, and the file is written and read as one.
+const MAX_JSON_EXPORT_CHARS = 480_000_000;
+
+async function inlineUploadedFilesForExport(deck, maxChars = MAX_JSON_EXPORT_CHARS) {
+    const leftOut = [];
+    let chars = JSON.stringify(deck).length;
+    const include = async (url, name, read) => {
+        if (typeof url !== "string" || !/^(\/media\/assets\/|blob:)/.test(url)) return null;
         try {
-            const response = await fetch(el.content);
+            const response = await fetch(url);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const blob = await response.blob();
-            el.content = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = () => reject(reader.error);
-                reader.readAsDataURL(blob.type.startsWith(`${kind}/`) ? blob : blob.slice(0, blob.size, el.localMimeType || (kind === "audio" ? "audio/mpeg" : "video/mp4")));
-            });
-            delete el.videoWebm; // a copy on this computer only; the importing app makes its own
-            delete el.audioWebm;
+            const size = Math.ceil(blob.size / 3) * 4; // as base64
+            if (chars + size > maxChars) throw new Error("the JSON file would be too large");
+            const text = await read(blob);
+            chars += size;
+            return text;
         } catch (error) {
-            console.warn("Video kept as a link in the JSON export:", el.content, error);
+            console.warn("File kept as a link in the JSON export:", url, error);
+            leftOut.push(name);
+            return null;
         }
+    };
+    const asDataUrl = (blob, type) =>
+        new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob.type === type ? blob : blob.slice(0, blob.size, type));
+        });
+
+    const holders = (deck.slides || []).flatMap(slide => [slide.background, ...(slide.elements || [])]);
+    for (const el of holders) {
+        if (el?.type === "molecule") {
+            const structure = await include(el.content, el.moleculeName || "a molecule", blob => blob.text());
+            if (structure !== null) Object.assign(el, { content: structure, moleculeSourceType: "inline" });
+            const motion = el.moleculeTrajectory;
+            const frames = await include(motion?.url, motion?.name || "a trajectory", blob => asDataUrl(blob, "application/octet-stream"));
+            if (frames !== null) motion.url = frames;
+            continue;
+        }
+        if (!Object.hasOwn(_UPLOAD_KINDS, el?.type)) continue;
+        const [kind, fallbackType] = _UPLOAD_KINDS[el.type];
+        const content = await include(el.content, el.name || el.fileName || `a file (${el.type})`, blob =>
+            asDataUrl(blob, blob.type.startsWith(`${kind}/`) ? blob.type : el.localMimeType || fallbackType),
+        );
+        if (content === null) continue;
+        el.content = content;
+        delete el.videoWebm; // a copy on this computer only; the importing app makes its own
+        delete el.audioWebm;
     }
+    return leftOut;
 }
 
 function exportPresentationJson() {
     exportJSON();
 }
 
-// Imports never go into a different project that happens to be open, unless that project is already open in a tab
-// for this same file (re-importing the same file updates its open tab in place instead of spawning a duplicate tab).
+// Imports never go into a different project that happens to be open. Importing the same file again updates the tab
+// it was opened in, as long as that tab was not edited since (findOpenProjectTabForImport).
 let _importProjectRollback = null;
 
-async function startNewProjectForImport(file = null, options = {}) {
+async function startNewProjectForImport(file = null) {
     const previousId = typeof currentPresentationId !== "undefined" ? currentPresentationId : null;
-    const baseTitle =
-        options.baseTitle ||
-        String(file?.name || "")
-            .replace(/\.(pptx|key|pdf|json)$/i, "")
-            .trim();
-    const matchByTitle = options.matchByTitle !== undefined ? Boolean(options.matchByTitle) : !/\.json$/i.test(String(file?.name || ""));
-    const existingTab =
-        (file || baseTitle) && typeof window.findOpenProjectTabForImport === "function"
-            ? window.findOpenProjectTabForImport(file?.name || "", baseTitle, { matchByTitle })
-            : null;
+    const existingTab = file?.name ? window.findOpenProjectTabForImport?.(file.name) : null;
 
     if (existingTab && existingTab.id) {
         try {
@@ -99,7 +127,7 @@ async function startNewProjectForImport(file = null, options = {}) {
                     : null,
         };
         if (file?.name) window.setProjectTabImportSource?.(existingTab.id, file.name);
-        return { reused: true, presentationId: existingTab.id, title: existingTab.title || baseTitle };
+        return { reused: true, presentationId: existingTab.id, title: existingTab.title };
     }
 
     const localSnapshot =
@@ -116,7 +144,7 @@ async function startNewProjectForImport(file = null, options = {}) {
         console.warn("Could not save the open project before importing:", err);
     }
     const created = await createNewProject({ offerUndo: false });
-    if (created === false) throw new Error("sign in to import a presentation");
+    if (created === false) throw new Error(currentAuthUser ? "the open project could not be saved first" : "sign in to import a presentation");
     const createdId = typeof currentPresentationId !== "undefined" ? currentPresentationId : null;
     if (createdId && file?.name) {
         window.setProjectTabImportSource?.(createdId, file.name);
@@ -192,13 +220,10 @@ window.rollbackFailedImportProject = rollbackFailedImportProject;
 
 // The name for an imported deck: its own, or with "(imported)" when a saved deck already has that name, so the
 // two can be told apart in Recent. When re-importing into an already-open tab for the same file, keep that tab's title.
-async function uniqueImportTitle(title, file = null, options = {}) {
+async function uniqueImportTitle(title, file = null) {
     const base = String(title || "").trim() || "Imported Presentation";
-    const matchByTitle = options.matchByTitle !== undefined ? Boolean(options.matchByTitle) : !/\.json$/i.test(String(file?.name || ""));
-    if (typeof window.findOpenProjectTabForImport === "function") {
-        const existingTab = window.findOpenProjectTabForImport(file?.name || "", base, { matchByTitle });
-        if (existingTab) return existingTab.title || base;
-    }
+    const existingTab = file?.name ? window.findOpenProjectTabForImport?.(file.name) : null;
+    if (existingTab) return existingTab.title || base;
     // Saved projects belong to a signed-in user: with nobody signed in there are none to clash with, and asking
     // for the list only earns a 401.
     if (typeof _backendApiAvailable === "undefined" || !_backendApiAvailable || typeof listSavedProjects !== "function") return base;
@@ -240,7 +265,7 @@ async function importPresentationJsonFile(file) {
         let importedState = null;
         if (_looksLikeBridgeExport(imported)) {
             importedState = _convertBridgeExportToEditorState(imported);
-        } else if (imported.slides) {
+        } else if (Array.isArray(imported?.slides) && imported.slides.length && imported.slides.every(slide => slide && typeof slide === "object")) {
             const { title: _exportedTitle, ...deck } = imported; // the name is the project's, not part of the deck
             importedState = {
                 ...deck,
@@ -251,26 +276,27 @@ async function importPresentationJsonFile(file) {
             throw new Error("Unsupported presentation JSON format.");
         }
         const baseTitle = imported.title || file.name.replace(/\.json$/i, "");
-        const title = await uniqueImportTitle(baseTitle, file, { matchByTitle: false });
-        await startNewProjectForImport(file, { baseTitle, matchByTitle: false });
+        const title = await uniqueImportTitle(baseTitle, file);
+        await startNewProjectForImport(file);
         state = importedState;
         normalizeStateIds();
         renderImportedEquations(state);
         currentSlideIndex = 0;
         if (typeof setCurrentPresentationTitle === "function") setCurrentPresentationTitle(title);
-        if (typeof currentPresentationId !== "undefined" && currentPresentationId && file?.name) {
-            window.setProjectTabImportSource?.(currentPresentationId, file.name);
-        }
         if (typeof syncPresentationPageSetup === "function") syncPresentationPageSetup();
         applyPresentationTheme(state.presentationTheme, { persist: false });
         resetUndoHistory?.();
-        // Videos carried in the file are uploaded into this install (the last opened deck's run is done).
+        // Videos, sounds and molecules carried in the file are uploaded into this install (the last opened deck's run is done).
         if (typeof migrateInlineVideoAssets === "function") {
             window.__inlineVideoMigrationPromise = null;
-            await migrateInlineVideoAssets().catch(err => console.warn("Imported videos stay inline:", err));
+            await migrateInlineVideoAssets().catch(err => {
+                console.warn("Imported files stay inline:", err);
+                showNotification?.(err.message, "info");
+            });
         }
         renderSlidesFromState();
         updateSlideCounter();
+        if (currentPresentationId && file?.name) window.setProjectTabImportSource?.(currentPresentationId, file.name);
         // Saved into the project just made for it. It used to be copied into a second new project, which
         // left the first behind as an empty "Untitled Presentation".
         if (typeof autosavePresentationNow === "function" && typeof currentPresentationId !== "undefined" && currentPresentationId) {
@@ -278,8 +304,12 @@ async function importPresentationJsonFile(file) {
         } else {
             schedulePresentationAutosave?.(0);
         }
+        clearImportProjectRollback();
     } catch (err) {
+        // Back to the project that was open: the one made for the import would stay behind, empty or broken.
+        await rollbackFailedImportProject();
         setProjectSaveHint?.(`Invalid JSON file: ${err.message}`, "danger");
+        if (typeof showNotification === "function") showNotification(`${file.name} could not be opened: ${err.message}`, "error");
     }
 }
 

@@ -321,11 +321,18 @@ function createZipViewerState(snapshot, theme) {
   }
   // The standalone viewer injects equation markup as-is; sanitize it here like the editor does.
   exportState.slides.forEach((slide) => {
+    // Speaker notes are for the speaker: the viewer never shows them, but anyone with the link could read them in the
+    // page's source.
+    delete slide.notes;
     // Untouched "Click to add ..." boxes are editor-only (an empty list would still draw its bullet).
     if (Array.isArray(slide?.elements) && typeof _isEmptyTextElement === "function") {
       slide.elements = slide.elements.filter((el) => !(el?.placeholder && _isEmptyTextElement(el)));
     }
     (slide?.elements || []).forEach((el) => {
+      // Set by drawChartsAndDiagramsAsPictures, sanitised, and put in the page as markup: one that comes with the deck
+      // (a crafted JSON file) is not ours.
+      delete el?.diagramSvg;
+      delete el?.diagramRevealSteps;
       if (el?.type !== "equation" || typeof DOMPurify === "undefined") return;
       el.content = DOMPurify.sanitize(el.content || el.latexSrc || "");
       if (!el.content) el.latexSrc = "";
@@ -340,7 +347,11 @@ function withRenderedMasterElements(exportState, theme) {
   if (typeof buildMasterSlideElements !== "function") return exportState;
 
   exportState.masterElementsIncluded = true;
-  exportState.slides = exportState.slides.map((slide, slideIndex) => {
+  // By id: hidden slides are left out of the viewer, and by position every slide after one got its neighbour's
+  // decorations and page number.
+  const positions = new Map((state.slides || []).map((slide, index) => [slide.id, index]));
+  exportState.slides = exportState.slides.map((slide, exportIndex) => {
+    const slideIndex = positions.get(slide.id) ?? exportIndex;
     const sourceSlide = state.slides?.[slideIndex] || slide;
     const masterElements = buildMasterSlideElements(
       sourceSlide,
@@ -3542,7 +3553,20 @@ function createViewerElement(elData, mediaOptions = {}) {
             document.hasFocus() &&
             Number(mediaOptions.slideIndex) === Number(mediaOptions.activeSlideIndex);
         let videoNode;
-        if (videoInfo.type === 'youtube') {
+        // A shared link is sandboxed (sharing.py), and YouTube's and Vimeo's players do not run inside a sandbox: a
+        // card that opens the video in its own tab, not an empty box. A viewer opened from disk is not sandboxed.
+        const sandboxed = window.origin === 'null' && window.location.protocol !== 'file:';
+        if (sandboxed && (videoInfo.type === 'youtube' || videoInfo.type === 'vimeo')) {
+            const youtube = videoInfo.type === 'youtube';
+            videoNode = document.createElement('a');
+            videoNode.href = (youtube ? 'https://www.youtube.com/watch?v=' : 'https://vimeo.com/') + encodeURIComponent(videoInfo.id);
+            videoNode.target = '_blank';
+            videoNode.rel = 'noopener';
+            videoNode.textContent = '\u25B6 Watch on ' + (youtube ? 'YouTube' : 'Vimeo');
+            videoNode.style.cssText = 'display:flex;align-items:center;justify-content:center;background:#0f172a center/cover;color:#fff;font:600 20px system-ui,sans-serif;text-decoration:none;text-shadow:0 1px 6px #000;pointer-events:auto;';
+            if (youtube) videoNode.style.backgroundImage = 'url("https://i.ytimg.com/vi/' + encodeURIComponent(videoInfo.id) + '/hqdefault.jpg")';
+            videoNode.addEventListener('click', event => event.stopPropagation());
+        } else if (videoInfo.type === 'youtube') {
             videoNode = document.createElement('iframe');
             const params = new URLSearchParams({
                 autoplay: elData.autoplay && initiallyActive ? 1 : 0,
@@ -3759,12 +3783,14 @@ function createViewerSlideBackgroundNode(background, mediaOptions = {}) {
 function _parseVideoUrl(url) {
     if (!url) return { type: 'none' };
     const value = String(url).trim();
-    const parseableValue = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : 'https://' + value;
+    // Doubled backslashes: this text is inside a template string, which eats single ones ("://" became a comment, and
+    // every YouTube and Vimeo address was played as a video file).
+    const parseableValue = /^[a-z][a-z0-9+.-]*:\\/\\//i.test(value) ? value : 'https://' + value;
     let parsed = null;
     try {
         parsed = new URL(parseableValue);
     } catch (_err) {}
-    const host = parsed && parsed.hostname ? parsed.hostname.replace(/^www\./, '') : '';
+    const host = parsed && parsed.hostname ? parsed.hostname.replace(/^www\\./, '') : '';
     if (host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'youtu.be') {
         let videoId = '';
         if (host === 'youtu.be') videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';

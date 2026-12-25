@@ -141,6 +141,15 @@ class PluginManagerTests(TestCase):
         self.assertNotIn("homepage", demo)
         self.assertEqual(demo["name"], "D")
 
+    def test_a_web_server_without_accounts_lets_nobody_change_plugins(self):
+        with override_settings(SLIDEFORGE_ACCOUNTS_ENABLED=False, SLIDEFORGE_DESKTOP_APP=False):
+            visitor = Client()
+            self.assertFalse(self.listing(visitor)["canManage"])
+            upload = SimpleUploadedFile("plugin.zip", b"x", content_type="application/zip")
+            self.assertEqual(visitor.post("/api/plugins/install/", {"plugin": upload}).status_code, 403)
+        with override_settings(SLIDEFORGE_ACCOUNTS_ENABLED=False, SLIDEFORGE_DESKTOP_APP=True):
+            self.assertTrue(self.listing(Client())["canManage"])
+
     @override_settings(SLIDEFORGE_USER_PLUGINS_DIR=None)
     def test_without_a_user_folder_install_is_off_and_user_plugin_urls_404(self):
         data = self.listing()

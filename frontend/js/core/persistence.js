@@ -21,6 +21,23 @@ let _saveConflict = null;
 // refused edits); cleared when that save lands.
 let _keepReplacedOnSave = null;
 const SAVE_CONFLICT_MESSAGE = "Changed in another window. Reload to get that version, or press Ctrl+S to keep yours.";
+const SAVE_DELETED_MESSAGE = "This project was deleted in another window. Press Ctrl+S to save it as a new one.";
+const SAVE_OFFLINE_MESSAGE = "The server cannot be reached. Your changes are kept here and will be saved when it answers.";
+const _saveConflictMessage = () => (_saveConflict?.deleted ? SAVE_DELETED_MESSAGE : SAVE_CONFLICT_MESSAGE);
+
+// A save that failed for a reason that passes (no connection, a server restarting) is tried again, less and less often
+// up to once a minute, and at once when the browser is back online. An edit made meanwhile tries sooner by itself.
+let _saveRetryDelay = 0;
+const _isPassingFailure = err => !err?.status || err.status >= 500;
+function _retrySaveLater(err) {
+    if (!_isPassingFailure(err) || _requestCancelledByLeaving(err)) return;
+    _saveRetryDelay = Math.min(60000, _saveRetryDelay ? _saveRetryDelay * 2 : 2000);
+    schedulePresentationAutosave(_saveRetryDelay);
+    setProjectSaveHint(SAVE_OFFLINE_MESSAGE, "danger");
+}
+window.addEventListener("online", () => {
+    if (_saveRetryDelay) schedulePresentationAutosave(0);
+});
 
 async function _autosavePresentationOnce({ keepMine = false } = {}) {
     if (
@@ -40,7 +57,7 @@ async function _autosavePresentationOnce({ keepMine = false } = {}) {
     if (!stillCurrent()) return false;
     if (_saveConflict?.id === presentationId) {
         if (!keepMine) {
-            setProjectSaveHint(SAVE_CONFLICT_MESSAGE, "danger");
+            setProjectSaveHint(_saveConflictMessage(), "danger");
             return false;
         }
         currentPresentationAutosaveVersion = _saveConflict.serverVersion || currentPresentationAutosaveVersion;
@@ -68,6 +85,7 @@ async function _autosavePresentationOnce({ keepMine = false } = {}) {
     if (keepsReplaced) payload.keepReplaced = true;
     let saved;
     const fingerprintHash = _stateHash(fingerprint);
+    const sentBefore = _pendingSaveHashes.has(fingerprintHash); // this very snapshot, and no answer came
     _pendingSaveHashes.add(fingerprintHash);
     keepUnsavedBackup(payload.state);
     try {
@@ -76,16 +94,28 @@ async function _autosavePresentationOnce({ keepMine = false } = {}) {
             body: JSON.stringify(payload),
         });
     } catch (err) {
-        _pendingSaveHashes.delete(fingerprintHash);
+        // No answer: the save may still have reached the server, so its snapshot stays recognisable.
+        if (err?.status && !sentBefore) _pendingSaveHashes.delete(fingerprintHash);
+        if (!stillCurrent()) return false;
+        if (err?.status === 404) {
+            _saveConflict = { id: presentationId, deleted: true };
+            setProjectSaveHint(SAVE_DELETED_MESSAGE, "danger");
+            return false;
+        }
+        if (err?.status === 409 && (await _adoptUnansweredSave(presentationId, err.payload?.autosaveVersion))) {
+            return stillCurrent() ? _autosavePresentationOnce({ keepMine }) : false;
+        }
         if (!stillCurrent()) return false;
         if (err?.status === 409) {
             _saveConflict = { id: presentationId, serverVersion: err.payload?.autosaveVersion || 0 };
             setProjectSaveHint(SAVE_CONFLICT_MESSAGE, "danger");
             return false; // said; not a failure for the callers to report again as "Save failed"
         }
+        _retrySaveLater(err);
         throw err;
     }
-    _pendingSaveHashes.delete(fingerprintHash);
+    _pendingSaveHashes.clear(); // saves go one at a time, and this one covers any before it
+    _saveRetryDelay = 0;
     if (keepsReplaced && _keepReplacedOnSave === presentationId) _keepReplacedOnSave = null;
     if (!stillCurrent()) return false;
     currentPresentationAutosaveVersion = saved.autosaveVersion || currentPresentationAutosaveVersion;
@@ -100,7 +130,22 @@ async function _autosavePresentationOnce({ keepMine = false } = {}) {
     return true;
 }
 
-// Hashes of the snapshots of saves still in flight. A hash, not the snapshot: the backup would hold the deck twice.
+// A save whose answer was lost did reach the server: the next one is refused for its old version number, though nobody
+// else changed the deck. True when the server's deck is that save, whose version is then taken over.
+async function _adoptUnansweredSave(presentationId, serverVersion) {
+    if (serverVersion !== currentPresentationAutosaveVersion + 1 || !_pendingSaveHashes.size) return false;
+    try {
+        const server = await _presentationRequest(`/api/presentations/${presentationId}/`, { method: "GET" });
+        if (currentPresentationId !== presentationId || server.autosaveVersion !== serverVersion) return false;
+        if (!_pendingSaveHashes.has(_stateHash(JSON.stringify(server.state)))) return false;
+    } catch (_err) {
+        return false;
+    }
+    currentPresentationAutosaveVersion = serverVersion;
+    return true;
+}
+
+// Hashes of the snapshots of saves still in flight, or sent without an answer. A hash, not the snapshot: the backup would hold the deck twice.
 const _pendingSaveHashes = new Set();
 
 // Two 32-bit FNV-1a hashes in one pass: enough to recognise a saved snapshot again, far smaller than the snapshot.
@@ -118,6 +163,7 @@ function _stateHash(text) {
 // Where this session's recovery data belongs: the open server project, the local project, or nothing yet.
 function _unsavedBackupScope() {
     if (isPresentationHydrating()) return null;
+    if (_sessionLapsed) return currentPresentationId;
     if (!_backendApiAvailable || !_presentationPersistenceEnabled) return "local";
     return _presentationPersistenceReady && currentPresentationId ? currentPresentationId : null;
 }
@@ -311,6 +357,10 @@ function _clearTypingBackup(scope) {
 
 function schedulePresentationAutosave(delay = 1200) {
     _scheduleUnsavedBackup();
+    if (_sessionLapsed) {
+        setProjectSaveHint("Sign in again to save this project. Your changes are kept here.", "danger");
+        return;
+    }
     if (!_backendApiAvailable || !_presentationPersistenceEnabled) {
         setProjectSaveHint("Unsaved local changes", "warn");
         clearTimeout(_autosaveTimer);
@@ -330,7 +380,7 @@ function schedulePresentationAutosave(delay = 1200) {
             .catch(err => {
                 console.warn("Autosave failed:", err);
                 // A conflict has said so already, with what to do (_autosavePresentationOnce).
-                if (err?.status !== 409) setProjectSaveHint("Save failed", "danger");
+                if (err?.status !== 409) setProjectSaveHint(_isPassingFailure(err) ? SAVE_OFFLINE_MESSAGE : "Save failed", "danger");
             });
     }, delay);
 }
@@ -408,6 +458,10 @@ function _saveRecoveredChanges() {
 // the next load if the server never got it) and try one last save that survives the page closing.
 function flushUnsavedChangesOnExit() {
     if (isPresentationHydrating()) return;
+    if (_sessionLapsed) {
+        keepUnsavedBackup();
+        return;
+    }
     if (!_backendApiAvailable || !_presentationPersistenceEnabled) {
         saveLocalPresentationNow();
         return;

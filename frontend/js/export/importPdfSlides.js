@@ -48,7 +48,7 @@ async function importPdfSlides(file) {
         const title = typeof uniqueImportTitle === "function" ? await uniqueImportTitle(name, file) : name;
         // Its own project first, so the pictures the server stores belong to it (or reuses the open tab for this file).
         busy.update({ detail: "Saving the open project…" });
-        if (typeof startNewProjectForImport === "function") await startNewProjectForImport(file, { baseTitle: name });
+        if (typeof startNewProjectForImport === "function") await startNewProjectForImport(file);
 
         const form = new FormData();
         form.append("file", file, file.name || "slides.pdf");

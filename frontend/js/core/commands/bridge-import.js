@@ -83,6 +83,7 @@ function _looksLikeBridgeExport(data) {
     return Boolean(
         data &&
         Array.isArray(data.slides) &&
+        data.slides.length &&
         data.slides.every(slide => slide && typeof slide === "object" && "type" in slide && !("elements" in slide)),
     );
 }

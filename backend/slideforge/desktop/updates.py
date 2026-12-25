@@ -295,8 +295,11 @@ class Updater:
             data = json.loads(self._file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             data = {}
+        if not isinstance(data, dict):
+            data = {}
         self.latest = str(data.get("latest", "")) if data.get("origin") == self.origin.kind else ""
-        self.checked_at = float(data.get("checkedAt", 0)) if self.latest else 0.0
+        checked_at = data.get("checkedAt")
+        self.checked_at = float(checked_at) if self.latest and isinstance(checked_at, (int, float)) else 0.0
         self.skipped = str(data.get("skipped", ""))
         self.auto_check = data.get("autoCheck", True) is not False
 
@@ -331,7 +334,9 @@ class Updater:
             self.check_error = "Could not reach the update server. Check the internet connection and try again."
         finally:
             with self.lock:
-                self.state = previous if previous != "checking" else "idle"
+                # Unless an update was started meanwhile: that is still running, and hiding it let a second one start.
+                if self.state == "checking":
+                    self.state = previous
 
     def skip(self, version: str) -> None:
         self.skipped = str(version or self.latest)

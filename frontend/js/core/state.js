@@ -758,7 +758,20 @@ function _requestCancelledByLeaving(err) {
     return err?.name === "AbortError" || Date.now() - _pageLeavingAt < 5000;
 }
 
+// The server has answered since the page loaded. From then on a request that fails is a passing problem, or about that
+// one address, and the open project stays a server project: its save is tried again (_retrySaveLater). One dropped
+// request used to switch the page to the local copy until it was reloaded, and the reload then opened the server's
+// older deck without a word about the local one.
+let _serverAnswered = false;
+// The sign-in ran out with a project open. Until the user signs in again its edits go to that project's own backup,
+// which is recovered then; they used to go to the guest's local deck, and the project reopened without them.
+let _sessionLapsed = false;
+
 function markBackendUnavailable(reason = "Backend API unavailable") {
+    if (_serverAnswered) {
+        console.warn(reason);
+        return;
+    }
     _backendApiAvailable = false;
     _presentationPersistenceEnabled = false;
     _presentationPersistenceReady = true;
@@ -1106,11 +1119,13 @@ const SAFE_ELEMENT_STYLE_PROPS = new Set([
 // them, in the open editor too, without a word.
 const MAX_PRESENTATION_SLIDES = 2000;
 const MAX_ELEMENTS_PER_SLIDE = 5000;
-const MAX_TEXT_HTML_LENGTH = 20000;
-const MAX_EMBED_HTML_LENGTH = 100000;
-const MAX_MERMAID_SOURCE_LENGTH = 50000;
-const MAX_MERMAID_SVG_LENGTH = 500000;
+// The user's own content (text, notes, HTML embeds, equations, structures) is never cut to a length: a Plotly export,
+// a long list or an equation's markup lost its end on the next save, without a word. A file too big to keep in a deck
+// is refused when it is inserted. Diagrams keep a ceiling far above any real one, for the regular expressions below.
+const MAX_MERMAID_SOURCE_LENGTH = 1000000;
+const MAX_MERMAID_SVG_LENGTH = 20000000;
 
+// For names and labels, never for content.
 function _truncateStateString(value, maxLength) {
     return String(value ?? "").slice(0, maxLength);
 }
@@ -1155,7 +1170,7 @@ function isSafeClickLink(value) {
 
 function sanitizeTextHtml(html) {
     const template = document.createElement("template");
-    template.innerHTML = _truncateStateString(html, MAX_TEXT_HTML_LENGTH);
+    template.innerHTML = String(html ?? "");
 
     Array.from(template.content.querySelectorAll("*")).forEach(node => {
         if (!SAFE_TEXT_TAGS.has(node.tagName)) {
@@ -1228,7 +1243,7 @@ function sanitizeTextContentValue(content) {
         return content.map(item => ({
             ...(item && typeof item === "object" ? item : {}),
             html: sanitizeTextHtml(item?.html ?? item?.text ?? ""),
-            text: typeof item?.text === "string" ? _truncateStateString(item.text, MAX_TEXT_HTML_LENGTH) : undefined,
+            text: typeof item?.text === "string" ? item.text : undefined,
             level: Math.max(0, Math.min(8, Number(item?.level) || 0)),
         }));
     }
@@ -1249,7 +1264,7 @@ function sanitizeElementContent(safeEl, fallbackType) {
         return sanitizeTextContentValue(safeEl.content);
     }
     if (fallbackType === "html") {
-        return _truncateStateString(safeEl.content || "", MAX_EMBED_HTML_LENGTH);
+        return String(safeEl.content || "");
     }
     if (fallbackType === "image" || fallbackType === "video" || fallbackType === "audio" || fallbackType === "pdf") {
         const content = String(safeEl.content || "");
@@ -1260,12 +1275,12 @@ function sanitizeElementContent(safeEl, fallbackType) {
         if (typeof isMoleculeContentUrl === "function" && isMoleculeContentUrl(content)) {
             return _isSafeAssetUrl(content) ? content : "";
         }
-        return _truncateStateString(content, 2000000);
+        return content;
     }
     if (fallbackType === "latex") {
-        return _truncateStateString(safeEl.content || safeEl.latexSrc || "", 10000);
+        return String(safeEl.content || safeEl.latexSrc || "");
     }
-    return typeof safeEl.content === "string" ? _truncateStateString(safeEl.content, 20000) : "";
+    return typeof safeEl.content === "string" ? safeEl.content : "";
 }
 
 function sanitizeMermaidSvgContent(svg) {
@@ -1843,7 +1858,7 @@ function normalizeStateIds({ truncate = true } = {}) {
             layoutId:
                 typeof safeSlide.layoutId === "string" && safeSlide.layoutId ? safeSlide.layoutId : "blank-titled",
             masterId: resolveSlideMasterId(safeSlide),
-            notes: typeof safeSlide.notes === "string" ? _truncateStateString(safeSlide.notes, 20000) : "",
+            notes: typeof safeSlide.notes === "string" ? safeSlide.notes : "",
             presentationTransition:
                 typeof safeSlide.presentationTransition === "string" &&
                 PRESENTATION_TRANSITION_EFFECTS.has(safeSlide.presentationTransition)
@@ -2166,9 +2181,11 @@ async function _presentationRequest(path, options = {}) {
         markBackendUnavailable(`Presentation API request failed: ${err.message || err}`);
         throw err;
     }
+    if (response.ok) _serverAnswered = true;
     if (response.status === 401) {
         setAuthState(null);
         _presentationPersistenceEnabled = false;
+        _sessionLapsed = Boolean(currentPresentationId);
         openAuthModal("login");
         throw new Error("401 Unauthorized");
     }
@@ -2197,6 +2214,7 @@ async function _authRequest(path, options = {}) {
         markBackendUnavailable(`Auth API request failed: ${err.message || err}`);
         throw err;
     }
+    if (response.ok) _serverAnswered = true;
     let payload = {};
     try {
         payload = await response.json();
@@ -2305,6 +2323,7 @@ async function logoutCurrentUser() {
     ++_presentationLoadGeneration;
     setPresentationHydrating(false);
     await _authRequest("/api/auth/logout/", { method: "POST" });
+    _sessionLapsed = false;
     closeStartScreen?.({ force: true });
     sessionStorage.removeItem(ENTRY_GATE_DISMISSED_KEY);
     setAuthState(null);
@@ -2437,6 +2456,11 @@ async function initPresentationPersistence(force = false) {
         loadLocalPresentation();
         return false;
     }
+    // Signed in again: the last edits go into the backup that opening the project recovers.
+    if (_sessionLapsed && currentAuthUser) {
+        keepUnsavedBackup();
+        _sessionLapsed = false;
+    }
     setPresentationHydrating(true);
     try {
         const session = _authReady ? { user: currentAuthUser } : await refreshAuthSession();
@@ -2499,6 +2523,10 @@ function _ensurePresentationRecord() {
     if (!_creatingPresentationRecord) {
         _creatingPresentationRecord = createPresentationRecord()
             .then(() => true)
+            .catch(err => {
+                _retrySaveLater(err);
+                throw err;
+            })
             .finally(() => {
                 _creatingPresentationRecord = null;
             });
@@ -2510,6 +2538,11 @@ async function saveCurrentProject() {
     if (!_backendApiAvailable) {
         return saveLocalPresentationNow();
     }
+    if (_sessionLapsed) {
+        keepUnsavedBackup();
+        openAuthModal("login");
+        return false;
+    }
     if (!currentAuthUser) {
         return saveLocalPresentationNow();
     }
@@ -2518,6 +2551,15 @@ async function saveCurrentProject() {
         if (!created) return false;
         setProjectSaveHint("Project saved", "success");
         return true;
+    }
+    // Deleted elsewhere while it was open here: what is on screen becomes a new project.
+    if (_saveConflict?.id === currentPresentationId && _saveConflict.deleted) {
+        window.forgetProjectTab?.(currentPresentationId);
+        _clearUnsavedBackup(currentPresentationId);
+        _saveConflict = null;
+        currentPresentationId = null;
+        currentPresentationAutosaveVersion = 0;
+        return Boolean(await createPresentationRecord());
     }
     const saved = await autosavePresentationNow({ keepMine: true });
     // Saved again from elsewhere while this save went: not saved (the hint says what to do).

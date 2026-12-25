@@ -344,8 +344,10 @@ class PPTXExporter:
         return Path(__file__).resolve().parent.parent
 
     def _safe_asset_roots(self) -> list[Path]:
+        # Of the media folder only the uploads that decks use: users' own fonts and source PDFs are kept there too, and
+        # anyone may export a deck that names any file.
         roots = [
-            self.project_root / "media",
+            self.project_root / "media" / "assets",
             self.project_root / "static",
             self.project_root / "staticfiles",
             self.project_root / "assets",
@@ -356,7 +358,7 @@ class PPTXExporter:
             for setting_name in ("MEDIA_ROOT", "STATIC_ROOT"):
                 configured = getattr(settings, setting_name, None)
                 if configured:
-                    roots.append(Path(configured))
+                    roots.append(Path(configured) / "assets" if setting_name == "MEDIA_ROOT" else Path(configured))
             for static_dir in getattr(settings, "STATICFILES_DIRS", []) or []:
                 roots.append(Path(static_dir))
         except Exception:
@@ -1225,10 +1227,11 @@ class PPTXExporter:
             for index, dataset in enumerate(datasets):
                 series_data = chart_data.add_series(str(dataset.get("label") or f"Series {index + 1}"))
                 # A series may have more or fewer values than there are labels: only the pairs are plotted.
-                for x, value in zip(xs, list(dataset.get("data") or []), strict=False):
-                    y = self._chart_number(value)
-                    if y is not None:
-                        series_data.add_data_point(x, y)
+                # (Not named x and y: those are the chart's place on the slide, used below.)
+                for point_x, value in zip(xs, list(dataset.get("data") or []), strict=False):
+                    point_y = self._chart_number(value)
+                    if point_y is not None:
+                        series_data.add_data_point(point_x, point_y)
         else:
             chart_data = CategoryChartData()
             chart_data.categories = labels
@@ -1571,12 +1574,19 @@ class PPTXExporter:
             if font_family:
                 run.font.name = font_family
 
+    MAX_TABLE_ROWS = 500
+    MAX_TABLE_COLS = 75  # as many as PowerPoint makes itself
+
     def _add_table_element(self, slide: Any, el: Dict[str, Any], x: Inches, y: Inches, w: Inches, h: Inches):
         table_data = el.get("tableData") or {}
         rows = max(1, int(table_data.get("rows") or len(table_data.get("cells") or []) or 1))
         cols = max(1, int(table_data.get("cols") or max((len(row) for row in table_data.get("cells", []) if isinstance(row, list)), default=1)))
-        rows = min(rows, 50)
-        cols = min(cols, 20)
+        # A ceiling for a deck made to exhaust the server, not for real tables (it was 50 rows by 20 columns, and the
+        # rest of a larger table was left out without a word).
+        if rows > self.MAX_TABLE_ROWS or cols > self.MAX_TABLE_COLS:
+            logger.warning("Table of %d x %d cut to %d x %d in PPTX", rows, cols, self.MAX_TABLE_ROWS, self.MAX_TABLE_COLS)
+        rows = min(rows, self.MAX_TABLE_ROWS)
+        cols = min(cols, self.MAX_TABLE_COLS)
         table_shape = slide.shapes.add_table(rows, cols, x, y, w, h)
         table = table_shape.table
         cells = table_data.get("cells") if isinstance(table_data.get("cells"), list) else []
@@ -1590,14 +1600,17 @@ class PPTXExporter:
         row_heights += [44.0] * (rows - len(row_heights))
         for col_idx, width in enumerate(col_widths):
             table.columns[col_idx].width = int(w * width / sum(col_widths))
-        for row_idx, height in enumerate(row_heights):
-            table.rows[row_idx].height = int(h * height / sum(row_heights))
+        # On the rows' own elements: Row.height adds up the whole table again each time.
+        for tr, height in zip(table._tbl.tr_lst, row_heights, strict=True):
+            tr.h = int(h * height / sum(row_heights))
         border_colour = str(self._parse_color(table_data.get("borderColor") or "#cbd5e1", RGBColor(0xCB, 0xD5, 0xE1)))
         border_width = int(Pt(max(0.25, float(self._parse_px(table_data.get("borderWidth"), 1)) * 0.75)))
 
+        # Read once, in row order: table.cell() searches the whole table again for each cell (46 s for 500 x 20).
+        table_cells = table.iter_cells()
         for row_idx in range(rows):
             for col_idx in range(cols):
-                cell = table.cell(row_idx, col_idx)
+                cell = next(table_cells)
                 raw_cell = cells[row_idx][col_idx] if row_idx < len(cells) and isinstance(cells[row_idx], list) and col_idx < len(cells[row_idx]) else {}
                 text = raw_cell.get("text", "") if isinstance(raw_cell, dict) else str(raw_cell or "")
                 cell_styles = raw_cell.get("styles", {}) if isinstance(raw_cell, dict) and isinstance(raw_cell.get("styles"), dict) else {}
@@ -1836,7 +1849,7 @@ class PPTXExporter:
                 path = candidate.expanduser().resolve()
             except Exception:
                 continue
-            if path.exists() and path.is_file():
+            if path.suffix.lower() in self.MEDIA_MIME and path.is_file():
                 if any(path == root or path.is_relative_to(root) for root in safe_roots):
                     return path
         return None
@@ -1845,6 +1858,12 @@ class PPTXExporter:
         ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".ogg": "audio/ogg",
         ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac", ".weba": "audio/webm",
     }
+    VIDEO_MIME = {
+        ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".ogv": "video/ogg",
+        ".ogg": "video/ogg", ".avi": "video/x-msvideo", ".mkv": "video/x-matroska", ".wmv": "video/x-ms-wmv",
+        ".mpg": "video/mpeg", ".mpeg": "video/mpeg",
+    }
+    MEDIA_MIME = {**AUDIO_MIME, **VIDEO_MIME}  # the only files embedded as a sound or a video
 
     @staticmethod
     def _speaker_picture(size: int = 256) -> io.BytesIO:
@@ -1909,7 +1928,7 @@ class PPTXExporter:
                     y,
                     width=w,
                     height=h,
-                    mime_type="video/mp4"
+                    mime_type=self.VIDEO_MIME.get(video_path.suffix.lower(), "video/mp4"),
                 )
                 return
             except Exception as e:

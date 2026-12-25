@@ -2,7 +2,9 @@ import json
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods
@@ -66,10 +68,19 @@ def auth_register(request):
         return JsonResponse({"error": " ".join(exc.messages)}, status=400)
     if len(password) < 8:
         return JsonResponse({"error": "Password must be at least 8 characters"}, status=400)
+    # Nor does it apply AUTH_PASSWORD_VALIDATORS: "password" and "12345678" were accepted.
+    try:
+        validate_password(password, User(username=username))
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
     if User.objects.filter(username=username).exists():
         return JsonResponse({"error": "Username already exists"}, status=409)
 
-    user = User.objects.create_user(username=username, password=password)
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=username, password=password)
+    except IntegrityError:  # registered by someone else since the check above
+        return JsonResponse({"error": "Username already exists"}, status=409)
     login(request, user)
     return JsonResponse(_session_payload(request), status=201)
 

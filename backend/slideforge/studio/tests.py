@@ -498,13 +498,13 @@ class PPTXExporterRegressionTests(TestCase):
     def test_image_stream_uses_configurable_project_root(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             project_root = Path(tmpdir)
-            media_dir = project_root / "media"
-            media_dir.mkdir()
+            media_dir = project_root / "media" / "assets"
+            media_dir.mkdir(parents=True)
             image_path = media_dir / "sample.png"
             Image.new("RGB", (1, 1), color=(255, 0, 0)).save(image_path)
 
             exporter = PPTXExporter({"slides": []}, project_root=project_root)
-            stream = exporter._get_image_stream("/media/sample.png")
+            stream = exporter._get_image_stream("/media/assets/sample.png")
 
             self.assertIsNotNone(stream)
             self.assertGreater(len(stream.getvalue()), 0)
@@ -531,8 +531,8 @@ class PPTXExporterRegressionTests(TestCase):
     def test_image_crop_transform_maps_to_pptx_crop_fractions(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             project_root = Path(tmpdir)
-            media_dir = project_root / "media"
-            media_dir.mkdir()
+            media_dir = project_root / "media" / "assets"
+            media_dir.mkdir(parents=True)
             image_path = media_dir / "wide.png"
             Image.new("RGB", (400, 200), color=(255, 0, 0)).save(image_path)
 
@@ -546,7 +546,7 @@ class PPTXExporterRegressionTests(TestCase):
                                 "y": 0,
                                 "width": "400px",
                                 "height": "200px",
-                                "content": "/media/wide.png",
+                                "content": "/media/assets/wide.png",
                                 "cropTransform": {
                                     "leftPercent": -50,
                                     "topPercent": -25,
@@ -1451,6 +1451,49 @@ class ShareLinkTests(TestCase):
         upload = SimpleUploadedFile("viewer.zip", data or _viewer_bundle(), content_type="application/zip")
         return self.client.post(self.url, {"bundle": upload})
 
+    def test_notes_are_taken_out_of_pages_published_earlier(self):
+        from slideforge.studio import sharing
+
+        def page(deck):
+            text = json.dumps(deck, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            return f'<!doctype html><script id="presentation-data" type="application/json">{text}</script><body>é</body>'
+
+        text = 'a <b>&amp;</b> "notes":"x" \\ é 水 </script>'
+        slides = [{"id": "s1", "notes": "SECRET", "elements": [{"content": text, "x": 1.5}]}, {"id": "s2", "notes": ""}]
+        path = self.share(_viewer_bundle({"index.html": page({"slides": slides, "notes": "a title"})})).json()["path"]
+        others = {"a" * 24: "<p>no deck</p>", "b" * 24: page([1]), "c" * 24: page({"slides": None}).replace("null", "{oops")}
+        for name, html in others.items():
+            (Path(self.share_dir.name) / name).mkdir()
+            (Path(self.share_dir.name) / name / "index.html").write_text(html, encoding="utf-8")
+
+        with self.assertLogs("slideforge.studio.sharing", "ERROR") as log:
+            self.assertEqual(sharing.remove_published_notes(), 1)
+        self.assertEqual(len(log.records), 1)  # the damaged one, which stops nothing
+        html = b"".join(Client().get(path).streaming_content).decode()
+        self.assertNotIn("SECRET", html)
+        self.assertTrue(html.endswith("</script><body>é</body>"))
+        deck = json.loads(html.split('json">')[1].split("</script>")[0])
+        self.assertEqual(deck, {"slides": [{"id": "s1", "elements": slides[0]["elements"]}, {"id": "s2"}], "notes": "a title"})
+        self.assertEqual(sharing.remove_published_notes(), 0)
+        for name, html in others.items():
+            self.assertEqual((Path(self.share_dir.name) / name / "index.html").read_text(encoding="utf-8"), html)
+
+    def test_cleanup_removes_only_old_copies_without_a_link(self):
+        from slideforge.studio.asset_cleanup import collect_unused_assets
+
+        shared = Path(self.share_dir.name) / self.share().json()["path"].strip("/").split("/")[-1]
+        old, recent, other = (Path(self.share_dir.name) / name for name in ("o" * 24, "r" * 24, "my-folder"))
+        for folder in (old, recent, other):
+            folder.mkdir()
+            (folder / "index.html").write_text("x")
+        for folder in (shared, old, other):
+            os.utime(folder, (1, 1))
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            self.assertEqual(collect_unused_assets(dry_run=True)["shared_copies"], 1)
+            self.assertTrue(old.exists())
+            self.assertEqual(collect_unused_assets()["shared_copies"], 1)
+        self.assertEqual([folder.exists() for folder in (shared, old, recent, other)], [True, False, True, True])
+
     def test_link_serves_the_viewer_to_anyone_without_sign_in(self):
         self.assertEqual(self.client.get(self.url).json(), {"active": False})
         created = self.share()
@@ -1474,6 +1517,21 @@ class ShareLinkTests(TestCase):
         for blocked in ("vendor/dompurify/purify.min.js", "../", "..%2F..%2Fdb.sqlite3", "vendor/../../index.html"):
             self.assertEqual(stranger.get(path + blocked).status_code, 404, blocked)
         self.assertEqual(stranger.get(self.url).status_code, 401)
+
+    def test_shared_files_are_sandboxed_away_from_the_app(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'
+        path = self.share(_viewer_bundle({"index.html": "x", "assets/a.svg": svg})).json()["path"]
+        for name in ("", "assets/a.svg", "vendor/fonts/fonts.css", "missing.html"):
+            response = Client().get(path + name)
+            policy = response["Content-Security-Policy"]
+            self.assertIn("sandbox allow-scripts", policy, name)
+            self.assertNotIn("allow-same-origin", policy, name)
+            self.assertEqual(response["Access-Control-Allow-Origin"], "*", name)
+            response.close()
+        # A visitor cannot switch it off with a header.
+        page = Client().get(path, headers={"slideforge.share_only": "1", "Slideforge-Share-Only": "1"})
+        self.assertIn("sandbox", page["Content-Security-Policy"])
+        page.close()
 
     def test_publishing_again_replaces_the_shared_copy_and_keeps_the_link(self):
         first = self.share().json()
@@ -1500,6 +1558,11 @@ class ShareLinkTests(TestCase):
             response = self.share(_viewer_bundle(files))
             self.assertEqual(response.status_code, 400, files)
         self.assertEqual(self.share(b"not a zip").status_code, 400)
+        damaged = bytearray(_viewer_bundle({"index.html": "x"}))
+        damaged[damaged.find(b"index.html") + 10] ^= 0xFF
+        self.assertEqual(self.share(bytes(damaged)).status_code, 400)
+        self.assertEqual(self.share(_viewer_bundle({"index.html": "x", "css/a": "1", "css/a/b": "2"})).status_code, 400)
+        self.assertEqual(list(Path(self.share_dir.name).iterdir()), [])
         self.assertEqual(self.client.get(self.url).json(), {"active": False})
 
     def test_only_the_owner_can_share(self):
@@ -1512,8 +1575,10 @@ class ShareLinkTests(TestCase):
 
     def test_deleting_the_presentation_ends_the_link(self):
         path = self.share().json()["path"]
-        self.presentation.delete()
+        self.assertTrue(any(Path(self.share_dir.name).iterdir()))
+        self.assertEqual(self.client.delete(f"/api/presentations/{self.presentation.id}/").status_code, 200)
         self.assertEqual(Client().get(path).status_code, 404)
+        self.assertFalse(any(Path(self.share_dir.name).iterdir()), "the shared copy is still on the disk")
 
 
 class BugReviewRegressionTests(TestCase):
@@ -1557,6 +1622,50 @@ class BugReviewRegressionTests(TestCase):
             for body in ("[]", '"x"', "null"):
                 self.assertEqual(self.client.post(url, data=body, content_type="application/json").status_code, 400)
             self.assertEqual(self.client.post(url, data=b"\xff\xfe", content_type="application/json").status_code, 400)
+
+    def test_malformed_requests_are_refused_not_a_server_error(self):
+        from io import BytesIO
+        from unittest import mock
+
+        self.client.force_login(get_user_model().objects.create_user(username="uploader", password="strong-password-123"))
+        picture = BytesIO()
+        Image.new("RGB", (40, 40)).save(picture, "PNG")
+
+        def upload(name, data, **fields):
+            kind = "image/png" if name.endswith(".png") else "audio/mpeg"
+            return self.client.post("/api/assets/upload/", {"file": SimpleUploadedFile(name, data, content_type=kind), **fields})
+
+        self.assertEqual(upload("a.png", picture.getvalue(), presentationId="not-an-id").status_code, 404)
+        self.assertEqual(upload("a.mp3", b"\xff").status_code, 400)
+        with mock.patch.object(Image, "MAX_IMAGE_PIXELS", 100):  # 1600 pixels are then over twice the limit
+            response = upload("a.png", picture.getvalue())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("too large", response.json()["error"])
+        for elements in (None, "x", 5):
+            response = self.client.post("/api/slides/cleanup/", json.dumps({"slide": {"elements": elements}}), content_type="application/json")
+            self.assertEqual(response.status_code, 200, elements)
+
+    @override_settings(AUTH_PASSWORD_VALIDATORS=[
+        {"NAME": f"django.contrib.auth.password_validation.{name}"}
+        for name in ("UserAttributeSimilarityValidator", "CommonPasswordValidator", "NumericPasswordValidator")
+    ])
+    def test_register_refuses_weak_passwords(self):
+        def register(password):
+            body = json.dumps({"username": "marie-curie", "password": password})
+            return self.client.post("/api/auth/register/", body, content_type="application/json")
+
+        for password in ("password", "5839201746", "marie-curie"):
+            self.assertEqual(register(password).status_code, 400, password)
+        self.assertEqual(register("radium-and-polonium").status_code, 201)
+
+    def test_addresses_behind_a_proxy(self):
+        from django.test import RequestFactory
+
+        from slideforge.studio.middleware import proxied_address
+
+        for forwarded, address in (("6.6.6.6, 203.0.113.7", "203.0.113.7"), ("junk", "127.0.0.1"), ("", "127.0.0.1")):
+            request = RequestFactory().get("/", headers={"X-Forwarded-For": forwarded})
+            self.assertEqual(proxied_address(request), address)
 
     def test_register_validates_username(self):
         for username in ("bad name", "<script>", "x" * 151):
@@ -1824,6 +1933,50 @@ class FontFilesTests(TestCase):
 
         self.override.disable()
         shutil.rmtree(self.media, ignore_errors=True)
+
+    def test_damaged_fonts_are_refused_not_a_server_error(self):
+        import io
+        import struct
+        import zipfile
+
+        def sfnt(name_table):
+            directory = struct.pack(">4sHHHH", b"\0\1\0\0", 2, 0, 0, 0)
+            directory += struct.pack(">4sIII", b"glyf", 0, 44, 4) + struct.pack(">4sIII", b"name", 0, 48, len(name_table))
+            return directory + b"1234" + name_table
+
+        cut_name_table = sfnt(struct.pack(">HHH", 0, 50, 6))
+        damaged = {
+            "a.ttf": cut_name_table,
+            "a.ttc": b"ttcf\0\1\0\0" + struct.pack(">I", 5) + b"\0" * 4,
+            "a.woff": b"wOFF\0\1\0\0" + struct.pack(">IH", 0, 5) + b"\0" * 40,
+        }
+        for name, data in damaged.items():
+            self.assertEqual(self._upload(data, name).status_code, 422, name)
+        # One bad font in a .zip does not stop the good ones.
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("a.ttf", cut_name_table)
+            archive.write(self.FONT, "good.ttf")
+        self.assertEqual(self._upload(buffer.getvalue(), "fonts.zip").status_code, 200)
+
+    def test_a_woff_is_not_unpacked_past_the_size_it_states(self):
+        import struct
+        import tracemalloc
+        import zlib
+
+        from slideforge.studio import font_files
+
+        bomb = zlib.compress(b"\0" * 60_000_000, 9)
+        header = b"wOFF\0\1\0\0" + struct.pack(">IH", 0, 1) + b"\0" * 30
+        woff = header + struct.pack(">4sIIII", b"glyf", 64, len(bomb), len(bomb) + 1, 0) + bomb
+        tracemalloc.start()
+        try:
+            with self.assertRaises(font_files.FontFileError):
+                font_files.read_faces(woff)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 5_000_000)
 
     def _upload(self, data, name="font.ttf", **fields):
         return self.client.post("/api/fonts/files/", data={"file": SimpleUploadedFile(name, data), **fields})

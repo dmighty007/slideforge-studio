@@ -6342,7 +6342,7 @@ async function test(name, fn) {
                 addSlide();
                 state.slides[currentSlideIndex].elements.push({ id: generateId("el"), type: "video", videoType: "local", content: upload.url, x: 100, y: 160, width: "480px", height: "270px", styles: { zIndex: 5 } });
                 const deck = JSON.parse(JSON.stringify(state));
-                await inlineUploadedVideosForExport(deck);
+                await inlineUploadedFilesForExport(deck);
                 const exported = deck.slides[currentSlideIndex].elements.find(e => e.type === "video").content;
                 // As after opening that file: the inline video is uploaded into this install again.
                 state.slides[currentSlideIndex].elements.find(e => e.type === "video").content = exported;

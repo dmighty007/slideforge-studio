@@ -221,6 +221,7 @@ class ShareTunnelTests(TestCase):
 
         def start_response(status, headers, exc_info=None):
             captured["status"] = int(status.split()[0])
+            self.headers = dict(headers)
 
         environ = {
             "REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": "", "SERVER_NAME": "x.trycloudflare.com",
@@ -253,6 +254,11 @@ class ShareTunnelTests(TestCase):
         sharing.publish(share, buffer.getvalue())
 
         self.assertEqual(self.call(f"/s/{share.token}/"), 200)
+        # Nothing but shares is served there, so the page needs no sandbox (YouTube does not play in one).
+        self.assertNotIn("sandbox", self.headers["Content-Security-Policy"])
+        page = Client().get(f"/s/{share.token}/")
+        self.assertIn("sandbox", page["Content-Security-Policy"])
+        page.close()
         self.assertEqual(self.call("/s/AAAAAAAAAAAAAAAAAAAAAA/"), 404)
 
     @override_settings(SLIDEFORGE_LAUNCH_TOKEN="launch-secret")

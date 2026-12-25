@@ -1,3 +1,5 @@
+import ipaddress
+
 from django.conf import settings
 
 
@@ -23,3 +25,12 @@ class ContentSecurityPolicyMiddleware:
         if self.header_value and is_html and self.header_name not in response:
             response[self.header_name] = self.header_value
         return response
+
+
+def proxied_address(request) -> str:
+    """The visitor's address behind a proxy: the last one in X-Forwarded-For, the one the proxy itself added."""
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+    try:
+        return str(ipaddress.ip_address(forwarded))
+    except ValueError:
+        return request.META["REMOTE_ADDR"]

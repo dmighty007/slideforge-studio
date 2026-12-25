@@ -317,7 +317,13 @@ async function resolveMoleculeData() {
 // The frames of a binary trajectory, fetched by the editor (this frame has no access to the app) unless they are
 // in the page itself (an exported HTML file).
 async function resolveTrajectoryData(url) {
-  if (/^data:/i.test(url)) return await (await fetch(url)).arrayBuffer();
+  if (/^data:/i.test(url)) {
+    // Not with fetch: the editor's content policy refuses data: addresses there.
+    const text = atob(url.slice(url.indexOf(",") + 1));
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+    return bytes.buffer;
+  }
   try {
     return await requestMoleculeDataFromParent(url, true);
   } catch (_parentErr) {
@@ -327,10 +333,17 @@ async function resolveTrajectoryData(url) {
   }
 }
 let rejectedTrajectoryMessage = "";
+let trajectoryNotReached = false;
 async function loadBinaryTrajectory() {
   const source = payload.trajectory;
   setStatus("Loading trajectory…", "loading");
-  const buffer = await resolveTrajectoryData(source.url);
+  let buffer;
+  try {
+    buffer = await resolveTrajectoryData(source.url);
+  } catch (error) {
+    // Says nothing about the file: the server was away, or the connection dropped.
+    throw Object.assign(new Error("Trajectory could not be loaded: " + (error?.message || error)), { notReached: true });
+  }
   const frames = await window.NGL.autoLoad(new Blob([buffer]), { ext: source.format });
   const coordinates = frames?.coordinates || [];
   if (!coordinates.length) throw new Error("the trajectory has no frames");
@@ -929,7 +942,8 @@ async function load() {
       } catch (trajectoryError) {
         trajectory = null;
         frameCount = 0;
-        rejectedTrajectoryMessage = "Trajectory not used: " + (trajectoryError && trajectoryError.message ? trajectoryError.message : trajectoryError);
+        trajectoryNotReached = Boolean(trajectoryError?.notReached);
+        rejectedTrajectoryMessage = trajectoryNotReached ? trajectoryError.message : "Trajectory not used: " + (trajectoryError && trajectoryError.message ? trajectoryError.message : trajectoryError);
       }
     } else {
       frameCount = 0;
@@ -948,7 +962,8 @@ async function load() {
     announceDrawn();
     if (rejectedTrajectoryMessage) {
       setStatus(rejectedTrajectoryMessage, "error");
-      window.parent.postMessage({ type: "pptmaker:molecule:trajectory-rejected", elementId: payload.elementId, message: rejectedTrajectoryMessage }, "*");
+      // One that was not reached stays in the deck and is loaded when the page is opened again.
+      if (!trajectoryNotReached) window.parent.postMessage({ type: "pptmaker:molecule:trajectory-rejected", elementId: payload.elementId, message: rejectedTrajectoryMessage }, "*");
     }
     root.addEventListener("dblclick", () => resetView());
     ["pointerup", "wheel", "touchend"].forEach(type => {

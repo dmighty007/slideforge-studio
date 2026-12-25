@@ -356,6 +356,16 @@ class PPTXExportFidelityTests(TestCase):
         borders = table.cell(0, 0)._tc.tcPr.xpath("./a:lnL | ./a:lnR | ./a:lnT | ./a:lnB")
         self.assertEqual(len(borders), 4)
 
+    def test_a_long_table_is_exported_whole(self):
+        cells = [[f"{row}/{col}" for col in range(24)] for row in range(120)]
+        slide = self._slide([{
+            "type": "table", "x": 0, "y": 0, "width": "900px", "height": "700px", "styles": {},
+            "tableData": {"rows": 120, "cols": 24, "cells": cells},
+        }])
+        table = next(s for s in slide.shapes if s.has_table).table
+        self.assertEqual((len(table.rows), len(table.columns)), (120, 24))
+        self.assertEqual([[cell.text for cell in row.cells] for row in table.rows], cells)
+
     def test_merged_table_cells_and_vertical_alignment_are_kept(self):
         from pptx.enum.text import MSO_ANCHOR
 
@@ -560,6 +570,36 @@ class PPTXExportMediaTests(TestCase):
         self.assertEqual(labels_of("line", [4, 5]).position, XL_LABEL_POSITION.RIGHT)
         # Without errors, the usual places.
         self.assertEqual(labels_of("bar", [0, 0]).position, XL_LABEL_POSITION.OUTSIDE_END)
+
+    def test_only_uploads_are_embedded_from_the_media_folder(self):
+        import tempfile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as media:
+            files = {"fonts/users/1/index.json": "{}", "fonts/users/1/a.mp4": "x", "source_pdfs/b.mp4": "x", "assets/notes.json": "{}", "assets/clip.webm": "x"}
+            for name, text in files.items():
+                (Path(media) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(media) / name).write_text(text)
+            with override_settings(MEDIA_ROOT=media):
+                for kind in ("video", "audio"):
+                    embedded = []
+                    for name in [*files, "assets/../fonts/users/1/a.mp4"]:
+                        slide = self._export([{"type": kind, "content": f"/media/{name}", "x": 0, "y": 0, "width": "300px", "height": "200px"}])
+                        if any(rel.reltype.endswith("/media") for rel in slide.part.rels.values()):
+                            embedded.append(name)
+                    self.assertEqual(embedded, ["assets/clip.webm"], kind)
+
+    def test_scatter_chart_keeps_its_place_on_the_slide(self):
+        for last in (6, None):  # an empty last value dropped the whole chart
+            slide = self._export([{
+                "type": "chart", "x": 300, "y": 200, "width": "400px", "height": "300px", "chartType": "scatter",
+                "styles": {"backgroundColor": "#ffffff"},
+                "chartData": {"labels": ["1", "2", "3"], "datasets": [{"label": "s", "data": [4, 5, last]}]},
+            }])
+            card, chart = slide.shapes
+            self.assertTrue(chart.has_chart)
+            for shape in (card, chart):
+                self.assertEqual((round(shape.left / 9525), round(shape.top / 9525)), (300, 200), last)
 
     def test_scatter_and_stacked_horizontal_charts_export_as_native_charts(self):
         from pptx.enum.chart import XL_CHART_TYPE
