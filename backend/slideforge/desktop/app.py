@@ -269,6 +269,10 @@ def _open_window(url, data_dir, *, gui: bool) -> bool:
             storage_path=str(storage),
             icon=str(paths.ICON_PATH),
         )
+    except qt_support.QtPlatformError as exc:  # Qt is there: the hint to install it would mislead
+        log.warning("Native window unavailable: %s", exc)
+        _notify(str(exc), gui=gui)
+        return False
     except Exception as exc:  # pywebview raises various errors when no GUI toolkit is installed
         log.warning("Native window unavailable: %s", exc)
         _notify(f"Native window unavailable ({exc}).\n{hint}", gui=gui)

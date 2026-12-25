@@ -13,7 +13,9 @@
 pywebview runs its event handlers on worker threads, so view changes are queued to the Qt GUI thread.
 """
 
+import ctypes
 import logging
+import os
 import subprocess
 import sys
 import webbrowser
@@ -25,33 +27,79 @@ _app_port = None  # popups on this port belong to the app; anything else goes to
 _popups = []  # keep popup windows alive until closed
 
 
+class QtPlatformError(RuntimeError):
+    """Qt is installed but cannot open a window here; the message says what to do."""
+
+
 def check_platform() -> None:
     """Probe Linux QPA in a child: missing displays/libraries abort Qt rather than raising.
 
-    Keep the selected platform and environment intact, including explicit user overrides.
+    The user's own choice (QT_QPA_PLATFORM) or Qt's is kept when it works. When it does not, the other display system is
+    tried: with Wayland forced on an X11 desktop, or an X11 library missing on a Wayland one, a window can still open.
     This must run before importing pywebview's Qt backend, which creates QApplication.
     """
     if not sys.platform.startswith("linux"):
         return
+    if _probe_platform():
+        return
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        raise QtPlatformError(
+            "There is no desktop here to open a window on (a remote or text-only session?). "
+            "slideforge --browser or slideforge --no-open runs SlideForge without a window."
+        )
+    chosen = os.environ.get("QT_QPA_PLATFORM", "")
+    for platform in ("wayland", "xcb"):
+        if platform == chosen:
+            continue
+        if _probe_platform(platform):
+            log.warning("Qt could not start with %s; using %s", chosen or "its default platform", platform)
+            os.environ["QT_QPA_PLATFORM"] = platform
+            return
+    if _xcb_cursor_missing():
+        raise QtPlatformError(
+            "SlideForge's window needs the library libxcb-cursor, which is not installed. Install it and start "
+            "SlideForge again:\n"
+            "  sudo apt install libxcb-cursor0      (Ubuntu, Debian)\n"
+            "  sudo dnf install xcb-util-cursor     (Fedora)\n"
+            "  sudo pacman -S xcb-util-cursor       (Arch)\n"
+            "Until then, slideforge --browser opens it in your browser."
+        )
+    raise QtPlatformError(_PLATFORM_HINT)
+
+
+_PLATFORM_HINT = (
+    "Qt could not connect to the desktop. Try slideforge --browser. "
+    "If QT_QPA_PLATFORM is set, try unsetting it; on an X11 desktop try "
+    "QT_QPA_PLATFORM=xcb slideforge. On Ubuntu, xcb may require "
+    "sudo apt install libxcb-cursor0."
+)
+
+
+def _xcb_cursor_missing() -> bool:
+    """Tried here, not read from Qt's output: that names this library whenever X11 fails, whatever the reason."""
+    try:
+        ctypes.CDLL("libxcb-cursor.so.0")
+    except OSError:
+        return True
+    return False
+
+
+def _probe_platform(platform=None) -> bool:
+    """Whether Qt starts with this platform (default: as the environment says)."""
     probe = (
         "import resource; resource.setrlimit(resource.RLIMIT_CORE, (0, 0)); "
         "from qtpy.QtWidgets import QApplication; app = QApplication([])"
     )
-    hint = (
-        "Qt could not connect to the desktop. Try slideforge --browser. "
-        "If QT_QPA_PLATFORM is set, try unsetting it; on an X11 desktop try "
-        "QT_QPA_PLATFORM=xcb slideforge. On Ubuntu, xcb may require "
-        "sudo apt install libxcb-cursor0."
-    )
+    options = {"env": {**os.environ, "QT_QPA_PLATFORM": platform}} if platform else {}
     try:
         result = subprocess.run(
-            [sys.executable, "-c", probe], capture_output=True, text=True, timeout=15,
+            [sys.executable, "-c", probe], capture_output=True, text=True, timeout=15, **options,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError(hint) from exc
+        raise QtPlatformError(_PLATFORM_HINT) from exc
     if result.returncode:
         log.warning("Qt platform check failed (%s): %s", result.returncode, result.stderr.strip())
-        raise RuntimeError(hint)
+    return not result.returncode
 
 
 def available() -> bool:
