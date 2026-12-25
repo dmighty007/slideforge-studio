@@ -245,3 +245,9 @@ Migration notes:
 - Do not commit `.env`, uploaded media, generated caches, or local browser probe output.
 - The frontend is intentionally framework-light: most editor behavior lives in ES modules under `frontend/js/`.
 - PPTX export is implemented in `backend/slideforge/bridge/pptx_exporter.py` and exposed through the Django presentation export endpoint.
+
+## Releasing
+
+`python tools/release.py patch --push` (or `minor`, `major`) bumps the version, commits, tags and pushes. The tag starts `.github/workflows/release.yml`: it builds the package, installs and starts it in an environment of its own (`tools/check_package.sh`), publishes it on PyPI, then makes the GitHub release from `docs/releases/`.
+
+PyPI has to trust the workflow once: in the project's [publishing settings](https://pypi.org/manage/project/slideforge-studio/settings/publishing/), add a GitHub publisher with owner `dmighty007`, repository `slideforge-studio`, workflow `release.yml` and environment `pypi`.

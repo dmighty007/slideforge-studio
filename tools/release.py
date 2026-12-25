@@ -5,6 +5,8 @@
     python tools/release.py patch --push     # and push the branch and the tag
     python tools/release.py patch --dry-run  # say what would happen, change nothing
 
+Pushing the tag publishes it, on PyPI and as a GitHub release (.github/workflows/release.yml).
+
 Every release has notes in docs/releases/vX.Y.Z.md and a "## New in X.Y.Z" section in README.md. When either is
 missing the script writes a stub, stops, and asks you to fill it in; run the same command again to commit and tag.
 The version lives in one place, backend/slideforge/__init__.py (pyproject reads it from there).
@@ -124,7 +126,7 @@ def main():
     if args.push:
         git("push", "origin", branch)
         git("push", "origin", tag)
-        print(f"release: pushed {branch} and {tag}")
+        print(f"release: pushed {branch} and {tag}; the Release workflow now publishes it on PyPI and GitHub")
     else:
         print(f"release: done. Publish with: git push origin {branch} {tag}")
 
