@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -27,6 +28,11 @@ def _png(name="img.png"):
 
 def _deck(*urls):
     return {"slides": [{"id": "slide_1", "elements": [{"id": f"el_{i}", "type": "image", "content": url} for i, url in enumerate(urls)]}]}
+
+
+class TestMediaFolderTests(TestCase):
+    def test_tests_do_not_touch_the_uploads_of_this_computer(self):
+        self.assertFalse(Path(settings.MEDIA_ROOT).is_relative_to(settings.BASE_DIR), settings.MEDIA_ROOT)
 
 
 class AssetCleanupTests(TestCase):

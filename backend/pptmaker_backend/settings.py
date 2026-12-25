@@ -1,5 +1,7 @@
+import atexit
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -31,7 +33,8 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-TESTING = (len(sys.argv) > 1 and sys.argv[1] in {"test", "check"}) or ("pytest" in (sys.argv[0] if sys.argv else ""))
+RUNNING_TESTS = sys.argv[1:2] == ["test"] or "pytest" in (sys.argv[0] if sys.argv else "")
+TESTING = RUNNING_TESTS or sys.argv[1:2] == ["check"]
 DEBUG = _env_bool("DJANGO_DEBUG", default="runserver" in sys.argv)
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
@@ -141,6 +144,12 @@ STATICFILES_DIRS = [FRONTEND_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+if RUNNING_TESTS:
+    # Never this computer's own uploads: with the tests' empty database none of them looks used, so a test of the
+    # cleanup (asset_cleanup.py) deleted every one older than a day. Shared copies go beside it (sharing.py).
+    _test_dir = tempfile.TemporaryDirectory(prefix="slideforge-test-")
+    atexit.register(_test_dir.cleanup)
+    MEDIA_ROOT = Path(_test_dir.name) / "media"
 DATA_UPLOAD_MAX_MEMORY_SIZE = _env_int("DJANGO_DATA_UPLOAD_MAX_MEMORY_SIZE", 500 * 1024 * 1024)
 # Uploaded files larger than this are streamed to a temp file instead of held in memory.
 FILE_UPLOAD_MAX_MEMORY_SIZE = _env_int("DJANGO_FILE_UPLOAD_MAX_MEMORY_SIZE", 10 * 1024 * 1024)
