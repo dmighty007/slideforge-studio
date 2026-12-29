@@ -330,7 +330,7 @@ function _createSessionObjectUrl(file) {
     return url;
 }
 
-function _uploadAssetFileWithProgress(file, onProgress, { presentationId = currentPresentationId } = {}) {
+function _uploadAssetFileWithProgress(file, onProgress, { presentationId = currentPresentationId, signal } = {}) {
     return new Promise((resolve, reject) => {
         if (typeof isBackendApiAvailable === "function" && !isBackendApiAvailable()) {
             reject(new Error("Backend API unavailable"));
@@ -366,6 +366,13 @@ function _uploadAssetFileWithProgress(file, onProgress, { presentationId = curre
         };
 
         xhr.onerror = () => reject(new Error("Network error"));
+        if (signal) {
+            signal.throwIfAborted();
+            const abort = () => xhr.abort();
+            xhr.onabort = () => reject(signal.reason);
+            signal.addEventListener("abort", abort, { once: true });
+            xhr.addEventListener("loadend", () => signal.removeEventListener("abort", abort));
+        }
 
         const formData = new FormData();
         formData.append("file", file, file.name || "asset");
@@ -708,10 +715,13 @@ function _upsertMoleculeElement(moleculeData, selectedMoleculeId = null) {
     let targetMoleculeId = selectedMoleculeId;
     if (selectedMoleculeId) {
         const target = state.slides[activeIndex].elements.find(el => el.id === selectedMoleculeId);
-        const backgroundMode = target.moleculeBackgroundMode || "custom";
         delete target.moleculeTrajectory;
-        Object.assign(target, moleculeData);
-        target.moleculeBackgroundMode = backgroundMode;
+        delete target.moleculeNotes;
+        // Refit the camera and reset file-specific settings while retaining the authored look.
+        for (const key of ["content", "moleculeName", "moleculeFormat", "moleculeIsTrajectory", "moleculeSourceType",
+            "moleculeTrajectory", "moleculePlayback", "moleculeViewState"]) {
+            if (key in moleculeData) target[key] = moleculeData[key];
+        }
     } else {
         const id = generateId("el");
         targetMoleculeId = id;
@@ -745,12 +755,12 @@ function moleculeImportError(message) {
     showNotification(message, "error");
 }
 
-async function uploadMoleculeAsset(file, busy, presentationId) {
+async function uploadMoleculeAsset(file, busy, presentationId, signal) {
     busy.update({ detail: file.name, progress: 0 });
     try {
         const upload = await _uploadAssetFileWithProgress(file, percent => {
             busy.update({ progress: percent / 100, detail: percent === 100 ? "Saving " + file.name + "…" : file.name });
-        }, { presentationId });
+        }, { presentationId, signal });
         if (!upload?.url) throw new Error("The upload did not return a file address.");
         return upload.url;
     } catch (err) {
@@ -759,26 +769,67 @@ async function uploadMoleculeAsset(file, busy, presentationId) {
     }
 }
 
-// Check replacements in the loaded viewer before discarding a working trajectory.
-function checkReplacementTrajectory(target, file, format) {
-    const frame = document.getElementById(target.id)?.querySelector(".molecule-embed-frame");
-    if (!frame?.contentWindow || !frame.moleculeInfo) throw new Error("Wait for the structure to load, then replace its trajectory.");
-    return new Promise((resolve, reject) => {
-        const requestId = generateId("check");
-        const finish = error => {
-            clearTimeout(timeout);
-            window.removeEventListener("message", onMessage);
-            if (error) reject(new Error(error));
-            else resolve();
+// Keep small, ordinary imports one-click. Large files and explicit range imports
+// get a preview. The full original stays attached for offline use.
+async function reviewTrajectoryImport(file, format, replacing, chooseFrames, signal, busy) {
+    const preview = chooseFrames || file.size >= 8 * 1024 * 1024;
+    if (!preview && !replacing) return {};
+    const index = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        const abort = () => reader.abort();
+        reader.onprogress = e => busy.update({ detail: "Checking " + file.name, progress: e.loaded / file.size });
+        reader.onabort = () => reject(signal.reason);
+        reader.onerror = () => reject(reader.error);
+        reader.onloadend = () => signal.removeEventListener("abort", abort);
+        reader.onload = () => {
+            try { resolve(indexMoleculeTrajectory(reader.result, format)); }
+            catch (error) { reject(error); }
         };
-        const onMessage = event => {
-            if (event.source !== frame.contentWindow || event.data?.type !== "pptmaker:molecule:checked" || event.data.requestId !== requestId) return;
-            finish(event.data.error);
-        };
-        const timeout = setTimeout(() => finish("The viewer could not finish checking the replacement trajectory."), 60000);
-        window.addEventListener("message", onMessage);
-        frame.contentWindow.postMessage({ type: "pptmaker:molecule:check", file, format, requestId }, "*");
+        signal.addEventListener("abort", abort, { once: true });
+        reader.readAsArrayBuffer(file);
     });
+    signal.throwIfAborted();
+    if (replacing) {
+        const info = document.getElementById(replacing.id)?.querySelector(".molecule-embed-frame")?.moleculeInfo;
+        if (!info) throw new Error("Wait for the structure to load before replacing its trajectory.");
+        if (index.atoms !== info.atoms) throw new Error(`The trajectory has ${index.atoms} atoms per frame but the structure has ${info.atoms}. Choose files with the same atoms in the same order.`);
+        if (index.note) throw new Error(index.note + " The current trajectory has been kept.");
+    }
+    if (!preview) return {};
+    const { count, atoms } = index;
+    const dialog = document.createElement("dialog");
+    dialog.className = "mol-import";
+    dialog.setAttribute("aria-labelledby", "mol-import-title");
+    dialog.innerHTML = `<form method="dialog">
+        <h2 id="mol-import-title">Choose trajectory frames</h2>
+        <p>${escapeHtml(file.name)} · ${atoms.toLocaleString()} atoms · ${count.toLocaleString()} frames</p>
+        <div class="mol-range">${[["first", "First", 1], ["last", "Last", count], ["stride", "Stride", 1]].map(([name, label, value]) =>
+            `<label>${label}<input type="number" required name="${name}" min="1" max="${count}" value="${value}"></label>`).join("")}</div>
+        <output aria-live="polite"></output>
+        <p>Stride 2 shows every other frame. The deck keeps the original file. Memory estimate includes file and cached coordinates only.</p>
+        <footer><button value="cancel" formnovalidate>Cancel</button><button value="apply">Import frames</button></footer>
+    </form>`;
+    const form = dialog.querySelector("form");
+    const { first, last, stride } = form.elements;
+    form.oninput = () => {
+        last.min = first.value || "1";
+        const n = Math.floor((Number(last.value) - Number(first.value)) / Number(stride.value)) + 1;
+        const limit = Math.max(2, Math.min(8, Math.floor(16777216 / (12 * atoms))));
+        const mb = (file.size + 12 * atoms * Math.min(limit, n)) / 1048576;
+        form.querySelector("output").textContent = form.matches(":valid")
+            ? `${n.toLocaleString()} frames · about ${Math.max(1, Math.ceil(mb))} MiB` : "Check the range and stride.";
+    };
+    document.body.append(dialog);
+    form.oninput();
+    try {
+        const closed = new Promise(resolve => dialog.onclose = resolve);
+        dialog.showModal();
+        await closed;
+        if (dialog.returnValue !== "apply") throw new DOMException("Cancelled", "AbortError");
+        return { first: Number(first.value), last: Number(last.value), stride: Number(stride.value) };
+    } finally {
+        dialog.remove();
+    }
 }
 
 function handleMoleculeTrajectoryInsert(event) {
@@ -799,6 +850,8 @@ function removeMoleculeTrajectory(elementId) {
 let moleculeImportGeneration = 0;
 
 async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) {
+    const chooseFrames = event.target.dataset?.chooseFrames === "true";
+    if (event.target.dataset) delete event.target.dataset.chooseFrames;
     const files = Array.from(event.target.files || []);
     event.target.value = "";
     if (!files.length) return;
@@ -823,7 +876,9 @@ async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) 
     const previousContent = target?.content;
     const previousMotion = target?.moleculeTrajectory?.url;
     const presentationId = currentPresentationId;
-    const busy = sfBusyStart({ title: motion ? "Importing trajectory" : "Importing structure", detail: "Checking files…" });
+    const controller = new AbortController();
+    const { signal } = controller;
+    const busy = sfBusyStart({ title: motion ? "Importing trajectory" : "Importing structure", detail: "Checking files…", onCancel: () => controller.abort() });
     let sourceUrl = "";
     let trajectoryUrl = "";
     let committed = false;
@@ -834,9 +889,11 @@ async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) 
         };
         if (multi && motion) throw new Error("This structure already contains multiple frames. Choose a single frame structure to pair with a separate trajectory.");
         const trajectoryFormat = motion && (extension(motion) === "ncdf" ? "nc" : extension(motion));
-        if (motion && !structure && previousMotion) await checkReplacementTrajectory(target, motion, trajectoryFormat);
-        if (structure?.size > MOLECULE_INLINE_CONTENT_LIMIT) sourceUrl = await uploadMoleculeAsset(structure, busy, presentationId);
-        if (motion) trajectoryUrl = await uploadMoleculeAsset(motion, busy, presentationId);
+        signal.throwIfAborted();
+        const range = motion && await reviewTrajectoryImport(motion, trajectoryFormat, !structure && previousMotion ? target : null, chooseFrames, signal, busy);
+        if (structure?.size > MOLECULE_INLINE_CONTENT_LIMIT) sourceUrl = await uploadMoleculeAsset(structure, busy, presentationId, signal);
+        if (motion) trajectoryUrl = await uploadMoleculeAsset(motion, busy, presentationId, signal);
+        signal.throwIfAborted();
 
         // A delayed file read must never replace a new selection, a restored undo snapshot or another project's slide.
         if (generation !== moleculeImportGeneration) return;
@@ -844,16 +901,24 @@ async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) 
             target.content !== previousContent || target.moleculeTrajectory?.url !== previousMotion))) {
             throw new Error("The slide or molecule changed during import. Select it and try again.");
         }
-        const attachment = motion ? { url: trajectoryUrl, format: trajectoryFormat, name: motion.name } : null;
+        const attachment = motion ? { url: trajectoryUrl, format: trajectoryFormat, name: motion.name, ...range } : null;
         if (structure) {
             const moleculeData = createMoleculeElementData({ data, name: structure.name, format, isTrajectory: multi || Boolean(motion), sourceUrl });
             if (attachment) moleculeData.moleculeTrajectory = attachment;
             _upsertMoleculeElement(moleculeData, target?.id);
         } else {
             saveStateToUndo();
+            // A valid header can still precede undecodable coordinates. Keep a
+            // fallback only on this specific replacement viewer until it is ready.
+            const previous = previousMotion && { moleculeTrajectory: target.moleculeTrajectory, moleculePlayback: target.moleculePlayback };
             target.moleculeTrajectory = attachment;
             target.moleculeIsTrajectory = true;
+            target.moleculePlayback = normalizeMoleculePlayback({
+                ...target.moleculePlayback, first: 1, last: 0, startFrame: 1, reverse: false,
+            });
             renderSlidesFromState();
+            const viewer = document.getElementById(target.id)?.querySelector(".molecule-embed-frame");
+            if (viewer && previous) viewer.previousMoleculeFiles = previous;
             selectElement(target.id);
             schedulePresentationAutosave?.(150);
         }
@@ -864,7 +929,7 @@ async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) 
             showNotification("Structure replaced and previous trajectory removed. Undo restores both files.", "info");
         }
     } catch (error) {
-        moleculeImportError(error?.message || "Could not import the molecule.");
+        if (error?.name !== "AbortError") moleculeImportError(error?.message || "Could not import the molecule.");
     } finally {
         if (!committed) {
             for (const url of [sourceUrl, trajectoryUrl]) {

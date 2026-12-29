@@ -1,9 +1,20 @@
 // Renderer: load-time listeners. Must load after the other editor/render/*.js files.
 
 const shownMoleculeNotes = new Set();
+installMoleculeSync();
 
 window.addEventListener("message", (event) => {
   const message = event.data || {};
+  if (message.type === "pptmaker:molecule:notes") {
+    const frame = document.getElementById(message.elementId)?.querySelector(".molecule-embed-frame");
+    if (!frame || frame.contentWindow !== event.source || document.body.classList.contains("play-mode-active")) return;
+    const item = state.slides[currentSlideIndex]?.elements.find(el => el.id === message.elementId && el.type === "molecule");
+    if (!item || item.locked) return;
+    saveStateToUndo();
+    item.moleculeNotes = normalizeMoleculeNotes(message.notes);
+    schedulePresentationAutosave?.(150);
+    return;
+  }
   if (message.type === "pptmaker:molecule:selection-count") {
     const frame = document.getElementById(message.elementId)?.querySelector(".molecule-embed-frame");
     const info = document.getElementById("prop-molecule-info");
@@ -29,7 +40,8 @@ window.addEventListener("message", (event) => {
     const frame = document.getElementById(message.elementId)?.querySelector(".molecule-embed-frame");
     if (!frame || frame.contentWindow !== event.source) return;
     const note = String(message.note || "");
-    frame.moleculeInfo = { atoms: message.atoms, residues: message.residues, frames: message.frames, note };
+    if (message.frames > 0) delete frame.previousMoleculeFiles;
+    frame.moleculeInfo = { atoms: message.atoms, residues: message.residues, frames: message.frames, note, canAlign: message.canAlign };
     syncMoleculePanelInfo(message.elementId);
     // Frames left out of a damaged file: said once, not again each time the viewer is made anew, nor during a talk.
     const key = `${message.elementId}: ${note}`;
@@ -67,8 +79,12 @@ function detachRejectedMoleculeTrajectory(source, message) {
   if (!elementId || elementId !== message.elementId) return;
   const el = (state.slides || []).flatMap((slide) => slide.elements || []).find((item) => item.id === elementId);
   if (!el?.moleculeTrajectory) return;
-  delete el.moleculeTrajectory;
-  el.moleculeIsTrajectory = isMoleculeTrajectoryData(el.content, el.moleculeFormat);
+  if (frame.previousMoleculeFiles) {
+    Object.assign(el, frame.previousMoleculeFiles);
+  } else {
+    delete el.moleculeTrajectory;
+    el.moleculeIsTrajectory = isMoleculeTrajectoryData(el.content, el.moleculeFormat);
+  }
   renderSlidesFromState();
   if (typeof buildPropertiesPanel === "function") buildPropertiesPanel();
   schedulePresentationAutosave?.(150);

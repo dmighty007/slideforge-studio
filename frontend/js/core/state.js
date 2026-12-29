@@ -1581,6 +1581,7 @@ function _normalizeElementForState(el, usedElementIds) {
                           moleculeInteractive: safeEl.moleculeInteractive ?? true,
                           moleculeAutoRotate: Boolean(safeEl.moleculeAutoRotate),
                           moleculePlayback: normalizeMoleculePlayback(safeEl.moleculePlayback),
+                          moleculeNotes: normalizeMoleculeNotes(safeEl.moleculeNotes),
                           moleculeProjection:
                               safeEl.moleculeProjection === "orthographic" ? "orthographic" : "perspective",
                           moleculeDefaultStyle: ["cartoon", "stick", "sphere", "line", "surface"].includes(

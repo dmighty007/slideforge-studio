@@ -28,7 +28,21 @@ Select the molecule to see atom, residue and frame counts in **Molecule Viewer**
 
 The structure and every frame must have the **same atoms in the same order**. SlideForge checks the atom count. If a frame in a PDB, GRO, XYZ or XTC file is cut off or has other atoms, the frames before it are used and a message says what was left out. Binary coordinates alone cannot confirm atom identity or order. For example, a trajectory containing solvent needs the matching structure with solvent.
 
-Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. **Replace structure** clears the old trajectory unless you also choose a new one. If a download fails, choose **Retry trajectory** in the viewer.
+Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
+
+### Work with large files
+
+Binary files of 8 MiB or more open a frame picker automatically. For smaller files, select an existing structure and choose **Import with range and stride**. Choose the first and last source frames and a stride. For example, 10 through 50 with stride 5 gives nine playable frames. The player numbers these 1 through 9. Hover over the frame number to see its source frame. TRR frames that hold only velocities or forces are skipped.
+
+SlideForge keeps the entire binary file and decodes coordinates on demand, caching up to eight frames. The memory estimate covers the binary and that cache. Rendering, the structure, the index and offline export need additional memory. Choosing a stride leaves the original file and its size unchanged. **Cancel** stops a file check or upload without replacing the existing slide object.
+
+### Inspect and annotate
+
+Choose **Inspect** in the viewer and click an atom to see its chain, residue, atom name, element and serial. **Fit residue** zooms to its residue. You can also type a query in **Representation Layer** and choose **Fit selection**.
+
+- Choose **Distance** and click two atoms for a distance in ångströms. For **Angle**, click three atoms with the vertex second.
+- Enter a name and choose **Add label** to annotate a picked atom. Leave the name blank for a residue and atom label. **Remove last mark** removes the most recent measurement or label.
+- Marks made in the editor follow their atoms during playback and are saved with the deck. Marks added while presenting are temporary.
 
 ### Control playback
 
@@ -45,8 +59,22 @@ Use **Replace trajectory** beside the filename to check another file before swit
 | Properties → Starting frame | Set the initial frame within the available range |
 | Properties → Use current | Pause and save the displayed frame as the starting frame |
 | Properties → Play on slide entry | Start automatically when the slide becomes active in presentation mode |
+| Range start / Range end | Limit playback and seeking to those frames |
+| Play backwards | Start from the end of the range and run in reverse |
+| Align non-hydrogen atoms | Fit each frame to the loaded structure using at least three non-hydrogen atoms |
+| Sync with viewers on this slide | Enable on both viewers to link playback and seeking by relative position within each range. Pausing either one stops both |
 
-Live speed and mode changes are temporary. Save presentation defaults in the properties panel. Hidden slides stop playback. For XTC and TRR files, the viewer shows the recorded simulation time in picoseconds (ps) when available. Changing playback speed leaves those timestamps unchanged.
+Click the molecule, then press **Space** to play or pause, **,** or **.** to step, and **R** to reverse. Live speed and mode changes are temporary. Save presentation defaults in the properties panel. Returning focus resumes a playing trajectory and preserves a manual pause.
+
+**Show simulation time** displays recorded picoseconds when available in XTC, TRR and supported AMBER NetCDF files. Sync links relative progress. Two recordings of different lengths or sampling intervals can show different physical times.
+
+### Present saved views
+
+Pause on a frame and adjust the camera. Open **Inspect**, enter a name and choose **Save view**. A view keeps its frame's number in the original file, so it still fits after you import another range or stride. If that frame is left out, the menu says so and the nearest one opens. Repeat for each stop in your talk. Recall a bookmark from **Saved views** or select it and choose **Delete view** in Inspect.
+
+Under **Saved views and presenting**, enable **Click molecule to advance views**. During the talk, close Inspect and click the molecule to visit the next saved frame and camera position. Use the fullscreen button where supported. Idle controls fade after three seconds and return on pointer movement or keyboard input.
+
+Web ZIP export stops if a trajectory cannot be included. Check the named file and slide, reconnect or replace the file, then export again.
 
 ### Choose how dragging behaves
 

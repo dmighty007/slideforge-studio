@@ -45,6 +45,7 @@ function buildMoleculePanel(panel, data) {
                         <button id="prop-molecule-add-trajectory" type="button"><i class="fa-solid fa-film" aria-hidden="true"></i> Add trajectory</button>
                         <p class="mol-info">XTC, TRR, DCD or NetCDF with the same atoms in the same order.</p>
                     </div>`}
+                    <button type="button" id="prop-molecule-import-range">Import with range and stride…</button>
                 </div>
                 <div class="mol-playback" id="prop-molecule-playback" hidden>
                     <strong>Presentation playback</strong>
@@ -58,8 +59,19 @@ function buildMoleculePanel(panel, data) {
                         <label>Speed (FPS)<input id="prop-molecule-fps" type="number" min="1" max="30" step="1" value="${playback.fps}"></label>
                         <label>Starting frame<input id="prop-molecule-start-frame" type="number" min="1" step="1" value="${playback.startFrame}"></label>
                         <button type="button" id="prop-molecule-use-frame" title="Pause and save the displayed frame as the starting frame">Use current</button>
+                        <label>Range start<input id="prop-molecule-first" type="number" min="1" step="1" value="${playback.first}"></label>
+                        <label>Range end<input id="prop-molecule-last" type="number" min="1" step="1" placeholder="Last" value="${playback.last || ""}"></label>
                     </div>
+                    ${[["reverse", "Play backwards"], ["align", "Align non-hydrogen atoms"], ["sync", "Sync with viewers on this slide"], ["showTime", "Show simulation time"]].map(([key, text]) =>
+                      `<label><input id="prop-molecule-${key}" type="checkbox" ${playback[key] ? "checked" : ""}> ${text}</label>`).join("")}
+                    <p class="mol-info">After clicking the molecule, use Space to play, comma and period to step, and R to reverse.</p>
                 </div>
+                <details class="mol-options">
+                    <summary>Saved views and presenting</summary>
+                    <p class="mol-info">Choose Inspect on the molecule, enter a name and save the current frame and camera together.</p>
+                    <label><input id="prop-molecule-advance" type="checkbox" ${playback.advance ? "checked" : ""}> Click molecule to advance views</label>
+                    <label><input id="prop-molecule-autoHide" type="checkbox" ${playback.autoHide ? "checked" : ""}> Hide idle controls during talks</label>
+                </details>
                 <button id="prop-molecule-toggle" class="w-full py-2 rounded border border-slate-300 bg-white text-xs text-slate-700 font-semibold mb-2">
                     ${data.moleculeInteractive ? '<i class="fa-solid fa-cube mr-1"></i> Drag rotates the molecule' : '<i class="fa-solid fa-up-down-left-right mr-1"></i> Drag moves the box'}
                 </button>
@@ -115,6 +127,7 @@ function buildMoleculePanel(panel, data) {
                         ${["all", "protein", "ligand", "backbone", "sidechain", "water", "ion", "nucleic", "chain A", "resi 42"].map(value => `<option value="${value}"></option>`).join("")}
                     </datalist>
                     <div class="mol-info" id="prop-molecule-selection-count" role="status"></div>
+                    <button id="prop-molecule-focus" type="button" class="w-full text-xs py-2 rounded border">Fit selection</button>
                     <div class="grid grid-cols-2 gap-2">
                         <select id="prop-molecule-layer-style" aria-label="Layer style" class="w-full text-xs">
                             <option value="cartoon">Cartoon</option>
@@ -204,19 +217,32 @@ function syncMoleculePanelInfo(elementId) {
   info.textContent = counts.join(" · ") + (note ? `. ${note}` : "");
   const attach = document.getElementById("prop-molecule-attach");
   if (attach) attach.hidden = frames > 1;
+  document.getElementById("prop-molecule-import-range").hidden = !!attach && frames > 1;
   document.getElementById("prop-molecule-playback").hidden = frames <= 1;
   const start = document.getElementById("prop-molecule-start-frame");
   if (frames > 1) {
     start.max = String(frames);
     start.value = String(Math.min(frames, Number(start.value)));
+    for (const field of ["first", "last"]) {
+      const input = document.getElementById("prop-molecule-" + field);
+      input.max = String(frames);
+      if (input.value) input.value = String(Math.min(frames, Number(input.value)));
+    }
+    const align = document.getElementById("prop-molecule-align");
+    align.disabled = loaded.canAlign === false;
+    if (align.disabled) align.parentElement.title = "Alignment requires at least three non-hydrogen atoms.";
   }
 }
 
 function bindMoleculePanel(data, onCommit) {
   syncMoleculePanelInfo(data.id);
-  for (const id of ["prop-molecule-add-trajectory", "prop-molecule-replace-trajectory"]) {
+  for (const id of ["prop-molecule-add-trajectory", "prop-molecule-replace-trajectory", "prop-molecule-import-range"]) {
     const button = document.getElementById(id);
-    if (button) button.onclick = () => document.getElementById("molecule-trajectory-upload").click();
+    if (button) button.onclick = () => {
+      const picker = document.getElementById("molecule-trajectory-upload");
+      picker.dataset.chooseFrames = String(id === "prop-molecule-import-range");
+      picker.click();
+    };
   }
   document.getElementById("prop-molecule-use-frame").onclick = () => {
     const frame = document.getElementById(data.id)?.querySelector(".molecule-embed-frame");
@@ -243,15 +269,27 @@ function bindMoleculePanel(data, onCommit) {
     }
     syncMoleculeElementNode(dom, merged, state.slides[currentSlideIndex]);
   };
-  const commitPlayback = () => onCommit(() => {
+  const flags = ["reverse", "align", "sync", "showTime", "advance", "autoHide"];
+  const commitPlayback = event => onCommit(() => {
     const fps = document.getElementById("prop-molecule-fps");
     const start = document.getElementById("prop-molecule-start-frame");
+    const first = document.getElementById("prop-molecule-first");
+    const last = document.getElementById("prop-molecule-last");
+    const max = Number(start.max) || 1000000;
+    const low = Math.max(1, Math.min(max, Math.round(Number(first.value))));
+    const high = Math.max(low, Math.min(max, Math.round(Number(last.value)) || max));
+    const reverse = document.getElementById("prop-molecule-reverse");
+    if (event.target === reverse) start.value = reverse.checked ? high : low;
     const playback = normalizeMoleculePlayback({
       autoplay: document.getElementById("prop-molecule-autoplay").checked,
       mode: document.getElementById("prop-molecule-mode").value,
       fps: fps.value || 10,
-      startFrame: Math.min(Number(start.value), Number(start.max) || Infinity),
+      startFrame: Math.max(low, Math.min(Number(start.value), high)),
+      first: low, last: last.value ? high : 0,
+      ...Object.fromEntries(flags.map(key => [key, document.getElementById("prop-molecule-" + key).checked])),
     });
+    first.value = String(playback.first);
+    last.value = playback.last || "";
     fps.value = String(playback.fps);
     start.value = String(playback.startFrame);
     data.moleculePlayback = playback;
@@ -259,7 +297,7 @@ function bindMoleculePanel(data, onCommit) {
     refreshMoleculeDom({ moleculePlayback: playback });
     schedulePresentationAutosave?.(150);
   });
-  for (const id of ["prop-molecule-autoplay", "prop-molecule-mode", "prop-molecule-fps", "prop-molecule-start-frame"]) {
+  for (const id of ["autoplay", "mode", "fps", "start-frame", "first", "last", ...flags].map(key => "prop-molecule-" + key)) {
     const field = document.getElementById(id);
     if (field) field.onchange = commitPlayback;
   }
@@ -448,6 +486,10 @@ function bindMoleculePanel(data, onCommit) {
     }, 180);
   };
   layerSelectionField.oninput = checkSelection;
+  document.getElementById("prop-molecule-focus").onclick = () => {
+    const frame = document.getElementById(data.id)?.querySelector(".molecule-embed-frame");
+    frame?.contentWindow?.postMessage({ type: "pptmaker:molecule:focus", query: layerSelectionField.value }, "*");
+  };
   layerSelectionField.onfocus = () => {
     if (layerSelectionField.value === "all") layerSelectionField.select();
     checkSelection();
