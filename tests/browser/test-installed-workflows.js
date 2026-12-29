@@ -148,9 +148,12 @@ async function checkImport(page, work, { format, file, expectedChanges, elementT
         await browser?.close();
         if (app?.server.pid && app.server.exitCode === null && app.server.signalCode === null) {
             const closed = new Promise(resolve => app.server.once('close', resolve));
-            app.server.kill();
+            // On Windows `slideforge` is a launcher, and Python runs in a child that keeps the database open.
+            if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(app.server.pid), '/t', '/f'], { stdio: 'ignore' });
+            else app.server.kill();
             await closed;
         }
-        await rm(work, { recursive: true, force: true });
+        // Windows can hold a file for a moment after the process using it has ended.
+        await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
 })().catch(error => { console.error(error); process.exitCode = 1; });
