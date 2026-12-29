@@ -182,7 +182,10 @@ Syntax-check every frontend module:
 npm run check:frontend
 ```
 
-CI (`.github/workflows/ci.yml`) runs the Python lint, the Django checks, the frontend syntax check and the Django tests.
+CI (`.github/workflows/ci.yml`) runs Python lint, Django checks and tests, frontend syntax checks, desktop tests, and
+Chromium regressions including the first-edit rendering check. The installed-app matrix builds and installs the wheel
+on Linux, macOS, and Windows, then runs `npm run test:installed-workflows` against the installed desktop server with
+Chromium. The smoke test uses generated PowerPoint and Keynote fixtures and a disposable data directory.
 
 ## Documentation site
 

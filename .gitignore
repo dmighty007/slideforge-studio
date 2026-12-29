@@ -43,6 +43,7 @@ tests/browser/*
 !tests/browser/test-open-project-tabs.js
 !tests/browser/test-render-performance.js
 !tests/browser/test-performance-soak.js
+!tests/browser/test-installed-workflows.js
 .ruff_cache/
 
 # Python packaging (desktop wheel)

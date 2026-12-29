@@ -3003,10 +3003,13 @@ async function _pptxSmartArtDrawing(pkg, frame, rels) {
 
 async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
     const doc = await pkg.xml(slidePath);
+    if (!_pptxFirst(doc, "p:spTree")) throw new Error("Missing slide content");
     const rels = await pkg.rels(slidePath);
     const links = await pkg.links(slidePath);
     const layoutXfrm = await _pptxLayoutPlaceholders(pkg, slidePath);
     const elements = [];
+    const changes = new Set();
+    let partChanges = changes;
     // The part being walked: the slide, or its master or layout (their artwork, behind the slide's own objects).
     let part = { rels, links, inherited: false };
     // Which elements each PowerPoint shape id became (a group's id stands for everything in it): builds target ids.
@@ -3191,6 +3194,7 @@ async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
                         register(node, ...made);
                         continue;
                     }
+                    partChanges.add("A picture fill could not be imported.");
                 }
                 const drawn = _pptxChild(spPr, "a:custGeom") || _pptxDrawsPreset(spPr, box);
                 if (drawn) {
@@ -3310,10 +3314,15 @@ async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
                     register(node, video);
                     continue;
                 }
+                if (_pptxFirst(node, "a:videoFile") || _pptxFirst(node, "a:audioFile")) {
+                    partChanges.add("A movie or sound could not be imported.");
+                }
                 const picture = xfrm && (await _pptxPictureElement(pkg, node, part.rels, toBox(xfrm, t), zIndex));
                 if (picture) {
                     elements.push(picture);
                     register(node, picture);
+                } else {
+                    partChanges.add("A picture could not be imported.");
                 }
             } else if (node.tagName === "p:graphicFrame") {
                 const xfrm = _pptxXfrm(node);
@@ -3352,7 +3361,12 @@ async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
                         // Builds name the frame; its picture usually has the same id and is registered already.
                         const frameId = _pptxFirst(node, "p:cNvPr")?.getAttribute("id");
                         if (elements.length > before && frameId !== _pptxFirst(preview, "p:cNvPr")?.getAttribute("id")) register(node, ...elements.slice(before));
+                        if (elements.length > before) {
+                            partChanges.add("An embedded object was imported as a picture.");
+                            continue;
+                        }
                     }
+                    partChanges.add("An embedded object could not be imported.");
                     continue;
                 }
                 const box = toBox(xfrm, t);
@@ -3368,6 +3382,8 @@ async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
                 if (made) {
                     elements.push(made);
                     register(node, made);
+                } else {
+                    partChanges.add("A graphic could not be imported.");
                 }
             }
         }
@@ -3391,13 +3407,18 @@ async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
             const key = `${partPath}@${scale}`;
             if (!pkg.inheritedArt.has(key)) {
                 part = { rels: await pkg.rels(partPath), links: await pkg.links(partPath), inherited: true };
+                partChanges = new Set();
                 const before = elements.length;
                 await walk(partTree, { sx: 1, sy: 1, cx: 0, cy: 0, ox: 0, oy: 0 });
                 part = { rels, links, inherited: false };
                 const made = elements.splice(before);
-                pkg.inheritedArt.set(key, await _pptxFlattenDrawings(made, await _pptxPageSize(pkg, scale)));
+                const artwork = await _pptxFlattenDrawings(made, await _pptxPageSize(pkg, scale));
+                pkg.inheritedArt.set(key, { artwork, changes: partChanges });
+                partChanges = changes;
             }
-            pkg.inheritedArt.get(key).forEach(template => {
+            const inherited = pkg.inheritedArt.get(key);
+            inherited.changes.forEach(change => changes.add(change));
+            inherited.artwork.forEach(template => {
                 const element = JSON.parse(JSON.stringify(template));
                 element.id = generateId("el");
                 element.locked = true;
@@ -3415,8 +3436,10 @@ async function _pptxSlideElements(pkg, slidePath, scale, design = null) {
     // A vector figure pasted as freeforms (a plot of thousands of segments) becomes one picture: 5,886 objects on one
     // slide, ~20,000 in a deck, and the editor ran out of memory drawing them. Runs under 25 stay editable drawings.
     const kept = await _pptxFlattenDrawings(elements, await _pptxPageSize(pkg, scale), { minRun: 25, region: "bounds" });
+    if (kept.some(element => element.importedDrawing && !element.importedFrom)) changes.add("Drawings were imported as pictures.");
     return {
         elements: kept,
+        changes,
         notes: await _pptxSlideNotes(pkg, rels),
         background: design ? _pptxDesignBackground(design, doc) : _pptxFillBackground(_pptxFirst(_pptxFirst(doc, "p:bg"), "p:bgPr"), slidePath, _pptxCurrentThemeColors),
     };
@@ -3451,11 +3474,10 @@ async function importPptx(file) {
 
         const rels = await pkg.rels("ppt/presentation.xml");
         const slidePaths = Array.from(_pptxFirst(presentation, "p:sldIdLst")?.getElementsByTagName("p:sldId") || [])
-            .map(node => rels[node.getAttribute("r:id")]?.path)
-            .filter(Boolean);
-        if (!slidePaths.length) throw new Error("No slides found in this file");
+            .map(node => rels[node.getAttribute("r:id")]?.path);
+        if (!slidePaths.some(Boolean)) throw new Error("No slides found in this file");
         // Every slide's id before any is read, so a link on one slide to another can name it (PptxPackage.links).
-        pkg.slideIds = new Map(slidePaths.map(path => [path, generateId("slide")]));
+        pkg.slideIds = new Map(slidePaths.filter(Boolean).map(path => [path, generateId("slide")]));
 
         // Into a project of its own, named after the file (never over a different project that is open), or updating
         // the already-open tab when the same file is imported again.
@@ -3470,6 +3492,9 @@ async function importPptx(file) {
         // The slides take nearly all the time: 5% to 95% of the bar, one step per slide.
         const slides = [];
         const unread = [];
+        const entries = [];
+        const sourceNumbers = {};
+        if (misfit(setup) > 0.005) entries.push({ changes: ["The slide proportions were adjusted to fit the closest page setup."] });
         for (const [index, slidePath] of slidePaths.entries()) {
             setProjectSaveHint?.(`Importing slide ${index + 1} of ${slidePaths.length}…`, "muted");
             busy.update({ detail: `Slide ${index + 1} of ${slidePaths.length}`, progress: 0.05 + (0.9 * index) / slidePaths.length });
@@ -3477,17 +3502,19 @@ async function importPptx(file) {
             // A slide that cannot be read is left out and named afterwards. One such slide used to end the whole
             // import: the slides already read were dropped, and the new project made for them stayed, empty.
             try {
+                if (!slidePath) throw new Error("Missing slide relationship");
                 const design = await _pptxSlideDesign(pkg, slidePath);
                 _pptxCurrentThemeColors = design.theme.colors;
                 _pptxCurrentFillStyles = design.theme.fillStyles || [];
                 _pptxCurrentLineStyles = design.theme.lineStyles || [];
                 pkg.themeColors = design.theme.colors;
-                const { elements, notes, background } = await _pptxSlideElements(pkg, slidePath, scale, design);
+                const { elements, notes, background, changes } = await _pptxSlideElements(pkg, slidePath, scale, design);
                 let slideBackground = null;
                 if (background?.picture) {
                     // A picture background stays the slide's background (cover).
                     const url = await _pptxBackgroundPicture(pkg, background.picture);
                     if (url) slideBackground = { type: "image", content: url, fit: "cover" };
+                    else changes.add("A background picture could not be imported.");
                 } else if (background?.color) {
                     // A colour or gradient background comes in as a rectangle behind everything.
                     elements.unshift({
@@ -3511,8 +3538,11 @@ async function importPptx(file) {
                 // Hidden in PowerPoint (<p:sld show="0">): hidden when presenting here too.
                 const slideDoc = await pkg.xml(slidePath);
                 const hidden = slideDoc?.documentElement?.getAttribute("show") === "0";
+                const slideId = pkg.slideIds.get(slidePath);
+                sourceNumbers[slideId] = index + 1;
+                if (changes.size) entries.push({ slideId, sourceNumber: index + 1, changes: [...changes] });
                 slides.push({
-                    id: pkg.slideIds.get(slidePath) || generateId("slide"),
+                    id: slideId,
                     layoutId: "blank",
                     masterId: "none",
                     notes,
@@ -3524,6 +3554,7 @@ async function importPptx(file) {
             } catch (err) {
                 console.error(`PPTX import: slide ${index + 1} could not be read:`, err);
                 unread.push(index + 1);
+                entries.push({ sourceNumber: index + 1, changes: ["This slide could not be read and was skipped."] });
             }
         }
         if (!slides.length) throw new Error("none of its slides could be read");
@@ -3542,6 +3573,7 @@ async function importPptx(file) {
         state.pageSetup = setup.id;
         syncPresentationPageSetup?.(); // the canvas takes the new proportions before the slides are drawn
         state.slides = slides;
+        state.officeImportReview = { format: "PowerPoint", entries, sourceNumbers };
         setCurrentPresentationTitle?.(importTitle);
         if (typeof currentPresentationId !== "undefined" && currentPresentationId && file?.name) {
             window.setProjectTabImportSource?.(currentPresentationId, file.name);
@@ -3565,12 +3597,10 @@ async function importPptx(file) {
         const summary = [`${slides.length} slides`, count("image") && `${count("image")} pictures`, count("table") && `${count("table")} tables`, count("chart") && `${count("chart")} charts`, hiddenSlides && `${hiddenSlides} hidden when presenting`].filter(Boolean).join(", ");
         const left = unread.length ? `Slide${unread.length > 1 ? "s" : ""} ${unread.join(", ")} of the file could not be read and ${unread.length > 1 ? "were" : "was"} left out.` : "";
         setProjectSaveHint?.(`Imported ${summary}${unread.length ? `; ${unread.length} left out` : ""}`, unread.length ? "warn" : "success");
-        if (left && typeof showNotification === "function") showNotification(left, "error");
         busy.update({ detail: `Imported ${summary}`, progress: 1 });
         clearImportProjectRollback?.();
         schedulePresentationAutosave?.();
-        // Fonts the deck uses that this computer lacks: offered for download from Google Fonts (js/ui/fonts.js).
-        setTimeout(() => window.sfOfferMissingFonts?.({ auto: true }), 800);
+        notifyOfficeImportReview(left, left ? "error" : "info");
     } catch (err) {
         console.error("PPTX Import Error:", err);
         await window.rollbackFailedImportProject?.();

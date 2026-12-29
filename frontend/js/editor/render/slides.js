@@ -350,6 +350,7 @@ function _keptSlideSections(container, deckKey, options) {
 }
 
 function renderSlidesFromState(options = {}) {
+  syncOfficeImportReviewButton();
   const preserveState = Boolean(options.preserveState);
   const container = document.getElementById("slides-container");
   const themeId = document.body.classList.contains("play-mode-active")

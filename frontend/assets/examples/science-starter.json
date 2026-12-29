@@ -1,0 +1,53 @@
+{
+  "title": "Calibration curve example",
+  "presentationTheme": "blank",
+  "pageSetup": "talk-16-9",
+  "slides": [
+    {
+      "id": "calibration-slide",
+      "layoutId": "blank",
+      "masterId": "none",
+      "notes": "The data are illustrative. Select the chart and edit its data in the properties panel. Select the equation and choose Edit LaTeX to change the model. Use Export → PDF to share the slide.",
+      "elements": [
+        {
+          "id": "calibration-title", "type": "text", "x": 72, "y": 56, "width": "1100px", "height": "72px",
+          "content": "Absorbance tracks concentration",
+          "styles": { "fontFamily": "Manrope", "fontSize": "58px", "fontWeight": "800", "color": "#142a38", "padding": "0px", "zIndex": 1 }
+        },
+        {
+          "id": "calibration-subtitle", "type": "text", "x": 74, "y": 144, "width": "1100px", "height": "44px",
+          "content": "Illustrative calibration standards measured at 450 nm",
+          "styles": { "fontFamily": "Manrope", "fontSize": "26px", "color": "#47606a", "padding": "0px", "zIndex": 2 }
+        },
+        {
+          "id": "calibration-chart", "type": "chart", "chartType": "line", "x": 62, "y": 230, "width": "694px", "height": "379px",
+          "chartData": {
+            "labels": ["0", "10", "20", "30", "40", "50"],
+            "datasets": [{ "label": "Calibration standard", "data": [0.02, 0.14, 0.26, 0.38, 0.50, 0.62], "borderColor": "#097c72", "backgroundColor": "#097c72", "borderWidth": 3, "pointRadius": 5, "tension": 0 }]
+          },
+          "chartStyle": { "legend": "none", "xTitle": "Concentration (µM)", "yTitle": "Absorbance (AU)", "grid": true, "fontSize": 18, "seriesColors": ["#097c72"] },
+          "styles": { "backgroundColor": "#ffffff", "padding": "0px", "zIndex": 3 }
+        },
+        {
+          "id": "calibration-card", "type": "shape", "shapeType": "rectangle", "x": 802, "y": 248, "width": "397px", "height": "332px",
+          "styles": { "backgroundColor": "#e7f4ef", "borderRadius": "16px", "zIndex": 4 }
+        },
+        {
+          "id": "calibration-model", "type": "text", "x": 832, "y": 282, "width": "326px", "height": "44px",
+          "content": "Calibration model",
+          "styles": { "fontFamily": "Manrope", "fontSize": "29px", "fontWeight": "750", "color": "#142a38", "padding": "0px", "zIndex": 5 }
+        },
+        {
+          "id": "calibration-equation", "type": "equation", "x": 832, "y": 345, "width": "326px", "height": "74px",
+          "latexSrc": "A = 0.012c + 0.020", "displayMode": true,
+          "styles": { "fontSize": "30px", "color": "#142a38", "padding": "0px", "zIndex": 6 }
+        },
+        {
+          "id": "calibration-caption", "type": "text", "x": 832, "y": 448, "width": "326px", "height": "85px",
+          "content": "A is absorbance.<br>c is concentration in µM.",
+          "styles": { "fontFamily": "Manrope", "fontSize": "23px", "color": "#47606a", "padding": "0px", "zIndex": 7 }
+        }
+      ]
+    }
+  ]
+}

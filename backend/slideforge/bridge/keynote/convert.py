@@ -50,9 +50,13 @@ class KeynoteDeck:
     slides: list[dict[str, Any]]
     media: dict[str, Media] = field(default_factory=dict)
     skipped: dict[str, int] = field(default_factory=dict)
+    unread_slides: list[int] = field(default_factory=list)
 
     def as_json(self) -> dict[str, Any]:
-        return {"width": self.width, "height": self.height, "slides": self.slides, "skipped": self.skipped}
+        return {
+            "width": self.width, "height": self.height, "slides": self.slides,
+            "skipped": self.skipped, "unreadSlides": self.unread_slides,
+        }
 
 
 def read_keynote(data: bytes) -> KeynoteDeck:
@@ -116,15 +120,25 @@ class _Converter:
         width = show.size.width if _has(show, "size") and show.size.width > 0 else 1920.0
         height = show.size.height if _has(show, "size") and show.size.height > 0 else 1080.0
         slides = []
-        for node in self._slide_nodes(show.slideTree):
+        unread_slides = []
+        for source_number, node in enumerate(self._slide_nodes(show.slideTree), start=1):
             slide = self.pkg.message(node.slide, "KN.SlideArchive")
-            if slide is not None:
-                slides.append(self._slide(slide, hidden=bool(node.isSkipped)))
+            if slide is None:
+                unread_slides.append(source_number)
+                continue
+            before = self.skipped.copy()
+            converted = self._slide(slide, hidden=bool(node.isSkipped))
+            converted["sourceNumber"] = source_number
+            converted["skipped"] = {
+                what: count - before.get(what, 0)
+                for what, count in self.skipped.items() if count > before.get(what, 0)
+            }
+            slides.append(converted)
         if not slides:
             raise KeynoteError("This Keynote file has no slides SlideForge can read")
         if self.pkg.undecodable:
             self.skip("unreadable parts", self.pkg.undecodable)
-        return KeynoteDeck(width, height, slides, self.media, self.skipped)
+        return KeynoteDeck(width, height, slides, self.media, self.skipped, unread_slides)
 
     def _slide_nodes(self, tree) -> Iterable[Any]:
         """Slides in show order: depth first from the root node (indented slides follow their parent)."""

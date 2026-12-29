@@ -744,6 +744,7 @@ def import_keynote_view(request):
     result = deck.as_json()
     unstored = "pictures and movies that could not be stored"
     for slide in result["slides"]:
+        missing_media = 0
         background = slide.get("background") or {}
         if "media" in background:
             key = background.pop("media")
@@ -751,7 +752,7 @@ def import_keynote_view(request):
                 background["src"] = stored[key]["src"]
             else:
                 slide.pop("background")
-                result["skipped"][unstored] = result["skipped"].get(unstored, 0) + 1
+                missing_media += 1
         kept = []
         for element in slide["elements"]:
             key = element.pop("media", None)
@@ -760,8 +761,11 @@ def import_keynote_view(request):
             elif key in stored:
                 kept.append({**element, **stored[key]})
             else:
-                result["skipped"][unstored] = result["skipped"].get(unstored, 0) + 1
+                missing_media += 1
         slide["elements"] = kept
+        if missing_media:
+            result["skipped"][unstored] = result["skipped"].get(unstored, 0) + missing_media
+            slide.setdefault("skipped", {})[unstored] = missing_media
     return JsonResponse(result)
 
 

@@ -259,7 +259,7 @@ function renderImportedEquations(deck) {
 
 // A SlideForge .json export (or a deck from the PDF bridge), imported into a project of its own: from the file
 // picker, or a file given on the command line (open-requests.js).
-async function importPresentationJsonFile(file) {
+async function importPresentationJsonFile(file, { asExample = false } = {}) {
     try {
         const imported = JSON.parse(await file.text());
         let importedState = null;
@@ -276,8 +276,9 @@ async function importPresentationJsonFile(file) {
             throw new Error("Unsupported presentation JSON format.");
         }
         const baseTitle = imported.title || file.name.replace(/\.json$/i, "");
-        const title = await uniqueImportTitle(baseTitle, file);
-        await startNewProjectForImport(file);
+        const importSource = asExample ? null : file;
+        const title = await uniqueImportTitle(baseTitle, importSource);
+        await startNewProjectForImport(importSource);
         state = importedState;
         normalizeStateIds();
         renderImportedEquations(state);
@@ -296,7 +297,7 @@ async function importPresentationJsonFile(file) {
         }
         renderSlidesFromState();
         updateSlideCounter();
-        if (currentPresentationId && file?.name) window.setProjectTabImportSource?.(currentPresentationId, file.name);
+        if (currentPresentationId && importSource?.name) window.setProjectTabImportSource?.(currentPresentationId, importSource.name);
         // Saved into the project just made for it. It used to be copied into a second new project, which
         // left the first behind as an empty "Untitled Presentation".
         if (typeof autosavePresentationNow === "function" && typeof currentPresentationId !== "undefined" && currentPresentationId) {
@@ -305,11 +306,14 @@ async function importPresentationJsonFile(file) {
             schedulePresentationAutosave?.(0);
         }
         clearImportProjectRollback();
+        return true;
     } catch (err) {
         // Back to the project that was open: the one made for the import would stay behind, empty or broken.
         await rollbackFailedImportProject();
+        if (asExample) throw err;
         setProjectSaveHint?.(`Invalid JSON file: ${err.message}`, "danger");
         if (typeof showNotification === "function") showNotification(`${file.name} could not be opened: ${err.message}`, "error");
+        return false;
     }
 }
 

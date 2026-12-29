@@ -404,12 +404,6 @@ function _keynoteColorPicture(color) {
     }
 }
 
-// What did not come in, for the message after the import ("2 shapes, 1 table left out").
-function _keynoteSkippedSummary(skipped) {
-    const parts = Object.entries(skipped || {}).map(([what, count]) => `${count} ${what}`);
-    return parts.length ? ` (left out: ${parts.join(", ")})` : "";
-}
-
 // The upload, with progress: fetch() cannot report how much of a large file has been sent. Resolves to
 // { ok, status, deck } like the fetch it replaces. The PDF import (importPdfSlides.js) posts its file the same way.
 function _keynoteUpload(form, onProgress, url = "/api/presentations/import/keynote/") {
@@ -471,10 +465,29 @@ async function importKeynote(file) {
         busy.update({ detail: `Drawing ${deck.slides.length} slides…`, progress: 0.95 });
         await sfBusyPaint();
         const makers = { text: _keynoteTextElement, image: _keynotePictureElement, video: _keynoteVideoElement, audio: _keynoteAudioElement, shape: _keynoteShapeElement, table: _keynoteTableElement };
-        const slides = deck.slides.map(source => {
+        const entries = (deck.unreadSlides || []).map(sourceNumber => ({
+            sourceNumber, changes: ["This slide could not be read and was skipped."],
+        }));
+        if (Math.abs(Math.log(setup.width / setup.height / (sourceW / sourceH))) > 0.005) {
+            entries.push({ changes: ["The slide proportions were adjusted to fit the closest page setup."] });
+        }
+        if (deck.skipped?.["unreadable parts"]) {
+            entries.push({ changes: ["The file contained unreadable parts."] });
+        }
+        const sourceNumbers = {};
+        const slides = deck.slides.map((source, slideIndex) => {
+            const slideId = generateId("slide");
+            const sourceNumber = source.sourceNumber || slideIndex + 1;
+            sourceNumbers[slideId] = sourceNumber;
+            const changes = new Set(Object.entries(source.skipped || {}).map(([what, count]) => {
+                if (what.startsWith("gradient backgrounds")) return "The background gradient was replaced by its first colour.";
+                return `Left out · ${count} ${what}`;
+            }));
             const elements = (source.elements || [])
                 .map((el, index) => {
                     const made = makers[el.kind]?.(el, scale, index + 1);
+                    if (!made) changes.add("An object could not be imported.");
+                    if (made?.type === "image" && el.kind === "shape" && !el.fromMaster) changes.add("Drawings were imported as pictures.");
                     if (made && el.build) made.animation = _keynoteEntrance(el.build);
                     if (made && el.fromMaster && el.kind === "shape") {
                         // A master's bars and rules, as on a Keynote slide: behind the slide's objects, not selectable.
@@ -490,8 +503,9 @@ async function importKeynote(file) {
             // backgrounds are pictures, videos or 3D scenes in SlideForge), stretched over the slide.
             const picture = background.src || (background.color && _keynoteColorPicture(background.color));
             const fit = background.src ? { stretch: "fill", tile: "cover" }[background.fit] || background.fit || "cover" : "fill";
+            if (changes.size) entries.push({ slideId, sourceNumber, changes: [...changes] });
             return {
-                id: generateId("slide"),
+                id: slideId,
                 layoutId: "blank",
                 masterId: "none",
                 notes: source.notes || "",
@@ -505,6 +519,7 @@ async function importKeynote(file) {
         state.pageSetup = setup.id;
         syncPresentationPageSetup?.();
         state.slides = slides;
+        state.officeImportReview = { format: "Keynote", entries, sourceNumbers };
         setCurrentPresentationTitle?.(importTitle);
         if (typeof currentPresentationId !== "undefined" && currentPresentationId && file?.name) {
             window.setProjectTabImportSource?.(currentPresentationId, file.name);
@@ -534,12 +549,11 @@ async function importKeynote(file) {
         ]
             .filter(Boolean)
             .join(", ");
-        setProjectSaveHint?.(`Imported ${summary}${_keynoteSkippedSummary(deck.skipped)}`, "success");
+        setProjectSaveHint?.(`Imported ${summary}`, entries.length ? "warn" : "success");
         busy.update({ detail: `Imported ${summary}`, progress: 1 });
         clearImportProjectRollback?.();
         schedulePresentationAutosave?.();
-        // Fonts the deck uses that this computer lacks: offered for download from Google Fonts (js/ui/fonts.js).
-        setTimeout(() => window.sfOfferMissingFonts?.({ auto: true }), 800);
+        notifyOfficeImportReview();
     } catch (err) {
         console.error("Keynote import error:", err);
         await window.rollbackFailedImportProject?.();

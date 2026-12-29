@@ -345,6 +345,26 @@ function _buildStartScreen() {
     blank.addEventListener("click", () => _startRun(null, _startNewPresentation()));
     create.append(blank);
 
+    const example = _startEl("button", "sf-new sf-new--example");
+    example.id = "sf-start-science-example";
+    example.type = "button";
+    const exampleIcon = _startEl("div", "sf-new__icon");
+    exampleIcon.append(_startIcon("fa-solid fa-chart-line"));
+    const exampleText = _startEl("div");
+    exampleText.append(_startEl("strong", "", "Open scientific example"), _startEl("span", "", "Edit a calibration chart and its equation"));
+    example.append(exampleIcon, exampleText);
+    example.addEventListener("click", async () => {
+        example.disabled = true;
+        await _startRun(example, async () => {
+            const response = await fetch("assets/examples/science-starter.json");
+            if (!response.ok) throw new Error("the scientific example could not be loaded");
+            await importPresentationJsonFile(new File([await response.blob()], "science-starter.json"), { asExample: true });
+            closeStartScreen({ force: true });
+        });
+        example.disabled = false;
+    });
+    create.append(example);
+
     create.append(_startEl("h3", "", "Start with a theme"));
     const themes = _startEl("div", "sf-themes");
     const addThemeTile = id => {
