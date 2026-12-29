@@ -2164,7 +2164,14 @@ async function test(name, fn) {
         assert([box.frameBg, box.shield, inside].every(c => c === "rgba(0, 0, 0, 0)") && box.scheme === "normal", `something behind a transparent molecule is filled: ${JSON.stringify({ ...box, inside })}`);
         assert(box.styles.border && box.styles.zIndex && box.styles.backgroundColor === "transparent", `changing the background lost other styles: ${JSON.stringify(box.styles)}`);
 
-        await page.locator("#prop-molecule-layer-selection").fill("chain A");
+        const selection = page.locator("#prop-molecule-layer-selection");
+        const count = page.locator("#prop-molecule-selection-count");
+        await selection.fill("chain A and residue 1-3 and element C");
+        await count.filter({ hasText: "6 atoms selected" }).waitFor();
+        await selection.fill("residue name GLY");
+        await count.filter({ hasText: "No atoms match" }).waitFor();
+        await selection.fill("chain A");
+        await count.filter({ hasText: "48 atoms selected" }).waitFor();
         await page.locator("#prop-molecule-layer-color").selectOption("chain");
         await page.locator("#prop-molecule-add-layer").click();
         await page.waitForTimeout(600);
@@ -2249,6 +2256,45 @@ async function test(name, fn) {
         assert(!errors.length, errors.join("; "));
         fs.rmSync(dir, { recursive: true, force: true });
         await page.close();
+    });
+
+    await test("molecules: paired import, saved playback and a rejected replacement preserve the working viewer", async () => {
+        const { page, errors } = await openEditor(context);
+        const fs = require("fs"), path = require("path");
+        const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "sf-mol-pair-"));
+        try {
+            const files = writeTestProtein(dir);
+            // A single MODEL/ENDMDL block is still a valid structure for a separate trajectory.
+            fs.writeFileSync(files.pdb, "MODEL        1\n" + fs.readFileSync(files.pdb, "utf8").replace("END\n", "ENDMDL\nEND\n"));
+            const { id, viewer } = await insertMoleculeFile(page, [files.dcd, files.pdb]);
+            const frame = await viewer();
+            await showPanelTab(page, "Content");
+            await page.locator("#prop-molecule-info").filter({ hasText: "96 atoms · 24 residues · 20 frames" }).waitFor();
+            await frame.locator("#traj-number").fill("11");
+            await frame.locator("#traj-number").press("Enter");
+            await frame.waitForFunction(() => sfMoleculeViewer.trajectory().currentFrame === 10);
+            await page.locator("#prop-molecule-use-frame").click();
+            await page.waitForFunction(() => document.getElementById("prop-molecule-start-frame").value === "11");
+            await page.locator("#prop-molecule-mode").selectOption("ping-pong");
+            const chooser = page.waitForEvent("filechooser");
+            await page.locator("#prop-molecule-replace-trajectory").click();
+            await (await chooser).setFiles(files.wrong);
+            await page.locator(".notification").filter({ hasText: "101 atoms per frame but the structure has 96" }).waitFor();
+            const saved = await page.evaluate(id => {
+                const el = getPersistableState().slides[currentSlideIndex].elements.find(item => item.id === id);
+                return { file: el.moleculeTrajectory?.name, ...el.moleculePlayback };
+            }, id);
+            assert(saved.file === "swing.dcd" && saved.startFrame === 11 && saved.mode === "ping-pong", JSON.stringify(saved));
+            assert(await frame.evaluate(() => sfMoleculeViewer.trajectory().currentFrame === 10), "Replacement lost the displayed frame");
+            await page.locator("#molecule-file-upload").setInputFiles(files.pdb);
+            await page.waitForFunction(id => !state.slides[currentSlideIndex].elements.find(e => e.id === id).moleculeTrajectory, id);
+            await viewer();
+            assert(await page.locator("#prop-molecule-playback").isHidden(), "A new structure retained stale controls");
+            assert(!errors.length, errors.join("; "));
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+            await page.close();
+        }
     });
 
     await test("a molecule viewer is not rebuilt when the slide is redrawn by other edits or undo", async () => {
@@ -8048,7 +8094,19 @@ async function test(name, fn) {
 
     await test("Field study: exported molecule loads when index.html opens from disk", async () => {
         const { page } = await openFreshEditor(context);
-        await page.evaluate(() => { state = buildDefaultPresentationState(); currentSlideIndex = 0; state.slides[0].elements = []; renderSlidesFromState(); addElement("molecule"); });
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-field-offline-"));
+        const files = writeTestProtein(dir);
+        await page.evaluate(({ data, trajectory }) => {
+            state = buildDefaultPresentationState();
+            currentSlideIndex = 0;
+            state.slides[0].elements = [];
+            renderSlidesFromState();
+            _upsertMoleculeElement({
+                ...createMoleculeElementData({ data, isTrajectory: true }),
+                moleculeTrajectory: { format: "dcd", url: trajectory },
+                moleculePlayback: { mode: "ping-pong", startFrame: 5, fps: 8 },
+            });
+        }, { data: fs.readFileSync(files.pdb, "utf8"), trajectory: "data:application/octet-stream;base64," + fs.readFileSync(files.dcd, "base64") });
         const base64 = await pageAwait(page, async () => (await buildViewerBundle()).arrayBuffer().then(bytes => {
             const data = new Uint8Array(bytes);
             let binary = "";
@@ -8056,7 +8114,6 @@ async function test(name, fn) {
             return btoa(binary);
         }));
         const zip = await require("jszip").loadAsync(base64, { base64: true });
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-field-offline-"));
         for (const [name, entry] of Object.entries(zip.files)) {
             if (entry.dir) continue;
             const destination = path.join(dir, name);
@@ -8069,6 +8126,11 @@ async function test(name, fn) {
             const frame = offline.frameLocator('iframe[data-molecule="true"]');
             await frame.locator("canvas").first().waitFor({ timeout: 60000 });
             assert(await frame.locator("canvas").count() > 0, "no molecule canvas from disk");
+            await frame.locator("#traj-play").waitFor();
+            assert(await frame.locator("#traj-mode").inputValue() === "ping-pong", "Offline export lost playback mode");
+            assert(await frame.locator("#traj-number").inputValue() === "5", "Offline export lost starting frame");
+            await frame.locator("#traj-last").click();
+            assert(await frame.locator("#traj-number").inputValue() === "20", "Offline trajectory could not seek");
         } finally {
             await offline.close();
             await page.close();

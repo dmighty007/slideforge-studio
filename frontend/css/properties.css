@@ -2046,3 +2046,41 @@
 .text-autofit-note.is-small {
     color: #92400e;
 }
+.mol-files, .mol-playback, .mol-playback-grid {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.mol-files, .mol-playback { grid-template-columns: minmax(0, 1fr); }
+:root[data-theme="dark"] #properties-panel :is(.mol-files, .mol-playback) { color: #e2e8f0; }
+.mol-files button, .mol-playback button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid #94a3b866;
+  border-radius: 7px;
+  padding: 6px;
+  font-weight: 600;
+  min-height: 30px;
+}
+.mol-files button:hover, .mol-playback button:hover { background: #818cf822; border-color: #818cf8; }
+.mol-files button i { margin-inline-end: 4px; }
+.mol-files [hidden], .mol-playback[hidden], .mol-info:empty { display: none !important; }
+.mol-info { font-size: 11px; line-height: 1.45; opacity: .85; font-variant-numeric: tabular-nums; }
+.mol-attachment {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: #818cf81a;
+}
+.mol-attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.mol-attachment button { border-color: transparent; min-width: 27px; }
+.mol-attachment button i { margin: 0; }
+#prop-molecule-add-trajectory { width: 100%; margin-bottom: 5px; }
+.mol-playback { background: #818cf810; border: 1px solid #818cf83d; border-radius: 9px; padding: 10px; }
+.mol-playback-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+#properties-panel .mol-playback > label { gap: 6px; }
+#properties-panel .mol-playback-grid label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.mol-playback-grid :is(input, select, button) { width: 100%; min-width: 0; height: 32px; font-size: 12px; }

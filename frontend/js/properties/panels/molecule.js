@@ -2,10 +2,9 @@
 
 function buildMoleculePanel(panel, data) {
   const moleculeGrp = createGroup("Molecule Viewer");
-  const moleculeName = String(data.moleculeName || "Molecule").replace(
-    /"/g,
-    "&quot;",
-  );
+  const moleculeName = escapeHtml(String(data.moleculeName || "Molecule"));
+  const playback = normalizeMoleculePlayback(data.moleculePlayback);
+  const trajectoryName = escapeHtml(String(data.moleculeTrajectory?.name || "Trajectory"));
   const moleculeBackground =
     typeof normalizeMoleculeBackgroundColor === "function"
       ? normalizeMoleculeBackgroundColor(
@@ -29,22 +28,37 @@ function buildMoleculePanel(panel, data) {
     )
     .slice(0, 12);
   moleculeGrp.innerHTML += `
-                <div class="flex flex-col gap-2 mb-3">
-                    <input type="text" id="prop-molecule-name" class="w-full text-xs" value="${moleculeName}" placeholder="Molecule name">
-                    <button onclick="document.getElementById('molecule-file-upload').click()" class="w-full py-2 rounded border border-slate-300 bg-white text-xs text-slate-700 font-semibold">
-                        Replace PDB / Trajectory
+                <div class="mol-files">
+                    <input type="text" id="prop-molecule-name" class="w-full text-xs" value="${moleculeName}" placeholder="Molecule name" aria-label="Molecule name">
+                    <div class="mol-info" id="prop-molecule-info" data-element-id="${escapeHtml(data.id)}" role="status"></div>
+                    <button type="button" onclick="document.getElementById('molecule-file-upload').click()" title="Select a structure, optionally together with a trajectory">
+                        <i class="fa-solid fa-rotate" aria-hidden="true"></i> Replace structure
                     </button>
-                    ${
-                      data.moleculeTrajectory?.url
-                        ? `<div class="molecule-layer-row w-full flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
-                        <i class="fa-solid fa-film text-[11px] text-slate-500"></i>
-                        <span class="min-w-0 flex-1 truncate text-[11px] text-slate-700" title="${escapeHtml(data.moleculeTrajectory.name || "Trajectory")}">${escapeHtml(data.moleculeTrajectory.name || "Trajectory")}</span>
-                        <button id="prop-molecule-remove-trajectory" class="text-[13px] text-red-500 hover:text-red-600" title="Remove the trajectory" aria-label="Remove the trajectory">×</button>
-                    </div>`
-                        : `<button id="prop-molecule-add-trajectory" onclick="document.getElementById('molecule-trajectory-upload').click()" class="w-full py-2 rounded border border-slate-300 bg-white text-xs text-slate-700 font-semibold" title="Play an MD trajectory over this structure (same atoms, same order)">
-                        <i class="fa-solid fa-film mr-1"></i> Add trajectory (.xtc, .trr, .dcd, .nc)
-                    </button>`
-                    }
+                    ${data.moleculeTrajectory?.url ? `
+                    <div class="mol-attachment">
+                        <i class="fa-solid fa-film" aria-hidden="true"></i>
+                        <span title="${trajectoryName}">${trajectoryName}</span>
+                        <button id="prop-molecule-replace-trajectory" title="Replace trajectory" aria-label="Replace trajectory"><i class="fa-solid fa-rotate"></i></button>
+                        <button id="prop-molecule-remove-trajectory" title="Remove trajectory" aria-label="Remove the trajectory"><i class="fa-solid fa-xmark"></i></button>
+                    </div>` : `
+                    <div id="prop-molecule-attach">
+                        <button id="prop-molecule-add-trajectory" type="button"><i class="fa-solid fa-film" aria-hidden="true"></i> Add trajectory</button>
+                        <p class="mol-info">XTC, TRR, DCD or NetCDF with the same atoms in the same order.</p>
+                    </div>`}
+                </div>
+                <div class="mol-playback" id="prop-molecule-playback" hidden>
+                    <strong>Presentation playback</strong>
+                    <label><input id="prop-molecule-autoplay" type="checkbox" ${playback.autoplay ? "checked" : ""}> Play on slide entry</label>
+                    <div class="mol-playback-grid">
+                        <label>Mode
+                            <select id="prop-molecule-mode">
+                                ${[["loop", "Loop"], ["once", "Once"], ["ping-pong", "Ping-pong"]].map(([value, label]) => `<option value="${value}" ${playback.mode === value ? "selected" : ""}>${label}</option>`).join("")}
+                            </select>
+                        </label>
+                        <label>Speed (FPS)<input id="prop-molecule-fps" type="number" min="1" max="30" step="1" value="${playback.fps}"></label>
+                        <label>Starting frame<input id="prop-molecule-start-frame" type="number" min="1" step="1" value="${playback.startFrame}"></label>
+                        <button type="button" id="prop-molecule-use-frame" title="Pause and save the displayed frame as the starting frame">Use current</button>
+                    </div>
                 </div>
                 <button id="prop-molecule-toggle" class="w-full py-2 rounded border border-slate-300 bg-white text-xs text-slate-700 font-semibold mb-2">
                     ${data.moleculeInteractive ? '<i class="fa-solid fa-cube mr-1"></i> Drag rotates the molecule' : '<i class="fa-solid fa-up-down-left-right mr-1"></i> Drag moves the box'}
@@ -94,18 +108,15 @@ function buildMoleculePanel(panel, data) {
                     </button>
                 </div>
                 <div class="mt-3 pt-3 border-t border-slate-200 space-y-2">
-                    <div class="text-[11px] text-slate-500 font-semibold">Trajectory playback</div>
-                    <label class="flex items-center gap-2 text-xs"><input id="prop-molecule-autoplay" type="checkbox" ${data.moleculePlayback?.autoplay ? "checked" : ""}> Play on slide entry</label>
-                    <label class="flex items-center justify-between text-xs">Speed (FPS)<input id="prop-molecule-fps" type="number" min="1" max="30" step="1" class="w-20" value="${normalizeMoleculePlayback(data.moleculePlayback).fps}"></label>
-                    <label class="flex items-center justify-between text-xs">Starting frame<input id="prop-molecule-start-frame" type="number" min="1" step="1" class="w-20" value="${normalizeMoleculePlayback(data.moleculePlayback).startFrame}"></label>
-                    <p class="text-[10px] text-slate-500">Saved for presentations. Frame stepping pauses playback.</p>
-                </div>
-                <div class="mt-3 pt-3 border-t border-slate-200 space-y-2">
                     <div class="text-[11px] text-slate-500 font-semibold uppercase tracking-wide">Representation Layer</div>
                     <input type="hidden" id="prop-molecule-layer-edit-id" value="">
-                    <input type="text" id="prop-molecule-layer-selection" class="w-full text-xs" value="all" placeholder="all, protein, ligand, chain A, resi 42">
+                    <input type="text" id="prop-molecule-layer-selection" aria-label="Atom selection" aria-describedby="prop-molecule-selection-count" list="mol-selections" class="w-full text-xs" value="all" placeholder="chain A and resi 42">
+                    <datalist id="mol-selections">
+                        ${["all", "protein", "ligand", "backbone", "sidechain", "water", "ion", "nucleic", "chain A", "resi 42"].map(value => `<option value="${value}"></option>`).join("")}
+                    </datalist>
+                    <div class="mol-info" id="prop-molecule-selection-count" role="status"></div>
                     <div class="grid grid-cols-2 gap-2">
-                        <select id="prop-molecule-layer-style" class="w-full text-xs">
+                        <select id="prop-molecule-layer-style" aria-label="Layer style" class="w-full text-xs">
                             <option value="cartoon">Cartoon</option>
                             <option value="stick">Stick</option>
                             <option value="sphere">Sphere</option>
@@ -113,7 +124,7 @@ function buildMoleculePanel(panel, data) {
                             <option value="surface">Surface</option>
                             <option value="hidden">Hidden</option>
                         </select>
-                        <select id="prop-molecule-layer-color" class="w-full text-xs">
+                        <select id="prop-molecule-layer-color" aria-label="Layer colour" class="w-full text-xs">
                             <option value="spectrum">Spectrum</option>
                             <option value="default">Element</option>
                             <option value="chain">Chain</option>
@@ -132,7 +143,7 @@ function buildMoleculePanel(panel, data) {
                             <input type="number" id="prop-molecule-layer-opacity" class="w-full text-xs" min="0.02" max="1" step="0.01" value="0.68">
                         </label>
                     </div>
-                    <input type="color" id="prop-molecule-layer-custom" class="w-full h-8 rounded bg-transparent" value="#6366f1">
+                    <input type="color" id="prop-molecule-layer-custom" aria-label="Custom layer colour" class="w-full h-8 rounded bg-transparent" value="#6366f1">
                     <div class="grid grid-cols-[1fr_auto] gap-2">
                         <button id="prop-molecule-add-layer" class="py-2 rounded bg-accent/20 border border-accent/40 text-xs text-accent font-semibold">
                             Add Layer
@@ -180,7 +191,37 @@ function buildMoleculePanel(panel, data) {
   panel.appendChild(moleculeGrp);
 }
 
+// Counts belong to the actual loaded files, so keep them on the frame rather than in the deck.
+function syncMoleculePanelInfo(elementId) {
+  const info = document.getElementById("prop-molecule-info");
+  if (!info || info.dataset.elementId !== elementId) return;
+  const loaded = document.getElementById(elementId)?.querySelector(".molecule-embed-frame")?.moleculeInfo;
+  if (!loaded) return;
+  const { atoms, residues, frames, note } = loaded;
+  const count = (value, label) => `${value.toLocaleString()} ${label}${value === 1 ? "" : "s"}`;
+  const counts = [count(atoms, "atom"), count(residues, "residue")];
+  if (frames) counts.push(count(frames, "frame"));
+  info.textContent = counts.join(" · ") + (note ? `. ${note}` : "");
+  const attach = document.getElementById("prop-molecule-attach");
+  if (attach) attach.hidden = frames > 1;
+  document.getElementById("prop-molecule-playback").hidden = frames <= 1;
+  const start = document.getElementById("prop-molecule-start-frame");
+  if (frames > 1) {
+    start.max = String(frames);
+    start.value = String(Math.min(frames, Number(start.value)));
+  }
+}
+
 function bindMoleculePanel(data, onCommit) {
+  syncMoleculePanelInfo(data.id);
+  for (const id of ["prop-molecule-add-trajectory", "prop-molecule-replace-trajectory"]) {
+    const button = document.getElementById(id);
+    if (button) button.onclick = () => document.getElementById("molecule-trajectory-upload").click();
+  }
+  document.getElementById("prop-molecule-use-frame").onclick = () => {
+    const frame = document.getElementById(data.id)?.querySelector(".molecule-embed-frame");
+    frame?.contentWindow?.postMessage({ type: "pptmaker:molecule:use-frame" }, "*");
+  };
   // The molecule on the slide (not its thumbnail copy), changed in place; only a new file reloads the viewer.
   const refreshMoleculeDom = (updates = {}) => {
     const dom = [...document.querySelectorAll(`[id="${data.id}"]`)].find(
@@ -203,16 +244,22 @@ function bindMoleculePanel(data, onCommit) {
     syncMoleculeElementNode(dom, merged, state.slides[currentSlideIndex]);
   };
   const commitPlayback = () => onCommit(() => {
+    const fps = document.getElementById("prop-molecule-fps");
+    const start = document.getElementById("prop-molecule-start-frame");
     const playback = normalizeMoleculePlayback({
       autoplay: document.getElementById("prop-molecule-autoplay").checked,
-      fps: document.getElementById("prop-molecule-fps").value,
-      startFrame: document.getElementById("prop-molecule-start-frame").value,
+      mode: document.getElementById("prop-molecule-mode").value,
+      fps: fps.value || 10,
+      startFrame: Math.min(Number(start.value), Number(start.max) || Infinity),
     });
+    fps.value = String(playback.fps);
+    start.value = String(playback.startFrame);
     data.moleculePlayback = playback;
     updateElementState(data.id, { moleculePlayback: playback });
     refreshMoleculeDom({ moleculePlayback: playback });
+    schedulePresentationAutosave?.(150);
   });
-  for (const id of ["prop-molecule-autoplay", "prop-molecule-fps", "prop-molecule-start-frame"]) {
+  for (const id of ["prop-molecule-autoplay", "prop-molecule-mode", "prop-molecule-fps", "prop-molecule-start-frame"]) {
     const field = document.getElementById(id);
     if (field) field.onchange = commitPlayback;
   }
@@ -239,7 +286,6 @@ function bindMoleculePanel(data, onCommit) {
       });
     };
     nameInput.onchange = commitName;
-    nameInput.onblur = commitName;
   }
 
   const bgInput = document.getElementById("prop-molecule-bg");
@@ -391,6 +437,21 @@ function bindMoleculePanel(data, onCommit) {
     "prop-molecule-cancel-layer-edit",
   );
   const layerSizeLabel = layerRadiusField?.closest("label")?.firstChild;
+  let selectionTimer;
+  const checkSelection = () => {
+    clearTimeout(selectionTimer);
+    document.getElementById("prop-molecule-selection-count").textContent = "";
+    selectionTimer = setTimeout(() => {
+      if (!layerSelectionField.isConnected) return;
+      const frame = document.getElementById(data.id)?.querySelector(".molecule-embed-frame");
+      frame?.contentWindow?.postMessage({ type: "pptmaker:molecule:selection", query: layerSelectionField.value }, "*");
+    }, 180);
+  };
+  layerSelectionField.oninput = checkSelection;
+  layerSelectionField.onfocus = () => {
+    if (layerSelectionField.value === "all") layerSelectionField.select();
+    checkSelection();
+  };
   if (layerColorField && layerCustomField) {
     const syncCustomVisibility = () => {
       layerCustomField.classList.toggle(
@@ -433,6 +494,7 @@ function bindMoleculePanel(data, onCommit) {
   const resetLayerForm = () => {
     if (layerEditIdField) layerEditIdField.value = "";
     if (layerSelectionField) layerSelectionField.value = "all";
+    checkSelection();
     if (layerStyleField) layerStyleField.value = "cartoon";
     if (layerColorField) layerColorField.value = "spectrum";
     if (layerCustomField) layerCustomField.value = "#6366f1";
@@ -450,6 +512,7 @@ function bindMoleculePanel(data, onCommit) {
     if (layerEditIdField) layerEditIdField.value = normalized.id || "";
     if (layerSelectionField)
       layerSelectionField.value = normalized.selectionQuery || "all";
+    checkSelection();
     if (layerStyleField)
       layerStyleField.value = normalized.kind || "cartoon";
     if (layerColorField)
@@ -479,6 +542,10 @@ function bindMoleculePanel(data, onCommit) {
   const addLayerBtn = document.getElementById("prop-molecule-add-layer");
   if (addLayerBtn) {
     addLayerBtn.onclick = () => {
+      if (!layerEditIdField.value && normalizedLayers().length >= 12) {
+        showNotification("This viewer has 12 layers. Remove a layer before adding another.", "info");
+        return;
+      }
       onCommit(() => {
         const selectionQuery =
           layerSelectionField?.value?.trim() || "all";

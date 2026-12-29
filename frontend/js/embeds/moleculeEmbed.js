@@ -5,7 +5,12 @@ const MOLECULE_LARGE_CONTENT_LIMIT = 64 * 1024 * 1024;
 
 function normalizeMoleculePlayback(raw = {}) {
     const integer = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.round(Number(value)))) : fallback;
-    return { autoplay: raw?.autoplay === true, fps: integer(raw?.fps, 10, 1, 30), startFrame: integer(raw?.startFrame, 1, 1, 1000000) };
+    return {
+        autoplay: raw?.autoplay === true,
+        fps: integer(raw?.fps, 10, 1, 30),
+        startFrame: integer(raw?.startFrame, 1, 1, 1000000),
+        mode: ["once", "ping-pong"].includes(raw?.mode) ? raw.mode : "loop",
+    };
 }
 
 function createDefaultMoleculeContent() {
@@ -46,39 +51,42 @@ function isMoleculeContentUrl(value) {
     return /^(?:blob:|https?:\/\/|\/media\/|\/static\/|assets\/|\/assets\/)/i.test(text);
 }
 
-function isMoleculeTrajectoryData(data) {
+// A scan can continue across chunks, each ending at a line boundary.
+function isMoleculeTrajectoryData(data, format = "pdb", scan = {}) {
     if (isMoleculeContentUrl(data)) return false;
     const text = String(data || "");
-    let modelCount = 0;
-    let endCount = 0;
-    let atomOneCount = 0;
-    const recordPattern = /^(MODEL|ENDMDL)\b/gm;
-    let match;
-    while ((match = recordPattern.exec(text))) {
-        if (match[1] === "MODEL") {
-            modelCount += 1;
-            if (modelCount > 1) return true;
-        } else if (modelCount > 0) return true;
+    if (format === "xyz" || format === "gro") {
+        // XYZ starts with the atom count. GRO has a title, a count and a box after the coordinates.
+        for (const [line] of text.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+            if (format === "gro" && !scan.title) { scan.title = true; continue; }
+            if (scan.remaining === undefined) {
+                if (!line.trim() && format === "xyz") continue;
+                const count = Number(line.trim());
+                scan.remaining = Number.isSafeInteger(count) && count > 0 ? count + 1 : Infinity;
+            } else if (scan.remaining > 0) {
+                scan.remaining--;
+            } else if (line.trim()) return true;
+        }
+        return false;
     }
-    const framePattern = /^(END|ATOM\s+1\b)/gm;
-    while ((match = framePattern.exec(text))) {
-        if (match[1] === "END") {
-            endCount += 1;
-            if (endCount > 1 && atomOneCount > 1) return true;
-        } else {
-            atomOneCount += 1;
-            if (endCount > 0 && atomOneCount > 1) return true;
+    if (!["pdb", "ent"].includes(format)) return false;
+    for (const [record] of text.matchAll(/^(?:ATOM\b|HETATM|ENDMDL\b|END\b|MODEL\b)/gm)) {
+        if (record === "ATOM" || record === "HETATM") {
+            if (scan.boundary) return true;
+            scan.seenAtoms = true;
+        } else if (scan.seenAtoms) {
+            scan.boundary = true;
         }
     }
     return false;
 }
 
-function createMoleculeElementData({ data, name = "Molecule", format = "pdb", isTrajectory = false, sourceUrl = "" } = {}) {
+function createMoleculeElementData({ data, name = "Molecule", format = "pdb", isTrajectory, sourceUrl = "" } = {}) {
     const content = sourceUrl || String(data || createDefaultMoleculeContent());
     return {
         moleculeName: name,
         moleculeFormat: normalizeMoleculeFormat(format),
-        moleculeIsTrajectory: Boolean(isTrajectory || (!sourceUrl && isMoleculeTrajectoryData(data))),
+        moleculeIsTrajectory: Boolean(isTrajectory ?? (!sourceUrl && isMoleculeTrajectoryData(data, format))),
         content,
         moleculeSourceType: sourceUrl ? "url" : "inline",
         moleculeInteractive: true,
@@ -101,8 +109,8 @@ function normalizeMoleculeRepresentationLayer(layer = {}) {
         : "spectrum";
     const selectionQuery = String(layer.selectionQuery || "all").trim() || "all";
     const customColor = /^#[0-9a-f]{6}$/i.test(String(layer.customColor || "")) ? layer.customColor : "#6366f1";
-    const radius = Number.isFinite(Number(layer.radius)) ? Math.max(0.01, Math.min(5, Number(layer.radius))) : null;
-    const opacity = Number.isFinite(Number(layer.opacity)) ? Math.max(0.02, Math.min(1, Number(layer.opacity))) : null;
+    const radius = layer.radius != null && Number.isFinite(Number(layer.radius)) ? Math.max(0.01, Math.min(5, Number(layer.radius))) : null;
+    const opacity = layer.opacity != null && Number.isFinite(Number(layer.opacity)) ? Math.max(0.02, Math.min(1, Number(layer.opacity))) : null;
     const labelParts = [`${kind[0].toUpperCase()}${kind.slice(1)}`, colorScheme, selectionQuery];
     if (radius != null && ["stick", "sphere", "line", "cartoon"].includes(kind)) labelParts.push(`r ${radius}`);
     if (opacity != null && kind === "surface") labelParts.push(`${Math.round(opacity * 100)}%`);
@@ -156,7 +164,6 @@ const frameLabel = document.getElementById("traj-label");
 const speedInput = document.getElementById("traj-speed");
 const speedLabel = document.getElementById("traj-speed-label");
 const frameNumber = document.getElementById("traj-number");
-const presentPlayBtn = document.getElementById("present-play");
 const presentRotateBtn = document.getElementById("present-rotate");
 let stage = null;
 let component = null;
@@ -164,6 +171,10 @@ let trajectory = null;
 let timer = null;
 let frameCount = 0;
 let currentFrame = 0;
+let direction = 1;
+let frameTimes = [];
+const timeLabel = document.getElementById("traj-time");
+const modeInput = document.getElementById("traj-mode");
 let frameRequest = null;
 let pendingFrame = null;
 let lastFrameTime = 0;
@@ -198,26 +209,44 @@ function setStatus(text, mode) {
   status.textContent = text;
   status.parentElement.className = "top" + (mode ? " is-" + mode : "");
 }
+// One bad frame (cut off while the simulation was still writing, or with other atoms) must not hide the good ones:
+// the frames before it are used, and the editor says what was left out.
+let frameNote = "";
+function framesLeftOut(error, kept) {
+  return error.message.replace(/\\.$/, "") + ". " + (kept === 1 ? "Only the first frame is shown." : "Only the first " + kept + " frames are used.");
+}
 // XYZ files (one or more frames of "count / comment / element x y z" lines) as PDB text, which NGL can read.
 function xyzToPdb(text) {
   const lines = String(text || "").split(/\\r?\\n/);
   const frames = [];
   let i = 0;
-  while (i < lines.length) {
-    const count = Number.parseInt(lines[i], 10);
-    if (!Number.isFinite(count) || count <= 0) { i += 1; continue; }
-    const atoms = [];
-    for (let j = i + 2; j < i + 2 + count && j < lines.length; j += 1) {
-      const parts = lines[j].trim().split(/\\s+/);
-      const coords = parts.slice(1, 4).map(Number);
-      if (parts.length < 4 || coords.some(v => !Number.isFinite(v))) continue;
-      const element = (parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase()).replace(/[^A-Za-z]/g, "").slice(0, 2);
-      const serial = String(atoms.length + 1).padStart(5);
-      const name = element.padEnd(4).slice(0, 4);
-      atoms.push("HETATM" + serial + " " + name + " MOL A   1    " + coords.map(v => v.toFixed(3).padStart(8)).join("") + "  1.00  0.00          " + element.toUpperCase().padStart(2));
+  try {
+    while (i < lines.length) {
+      const count = Number.parseInt(lines[i], 10);
+      if (!lines[i].trim()) { i++; continue; }
+      if (!Number.isFinite(count) || count <= 0 || i + 2 + count > lines.length) {
+        throw new Error("Invalid atom count or incomplete XYZ frame " + (frames.length + 1));
+      }
+      if (frames.length && count !== frames[0].length) throw new Error("XYZ frame " + (frames.length + 1) + " has a different atom count");
+      const atoms = [];
+      for (let j = i + 2; j < i + 2 + count && j < lines.length; j += 1) {
+        const parts = lines[j].trim().split(/\\s+/);
+        const coords = parts.slice(1, 4).map(Number);
+        if (parts.length < 4 || coords.some(v => !Number.isFinite(v))) throw new Error("Invalid coordinates on XYZ line " + (j + 1));
+        const element = (parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase()).replace(/[^A-Za-z]/g, "").slice(0, 2);
+        if (frames.length && frames[0][atoms.length].slice(12, 16).trim() !== element) {
+          throw new Error("XYZ atom order changes in frame " + (frames.length + 1));
+        }
+        const serial = String(atoms.length + 1).padStart(5);
+        const name = element.padEnd(4).slice(0, 4);
+        atoms.push("HETATM" + serial + " " + name + " MOL A   1    " + coords.map(v => v.toFixed(3).padStart(8)).join("") + "  1.00  0.00          " + element.toUpperCase().padStart(2));
+      }
+      if (atoms.length) frames.push(atoms);
+      i += 2 + count;
     }
-    if (atoms.length) frames.push(atoms);
-    i += 2 + count;
+  } catch (error) {
+    if (!frames.length) throw error;
+    frameNote = framesLeftOut(error, frames.length);
   }
   if (!frames.length) return "";
   if (frames.length === 1) return frames[0].join("\\n") + "\\nEND\\n";
@@ -225,33 +254,8 @@ function xyzToPdb(text) {
 }
 function hasNgl() { return Boolean(window.NGL && window.NGL.Stage); }
 function fmt(value) { return String(value || "pdb").toLowerCase() === "ent" ? "pdb" : String(value || "pdb").toLowerCase(); }
-function trajectoryCount(data) {
-  let count = 0;
-  const text = String(data || "");
-  const recordPattern = /^MODEL\\b/gm;
-  while (recordPattern.exec(text)) count += 1;
-  if (count > 0) return count;
-  const endPattern = /^END\\s*$/gm;
-  while (endPattern.exec(text)) count += 1;
-  return count;
-}
-function hasModelRecords(data) {
-  return /^MODEL\\b/m.test(String(data || ""));
-}
-function isEndDelimitedPdbTrajectory(data) {
-  const text = String(data || "");
-  if (hasModelRecords(text)) return false;
-  let endCount = 0;
-  let atomOneCount = 0;
-  const framePattern = /^(END\\s*$|ATOM\\s+1\\b)/gm;
-  let match;
-  while ((match = framePattern.exec(text))) {
-    if (match[1].startsWith("END")) endCount += 1;
-    else atomOneCount += 1;
-    if (endCount > 1 && atomOneCount > 1) return true;
-  }
-  return false;
-}
+${isMoleculeContentUrl.toString()}
+${isMoleculeTrajectoryData.toString()}
 function normalizeEndDelimitedPdbTrajectory(data) {
   const lines = String(data || "").split(/\\r?\\n/);
   const header = [];
@@ -259,7 +263,7 @@ function normalizeEndDelimitedPdbTrajectory(data) {
   let current = [];
   let frameStarted = false;
   for (const line of lines) {
-    if (/^(ATOM|HETATM)\\b/.test(line)) frameStarted = true;
+    if (/^(ATOM\\b|HETATM)/.test(line)) frameStarted = true;
     if (!frameStarted) {
       if (line.trim()) header.push(line);
       continue;
@@ -277,12 +281,61 @@ function normalizeEndDelimitedPdbTrajectory(data) {
   const output = [];
   frames.forEach((frame, index) => {
     output.push("MODEL     " + String(index + 1).padStart(4, " "));
-    if (index === 0) output.push(...header);
-    output.push(...frame);
+    if (index === 0) for (const line of header) output.push(line);
+    for (const line of frame) output.push(line);
     output.push("ENDMDL");
   });
   output.push("END");
   return output.join("\\n");
+}
+// NGL can silently pad a short model or display the wrong atom when the order changes. Returns the data up to the
+// first frame that does not match.
+function matchingTextFrames(data, format) {
+  const names = [];
+  let frame = 1, atom = 0, end = 0;
+  function check(name) {
+    if (frame === 1) names.push(name);
+    else if (names[atom] !== name) throw new Error("Atom " + (atom + 1) + " in frame " + frame + " does not match the first frame.");
+    atom++;
+  }
+  function finish() {
+    if (atom !== names.length) throw new Error("Frame " + frame + " has " + atom + (atom === 1 ? " atom." : " atoms.") + " Expected " + names.length + ".");
+    frame++;
+    atom = 0;
+  }
+  try {
+    if (format === "gro") {
+      const lines = data.matchAll(/[^\\n]*\\n|[^\\n]+$/g);
+      for (const [title] of lines) {
+        const count = Number(lines.next().value?.[0]);
+        if (!title.trim() && Number.isNaN(count)) break;
+        if (!Number.isInteger(count) || count < 1) throw new Error("Invalid atom count in GRO frame " + frame);
+        for (let i = 0; i < count; i++) {
+          const line = lines.next().value?.[0];
+          if (!line || line.length < 23) throw new Error("Incomplete GRO frame " + frame);
+          check(line.slice(0, 15));
+        }
+        const box = lines.next().value;
+        if (!box) throw new Error("Missing box in GRO frame " + frame);
+        finish();
+        end = box.index + box[0].length;
+      }
+    } else {
+      for (const { 0: line, index } of data.matchAll(/^(?:ATOM\\b|HETATM|MODEL\\b|ENDMDL\\b|END\\b).*$/gm)) {
+        if (line.startsWith("ATOM") || line.startsWith("HETATM")) check(line.slice(12, 27));
+        else if (atom) {
+          finish();
+          end = line.startsWith("MODEL") ? index : index + line.length;
+        }
+      }
+      if (atom) finish();
+    }
+  } catch (error) {
+    if (!end) throw error;
+    frameNote = framesLeftOut(error, frame - 1);
+    return data.slice(0, end) + (format === "gro" ? "" : "\\nEND\\n");
+  }
+  return data;
 }
 function requestMoleculeDataFromParent(url, binary = false) {
   return new Promise((resolve, reject) => {
@@ -334,6 +387,106 @@ async function resolveTrajectoryData(url) {
 }
 let rejectedTrajectoryMessage = "";
 let trajectoryNotReached = false;
+// XTC uses uncompressed blocks for up to nine atoms. The bundled reader consumes only
+// one coordinate per atom in that branch. Read all three, converting nm to Å as NGL does.
+function smallXtc(view, atoms) {
+  const stride = 56 + atoms * 12;
+  const coordinates = [], times = [];
+  for (let pos = 0; pos < view.byteLength; pos += stride) {
+    const number = coordinates.length + 1;
+    const complete = pos + stride <= view.byteLength;
+    if (!complete || view.getInt32(pos) !== 1995 || view.getInt32(pos + 4) !== atoms || view.getInt32(pos + 52) !== atoms) {
+      const error = new Error((complete ? "Invalid" : "Incomplete") + " XTC frame " + number);
+      if (number === 1) throw error;
+      return { coordinates, times, uncompressedXtc: true, note: framesLeftOut(error, number - 1) };
+    }
+    times.push(view.getFloat32(pos + 12));
+    const frame = new Float32Array(atoms * 3);
+    for (let i = 0; i < frame.length; i++) frame[i] = view.getFloat32(pos + 56 + 4 * i) * 10;
+    coordinates.push(frame);
+  }
+  return { coordinates, times, uncompressedXtc: true };
+}
+
+function checkAtomCount(count, index) {
+  const atoms = structureAtomCount();
+  if (count !== atoms) {
+    const where = index ? "Frame " + (index + 1) + " has " + count + " atoms" : "The trajectory has " + count + " atoms per frame";
+    throw new Error(where + " but the structure has " + atoms + ". Choose files with the same atoms in the same order.");
+  }
+}
+
+async function readTrajectory(buffer, format) {
+  const view = new DataView(buffer);
+  if (view.byteLength < 12) throw new Error("The trajectory is incomplete.");
+  let note = "";
+  if (format === "xtc") {
+    if (view.getInt32(0) !== 1995) throw new Error("Invalid XTC header");
+    checkAtomCount(view.getInt32(4), 0);
+    // Check each compressed block before the decoder allocates memory for it.
+    if (structureAtomCount() > 9) {
+      let offset = 0, index = 0;
+      try {
+        while (offset < view.byteLength) {
+          if (offset + 92 > view.byteLength) throw new Error("Incomplete XTC frame " + (index + 1));
+          if (view.getInt32(offset) !== 1995) throw new Error("Invalid XTC frame " + (index + 1));
+          checkAtomCount(view.getInt32(offset + 4), index);
+          checkAtomCount(view.getInt32(offset + 52), index);
+          const size = view.getInt32(offset + 88);
+          const next = offset + 92 + 4 * Math.ceil(size / 4);
+          if (size <= 0 || next > view.byteLength) throw new Error("Incomplete XTC frame " + (index + 1));
+          offset = next;
+          index++;
+        }
+      } catch (error) {
+        if (!index) throw error;
+        note = framesLeftOut(error, index);
+        buffer = buffer.slice(0, offset);
+      }
+    }
+  }
+  if (format === "trr" && view.getInt32(0) !== 1993) throw new Error("Invalid TRR header");
+  if (format === "dcd") {
+    const little = view.getInt32(0, true) === 84;
+    if (view.byteLength < 112 || view.getInt32(0, little) !== 84 || view.getInt32(4) !== 0x434f5244) throw new Error("Invalid or unsupported DCD header");
+    const countOffset = 104 + view.getInt32(92, little);
+    if (countOffset < 108 || countOffset + 8 > view.byteLength) throw new Error("Incomplete DCD header");
+    checkAtomCount(view.getInt32(countOffset, little), 0);
+    if (view.getInt32(40, little)) throw new Error("DCD with fixed atoms is unsupported. Export all atoms for every frame.");
+  }
+  if (format === "nc" && view.getUint32(0) >>> 8 !== 0x434446) throw new Error("Choose classic AMBER NetCDF coordinates. NetCDF-4/HDF5 is unsupported.");
+  let frames;
+  try {
+    frames = format === "xtc" && structureAtomCount() <= 9 ? smallXtc(view, structureAtomCount())
+      : await window.NGL.autoLoad(new Blob([buffer]), { ext: format });
+  } catch (error) {
+    throw new Error("Could not read " + format.toUpperCase() + " coordinates. Check that the file is complete.");
+  }
+  const coordinates = frames?.coordinates || [];
+  if (!coordinates.length) throw new Error("The trajectory contains no coordinate frames.");
+  for (let index = 0; index < coordinates.length; index++) {
+    const frame = coordinates[index];
+    checkAtomCount(frame.length / 3, index);
+    for (let i = 0; i < frame.length; i++) {
+      if (!Number.isFinite(frame[i])) throw new Error("Invalid coordinates in frame " + (index + 1));
+    }
+  }
+  if (note) frames.note = note;
+  return frames;
+}
+
+window.addEventListener("message", async event => {
+  const message = event.data;
+  if (event.source !== window.parent || message?.type !== "pptmaker:molecule:check") return;
+  let error = "";
+  try {
+    await readTrajectory(await message.file.arrayBuffer(), message.format);
+  } catch (err) {
+    error = err.message || "Could not read the replacement trajectory.";
+  }
+  window.parent.postMessage({ type: "pptmaker:molecule:checked", requestId: message.requestId, error }, "*");
+});
+
 async function loadBinaryTrajectory() {
   const source = payload.trajectory;
   setStatus("Loading trajectory…", "loading");
@@ -344,16 +497,12 @@ async function loadBinaryTrajectory() {
     // Says nothing about the file: the server was away, or the connection dropped.
     throw Object.assign(new Error("Trajectory could not be loaded: " + (error?.message || error)), { notReached: true });
   }
-  const frames = await window.NGL.autoLoad(new Blob([buffer]), { ext: source.format });
-  const coordinates = frames?.coordinates || [];
-  if (!coordinates.length) throw new Error("the trajectory has no frames");
-  const atoms = structureAtomCount();
-  const frameAtoms = Math.round((coordinates[0]?.length || 0) / 3);
-  if (frameAtoms !== atoms) {
-    throw new Error("the trajectory has " + frameAtoms + " atoms per frame but the structure has " + atoms + ". Use the structure the simulation was run with.");
-  }
-  trajectory = getTrajectoryFromComponent(component.addTrajectory(frames, { initialFrame: 0 }));
-  frameCount = trajectory?.frameCount || coordinates.length;
+  const frames = await readTrajectory(buffer, source.format);
+  if (frames.note) frameNote = frames.note;
+  if (frames.uncompressedXtc) component.structure.frames = frames.coordinates;
+  trajectory = getTrajectoryFromComponent(component.addTrajectory(frames.uncompressedXtc ? undefined : frames, { initialFrame: 0 }));
+  frameCount = trajectory?.frameCount || frames.coordinates.length;
+  if (["xtc", "trr"].includes(source.format) && frames.times?.length === frameCount) frameTimes = frames.times;
 }
 function esc(value) { return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch])); }
 // NGL's background colour is also the colour distant atoms fade into (depth cue). With a transparent background
@@ -461,6 +610,7 @@ function scheduleViewStateBroadcast() {
 // While a picture is drawn (in tiles, over several frames) the viewer keeps the size it was given for it: a resize
 // in between (the page reporting a new scale, or the frame's own resize) put a hidden viewer back to 0 x 0 and NGL
 // failed drawing its next tile. Resizes asked for meanwhile happen once the picture is done.
+let loading = true;
 let snapshotting = false;
 let resizeAfterSnapshot = false;
 function resizeViewer() {
@@ -544,6 +694,7 @@ function normalizeSelectionItems(value) {
     if (range) {
       const start = Number(range[1]);
       const end = Number(range[2]);
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || Math.abs(end - start) > 10000) return [item];
       const step = start <= end ? 1 : -1;
       const values = [];
       for (let next = start; step > 0 ? next <= end : next >= end; next += step) values.push(String(next));
@@ -570,25 +721,25 @@ function parseSelection(query) {
       if (chains.length) selectors.push(chains.length === 1 ? chains[0] : "(" + chains.join(" or ") + ")");
       continue;
     }
-    m = part.match(/^(?:resi|residue|resid)\\s*[:=]?\\s*(.+)$/i);
-    if (m) {
-      const residues = normalizeSelectionItems(m[1]);
-      if (residues.length) selectors.push(residues.length === 1 ? residues[0] : "(" + residues.join(" or ") + ")");
-      continue;
-    }
-    m = part.match(/^(?:resn|resname|residue\\s+name)\\s*[:=]?\\s*(.+)$/i);
+    m = part.match(/^(?:residue\\s+name|resname|resn)\\s*[:=]?\\s*(.+)$/i);
     if (m) {
       const names = normalizeSelectionItems(m[1]).map(value => value.toUpperCase());
       if (names.length) selectors.push(names.length === 1 ? names[0] : "(" + names.join(" or ") + ")");
       continue;
     }
-    m = part.match(/^(?:atom|name)\\s*[:=]?\\s*(.+)$/i);
+    m = part.match(/^(?:residue|resid|resi)\\s*[:=]?\\s*(.+)$/i);
+    if (m) {
+      const residues = normalizeSelectionItems(m[1]);
+      if (residues.length) selectors.push(residues.length === 1 ? residues[0] : "(" + residues.join(" or ") + ")");
+      continue;
+    }
+    m = part.match(/^(?:atom(?!index)|name)\\s*[:=]?\\s*(.+)$/i);
     if (m) {
       const atoms = normalizeSelectionItems(m[1]).map(value => "." + value.replace(/^\\./, "").toUpperCase());
       if (atoms.length) selectors.push(atoms.length === 1 ? atoms[0] : "(" + atoms.join(" or ") + ")");
       continue;
     }
-    m = part.match(/^(?:elem|element)\\s*[:=]?\\s*(.+)$/i);
+    m = part.match(/^(?:element|elem)\\s*[:=]?\\s*(.+)$/i);
     if (m) {
       const elements = normalizeSelectionItems(m[1]).map(value => "_" + value.replace(/^_/, ""));
       if (elements.length) selectors.push(elements.length === 1 ? elements[0] : "(" + elements.join(" or ") + ")");
@@ -604,6 +755,20 @@ function parseSelection(query) {
   }
   return selectors.length ? selectors.join(" and ") : "all";
 }
+window.addEventListener("message", event => {
+  const message = event.data;
+  if (event.source !== window.parent || message?.type !== "pptmaker:molecule:selection" || !component) return;
+  const query = message.query;
+  let count = 0;
+  try {
+    const selection = new NGL.Selection(parseSelection(query));
+    if (selection.selection?.error) count = null;
+    else component.structure.eachAtom(() => count++, selection);
+  } catch (_err) {
+    count = null;
+  }
+  window.parent.postMessage({ type: "pptmaker:molecule:selection-count", elementId: payload.elementId, query, count }, "*");
+});
 function representationKind(kind) {
   if (kind === "stick") return "licorice";
   if (kind === "sphere") return "spacefill";
@@ -621,8 +786,8 @@ function colorParams(color, customHex) {
 }
 function representationParams(kind, color, customHex, selection, layerOptions = {}) {
   const params = { sele: selection || "all", quality: meshQuality(kind), ...colorParams(color, customHex) };
-  const radius = Number.isFinite(Number(layerOptions.radius)) ? Number(layerOptions.radius) : null;
-  const opacity = Number.isFinite(Number(layerOptions.opacity)) ? Number(layerOptions.opacity) : null;
+  const radius = layerOptions.radius;
+  const opacity = layerOptions.opacity;
   if (kind === "surface") {
     params.opacity = opacity == null ? 0.68 : Math.max(0.02, Math.min(1, opacity));
     params.useWorker = false;
@@ -761,11 +926,14 @@ function resetView(duration = 400) {
 }
 function updateStatus() {
   if (!component) return;
-  setStatus((payload.name || "Molecule") + " · " + structureAtomCount() + " atoms · " + structureResidueCount() + " residues" + (frameCount > 1 ? " · " + frameCount + " frames" : ""));
+  const count = (n, label) => n + " " + label + (n === 1 ? "" : "s");
+  setStatus((payload.name || "Molecule") + " · " + count(structureAtomCount(), "atom") + " · " + count(structureResidueCount(), "residue") + (frameCount > 1 ? " · " + count(frameCount, "frame") : ""));
 }
 function applySpin() {
   if (!stage) return;
-  stage.setSpin(Boolean(lifecycleActive && spinRequested));
+  stage.setSpin(Boolean(!snapshotting && lifecycleActive && spinRequested));
+  presentRotateBtn.setAttribute("aria-pressed", String(spinRequested));
+  presentRotateBtn.textContent = spinRequested ? "Stop rotation" : "Rotate";
   requestRender();
 }
 function stop(options = {}) {
@@ -775,7 +943,8 @@ function stop(options = {}) {
   // An in-flight NGL load can finish, but paused/hidden slides must not drain queued requests.
   if (!options.keepPending) pendingFrame = null;
   if (playBtn) playBtn.textContent = "Play";
-  if (presentPlayBtn) presentPlayBtn.textContent = "Play";
+  playBtn.setAttribute("aria-pressed", "false");
+  if (frameCount > 1) announceDrawn();
 }
 function syncFrameControls() {
   if (frameInput) {
@@ -783,7 +952,10 @@ function syncFrameControls() {
     frameInput.setAttribute("aria-valuetext", "Frame " + (currentFrame + 1) + " of " + frameCount);
   }
   if (frameLabel) frameLabel.textContent = "/ " + frameCount;
-  if (frameNumber) frameNumber.value = String(currentFrame + 1);
+  if (document.activeElement !== frameNumber) frameNumber.value = String(currentFrame + 1);
+  const time = frameTimes[currentFrame];
+  timeLabel.hidden = !Number.isFinite(time);
+  if (!timeLabel.hidden) timeLabel.textContent = Number(time.toPrecision(7)) + " ps";
 }
 function frameChanged(index) {
   if (!Number.isInteger(Number(index)) || Number(index) < 0) return;
@@ -794,7 +966,7 @@ function requestedFrame() {
   return pendingFrame ?? frameRequest?.index ?? currentFrame;
 }
 function loadPendingFrame() {
-  if (frameRequest || pendingFrame === null || !trajectory?.setFrame) return;
+  if (snapshotting || frameRequest || pendingFrame === null || !trajectory?.setFrame) return;
   const request = { index: pendingFrame };
   pendingFrame = null;
   frameRequest = request;
@@ -805,8 +977,11 @@ function loadPendingFrame() {
       frameRequest = null;
       framePanel.setAttribute("aria-busy", "false");
       frameChanged(trajectory.currentFrame);
+      if (!rejectedTrajectoryMessage && status.parentElement.classList.contains("is-error")) updateStatus();
       lastFrameTime = performance.now();
       requestRender();
+      if (timer === null) announceDrawn();
+      if (modeInput.value === "once" && currentFrame === frameCount - 1 && pendingFrame === null) stop();
       // Rapid seeks coalesce to one latest target instead of building a frame backlog.
       loadPendingFrame();
     });
@@ -824,36 +999,55 @@ function setFrame(index) {
   syncFrameControls();
   loadPendingFrame();
 }
-function play() {
+function play({ restart = true } = {}) {
   if (frameCount < 2 || !lifecycleActive) return;
   stop({ keepPending: true });
+  if (restart && modeInput.value === "once" && requestedFrame() === frameCount - 1) setFrame(0);
   lastFrameTime = performance.now();
   const tick = now => {
     if (!lifecycleActive) { stop(); return; }
     const delay = 1000 / Math.max(1, Math.min(30, Number(speedInput.value) || 10));
     // Pace from completed loads: never overlap requests or catch up with a burst after a slow frame.
-    if (!frameRequest && pendingFrame === null && !trajectory?.inProgress && now - lastFrameTime >= delay) {
-      setFrame((currentFrame + 1) % frameCount);
+    if (!snapshotting && !frameRequest && pendingFrame === null && !trajectory?.inProgress && now - lastFrameTime >= delay) {
+      if (modeInput.value === "once" && currentFrame === frameCount - 1) {
+        stop();
+        return;
+      }
+      if (modeInput.value === "ping-pong") {
+        if (currentFrame === frameCount - 1) direction = -1;
+        if (currentFrame === 0) direction = 1;
+        setFrame(currentFrame + direction);
+      } else {
+        setFrame((currentFrame + 1) % frameCount);
+      }
     }
     // setFrame can stop playback if NGL throws.
     if (timer !== null) timer = requestAnimationFrame(tick);
   };
   timer = requestAnimationFrame(tick);
   playBtn.textContent = "Pause";
-  if (presentPlayBtn) presentPlayBtn.textContent = "Pause";
+  playBtn.setAttribute("aria-pressed", "true");
+}
+function applyPlaybackDefaults() {
+  direction = 1;
+  modeInput.value = payload.playback.mode || "loop";
+  speedInput.value = String(payload.playback.fps);
+  speedLabel.textContent = speedInput.value + " FPS";
+  setFrame(payload.playback.startFrame - 1);
+  if (presenting && payload.playback.autoplay) play({ restart: false });
 }
 function setLifecycleActive(nextActive, nextPresenting = presenting) {
   const enteredShow = !presenting && Boolean(nextPresenting);
   const exitedShow = presenting && !nextPresenting;
   presenting = Boolean(nextPresenting);
   document.body.classList.toggle("presentation-mode", presenting);
-  if (exitedShow) stop();
-  if (enteredShow && nextActive && payload.playback.autoplay && frameCount > 1) {
-    lifecycleActive = Boolean(nextActive);
-    setFrame(payload.playback.startFrame - 1); play(); return;
+  if (exitedShow) {
+    stop();
+    spinRequested = payload.autoRotate;
+    applySpin();
   }
   const next = Boolean(nextActive);
-  if (next === lifecycleActive) return;
+  if (next === lifecycleActive && !enteredShow) return;
   lifecycleActive = next;
   if (!lifecycleActive) {
     stop({ remember: true });
@@ -861,9 +1055,9 @@ function setLifecycleActive(nextActive, nextPresenting = presenting) {
     return;
   }
   applySpin();
-  if (presenting && payload.playback.autoplay) {
-    setFrame(payload.playback.startFrame - 1);
-    play();
+  if (presenting && frameCount > 1) {
+    stop();
+    applyPlaybackDefaults();
   } else if (resumeTrajectoryOnActive) {
     resumeTrajectoryOnActive = false;
     play();
@@ -874,17 +1068,13 @@ function setLifecycleActive(nextActive, nextPresenting = presenting) {
 function setupTrajectoryControls() {
   const hasFrames = frameCount > 1;
   framePanel.hidden = !hasFrames;
-  if (presentPlayBtn) presentPlayBtn.hidden = !hasFrames;
   if (!hasFrames) return;
   if (frameInput) {
     frameInput.max = String(frameCount - 1);
     frameInput.value = "0";
   }
   if (frameNumber) frameNumber.max = String(frameCount);
-  speedInput.value = String(payload.playback.fps);
-  speedLabel.textContent = payload.playback.fps + " FPS";
-  setFrame(payload.playback.startFrame - 1);
-  if (presenting && payload.playback.autoplay) play();
+  applyPlaybackDefaults();
 }
 function getTrajectoryFromComponent(trajComponent) {
   if (trajComponent?.trajectory) return trajComponent.trajectory;
@@ -892,6 +1082,47 @@ function getTrajectoryFromComponent(trajComponent) {
   const list = component?.trajList || component?.trajectoryList || [];
   const first = list[0];
   return first?.trajectory || first?.traj || first || null;
+}
+async function attachBinaryTrajectory() {
+  trajectoryNotReached = false;
+  rejectedTrajectoryMessage = "";
+  try {
+    await loadBinaryTrajectory();
+  } catch (error) {
+    trajectory = null;
+    frameCount = 0;
+    trajectoryNotReached = Boolean(error?.notReached);
+    rejectedTrajectoryMessage = trajectoryNotReached ? error.message : "Trajectory not used. " + (error?.message || error);
+  }
+}
+function showLoadedStructure(multi = false) {
+  trajectory?.signals?.frameChanged?.add(frameChanged);
+  updateStatus();
+  setupTrajectoryControls();
+  window.parent.postMessage({
+    type: "pptmaker:molecule:ready", elementId: payload.elementId,
+    atoms: structureAtomCount(), residues: structureResidueCount(), frames: frameCount, note: frameNote,
+  }, "*");
+  announceDrawn();
+  if (!rejectedTrajectoryMessage) return;
+  setStatus(rejectedTrajectoryMessage, "error");
+  if (trajectoryNotReached) {
+    // A temporary connection failure leaves both the structure and the attachment intact.
+    const retry = document.createElement("button");
+    retry.textContent = "Retry trajectory";
+    retry.onclick = async () => {
+      loading = true;
+      try {
+        await attachBinaryTrajectory();
+        showLoadedStructure();
+      } finally {
+        loading = false;
+      }
+    };
+    status.appendChild(retry);
+  } else if (!multi) {
+    window.parent.postMessage({ type: "pptmaker:molecule:trajectory-rejected", elementId: payload.elementId, message: rejectedTrajectoryMessage }, "*");
+  }
 }
 async function load() {
   if (!hasNgl()) {
@@ -921,35 +1152,23 @@ async function load() {
       if (!moleculeData) throw new Error("no atoms found in this XYZ file");
       format = "pdb";
     }
-    const endDelimitedTrajectory = format === "pdb" && isEndDelimitedPdbTrajectory(moleculeData);
-    if (endDelimitedTrajectory) moleculeData = normalizeEndDelimitedPdbTrajectory(moleculeData);
-    const shouldLoadTrajectory = payload.isTrajectory || endDelimitedTrajectory || hasModelRecords(moleculeData);
-    frameCount = shouldLoadTrajectory ? trajectoryCount(moleculeData) : 0;
-    const blob = new Blob([moleculeData], { type: "text/plain" });
-    component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: shouldLoadTrajectory && frameCount > 1 });
-    if (!structureAtomCount()) throw new Error("no atoms were found in it");
-    if (shouldLoadTrajectory && frameCount > 1 && component?.addTrajectory) {
-      trajectory = getTrajectoryFromComponent(component.addTrajectory());
-      if (trajectory?.frameCount) frameCount = trajectory.frameCount;
-      if (trajectory?.signals?.frameChanged?.add) {
-        trajectory.signals.frameChanged.add(frameChanged);
-      }
-    } else if (payload.trajectory?.url) {
-      // A trajectory that does not fit the structure is set aside, not fatal: the error used to hide the
-      // structure as well. The editor is told, so it can detach the file and say why.
-      try {
-        await loadBinaryTrajectory();
-      } catch (trajectoryError) {
-        trajectory = null;
-        frameCount = 0;
-        trajectoryNotReached = Boolean(trajectoryError?.notReached);
-        rejectedTrajectoryMessage = trajectoryNotReached ? trajectoryError.message : "Trajectory not used: " + (trajectoryError && trajectoryError.message ? trajectoryError.message : trajectoryError);
-      }
-    } else {
-      frameCount = 0;
+    // Blank lines after the last GRO box would read as another frame.
+    if (format === "gro") moleculeData = moleculeData.trimEnd() + "\\n";
+    let multi = isMoleculeTrajectoryData(moleculeData, format);
+    if (multi && payload.format !== "xyz") {
+      moleculeData = matchingTextFrames(moleculeData, format);
+      multi = isMoleculeTrajectoryData(moleculeData, format);
     }
-    if (trajectory?.signals?.frameChanged?.add && payload.trajectory?.url) {
-      trajectory.signals.frameChanged.add(frameChanged);
+    if (multi && format === "pdb" && !/^MODEL\\b/m.test(moleculeData)) moleculeData = normalizeEndDelimitedPdbTrajectory(moleculeData);
+    const blob = new Blob([moleculeData], { type: "text/plain" });
+    component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi });
+    if (!structureAtomCount()) throw new Error("no atoms were found in it");
+    if (multi && component?.addTrajectory) {
+      trajectory = getTrajectoryFromComponent(component.addTrajectory());
+      frameCount = trajectory?.frameCount || 0;
+      if (payload.trajectory?.url) rejectedTrajectoryMessage = "This structure already has frames. Remove the separate trajectory or choose a single frame structure.";
+    } else if (payload.trajectory?.url) {
+      await attachBinaryTrajectory();
     }
     setStatus("Drawing " + (payload.name || "molecule") + "…", "loading");
     await applyRepresentations();
@@ -957,14 +1176,7 @@ async function load() {
     applySpin();
     stage.setParameters({ cameraType: payload.projection === "orthographic" ? "orthographic" : "perspective" });
     requestRender();
-    updateStatus();
-    setupTrajectoryControls();
-    announceDrawn();
-    if (rejectedTrajectoryMessage) {
-      setStatus(rejectedTrajectoryMessage, "error");
-      // One that was not reached stays in the deck and is loaded when the page is opened again.
-      if (!trajectoryNotReached) window.parent.postMessage({ type: "pptmaker:molecule:trajectory-rejected", elementId: payload.elementId, message: rejectedTrajectoryMessage }, "*");
-    }
+    showLoadedStructure(multi);
     root.addEventListener("dblclick", () => resetView());
     ["pointerup", "wheel", "touchend"].forEach(type => {
       root.addEventListener(type, scheduleViewStateBroadcast, { passive: true });
@@ -977,31 +1189,45 @@ async function load() {
     setStatus("Could not show this file: " + (err && err.message ? err.message : err), "error");
   }
 }
-if (presentRotateBtn) {
-  presentRotateBtn.addEventListener("click", event => {
-    if (!stage) return;
-    const next = event.currentTarget.dataset.on !== "true";
-    event.currentTarget.dataset.on = String(next);
-    event.currentTarget.textContent = next ? "Rotate On" : "Rotate";
-    const rotateBtn = document.getElementById("rotate");
-    if (rotateBtn) {
-      rotateBtn.dataset.on = String(next);
-      rotateBtn.textContent = next ? "Rotate On" : "Rotate";
-    }
-    stage.setSpin(next);
-    requestRender();
-  });
-}
+presentRotateBtn.addEventListener("click", () => {
+  spinRequested = !spinRequested;
+  applySpin();
+});
+document.getElementById("present-reset").addEventListener("click", () => resetView());
+const toggleControls = document.getElementById("traj-toggle");
+toggleControls.addEventListener("click", () => {
+  const compact = framePanel.classList.toggle("compact");
+  toggleControls.setAttribute("aria-expanded", String(!compact));
+  toggleControls.title = compact ? "Show playback controls" : "Collapse playback controls";
+  toggleControls.setAttribute("aria-label", toggleControls.title);
+});
 if (playBtn) playBtn.addEventListener("click", () => timer ? stop() : play());
-if (presentPlayBtn) presentPlayBtn.addEventListener("click", () => timer ? stop() : play());
-if (frameInput) frameInput.addEventListener("input", () => { stop(); setFrame(frameInput.value); });
+modeInput.addEventListener("change", () => { direction = 1; });
+function seek(index) {
+  stop();
+  direction = 1;
+  setFrame(index);
+}
+frameInput.addEventListener("input", () => seek(frameInput.value));
 if (speedInput) speedInput.addEventListener("input", () => { speedLabel.textContent = speedInput.value + " FPS"; });
-if (frameNumber) frameNumber.addEventListener("change", () => { stop(); setFrame(Number(frameNumber.value) - 1); });
+frameNumber.addEventListener("focus", () => { stop(); frameNumber.select(); });
+frameNumber.addEventListener("change", () => {
+  if (frameNumber.value) seek(Number(frameNumber.value) - 1);
+  frameNumber.value = String(currentFrame + 1);
+});
+frameNumber.addEventListener("keydown", event => {
+  if (event.key === "Enter") frameNumber.blur();
+});
 for (const [id, target] of [["traj-first", () => 0], ["traj-prev", () => requestedFrame() - 1], ["traj-next", () => requestedFrame() + 1], ["traj-last", () => frameCount - 1]]) {
-  document.getElementById(id)?.addEventListener("click", () => { const index = target(); stop(); setFrame(index); });
+  document.getElementById(id)?.addEventListener("click", () => seek(target()));
 }
 window.addEventListener("message", async event => {
   const message = event.data || {};
+  if (message.type === "pptmaker:molecule:use-frame" && event.source === window.parent && frameCount > 1) {
+    stop();
+    window.parent.postMessage({ type: "pptmaker:molecule:current-frame", elementId: payload.elementId, frame: currentFrame + 1 }, "*");
+    return;
+  }
   if (!message || message.type !== "pptmaker:molecule:update") return;
   if (message.playback) {
     const previous = payload.playback;
@@ -1009,7 +1235,11 @@ window.addEventListener("message", async event => {
     if (speedInput && previous.fps !== payload.playback.fps) {
       speedInput.value = String(payload.playback.fps); speedLabel.textContent = payload.playback.fps + " FPS";
     }
-    if (previous.startFrame !== payload.playback.startFrame) { stop(); setFrame(payload.playback.startFrame - 1); }
+    if (previous.mode !== payload.playback.mode) {
+      modeInput.value = payload.playback.mode || "loop";
+      direction = 1;
+    }
+    if (previous.startFrame !== payload.playback.startFrame) seek(payload.playback.startFrame - 1);
   }
   if (Object.prototype.hasOwnProperty.call(message, "fogColor")) payload.fogColor = message.fogColor || "";
   if (Object.prototype.hasOwnProperty.call(message, "backgroundColor") || Object.prototype.hasOwnProperty.call(message, "fogColor")) {
@@ -1022,7 +1252,7 @@ window.addEventListener("message", async event => {
   }
   if (Object.prototype.hasOwnProperty.call(message, "name")) {
     payload.name = String(message.name || "Molecule");
-    updateStatus();
+    if (component && !rejectedTrajectoryMessage && !status.parentElement.matches(".is-loading,.is-error")) updateStatus();
   }
   if (Object.prototype.hasOwnProperty.call(message, "autoRotate") && stage && Boolean(message.autoRotate) !== spinRequested) {
     payload.autoRotate = Boolean(message.autoRotate);
@@ -1123,11 +1353,12 @@ window.addEventListener("message", async event => {
   // The page asks again every 300 ms until it has a picture. A second makeImage started meanwhile drew its tiles
   // while the first one put the viewer back to its size (0 x 0 on a hidden slide): NGL failed on every tile. One
   // picture at a time; the one being drawn answers.
-  if (snapshotting) return;
+  if (loading || snapshotting || frameRequest || pendingFrame !== null) return;
   let dataUrl = null;
   snapshotting = true;
   try {
     if (stage && component) {
+      if (spinRequested) stage.setSpin(false);
       // Transparent unless a background was asked for: the element's own background shows through on the slide.
       const factor = Math.max(1, Math.min(4, Number(message.factor) || 2));
       // A viewer on a slide Reveal has hidden (display: none) measures 0 x 0, and the picture came out 2 x 2
@@ -1163,13 +1394,15 @@ window.addEventListener("message", async event => {
     dataUrl = null;
   } finally {
     snapshotting = false;
+    if (spinRequested) applySpin();
+    loadPendingFrame();
   }
   window.parent.postMessage({ type: "pptmaker:molecule:snapshot-response", requestId: message.requestId, dataUrl }, "*");
 });
 window.addEventListener("resize", resizeViewer);
 // For tests and debugging from the browser's console.
 window.sfMoleculeViewer = { stage: () => stage, component: () => component, trajectory: () => trajectory, initialOrientation: () => initialOrientation };
-load();
+load().finally(() => { loading = false; });
 })();
 `;
 }
@@ -1183,7 +1416,6 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
         elementId: String(elementData.id || ""),
         format: normalizeMoleculeFormat(elementData.moleculeFormat || "pdb"),
         name: String(elementData.moleculeName || "Molecule"),
-        isTrajectory: Boolean(elementData.moleculeIsTrajectory || (!externalContent && isMoleculeTrajectoryData(elementData.content))),
         autoRotate: Boolean(elementData.moleculeAutoRotate),
         playback: normalizeMoleculePlayback(elementData.moleculePlayback),
         projection: elementData.moleculeProjection === "orthographic" ? "orthographic" : "perspective",
@@ -1237,52 +1469,89 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
 #viewer canvas{background-color:transparent !important}
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:${background};color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 #viewer{position:absolute;inset:0;background:${background}}
-.hud{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:end;pointer-events:none}
-.panel{pointer-events:auto;border:1px solid rgba(148,163,184,.24);background:rgba(15,23,42,.82);backdrop-filter:blur(12px);border-radius:8px;padding:8px;box-shadow:0 12px 28px rgba(0,0,0,.28)}
-.trajectory-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 300px;min-width:0;max-width:560px}
-.trajectory-controls button{min-width:30px;min-height:32px}
-#traj-play{min-width:48px}
-#traj-number{width:62px;box-sizing:border-box;background:#0f172a;color:#e2e8f0;border:1px solid #64748b;border-radius:4px;padding:4px;font-size:11px}
-#traj-speed-label{min-width:42px}
-.trajectory-controls input[type=range]{accent-color:#818cf8}
-.trajectory-controls #traj-frame{flex:1;min-width:60px}
-/* The trajectory bar has its own Play; a second one beside it pushed the bar out of the frame while presenting. */
-body.presentation-mode #present-play{display:none !important}
-.trajectory-speed{display:flex;align-items:center;gap:6px;font-size:10px;color:#cbd5e1;white-space:nowrap}
-.trajectory-speed input{width:70px}
-.trajectory-frame-label{min-width:40px;text-align:right;font-size:11px;color:#e2e8f0;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+.hud{position:absolute;inset:0;pointer-events:none}
+.panel{box-sizing:border-box;pointer-events:auto;border:1px solid #ffffff30;background:rgba(15,23,42,.94);border-radius:12px;padding:7px;box-shadow:0 4px 14px #02061726}
+.trajectory-controls{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:min(620px,calc(100% - 16px));display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:5px 10px;font-size:12px;font-variant-numeric:tabular-nums}
+.transport,.trajectory-speed,.frame-position,.timeline{display:flex;align-items:center;gap:4px;min-width:0}
+.timeline{grid-column:1/-1;gap:8px}
+#traj-toggle{height:26px;width:26px;flex:none;padding:0;font-size:15px}
+.trajectory-controls.compact{display:block;width:fit-content;max-width:calc(100% - 16px);padding:4px 7px}
+.compact :is(.transport,.trajectory-speed,#traj-mode,#traj-frame){display:none}
+.compact #traj-toggle{transform:rotate(180deg)}
+.trajectory-controls input[type=range]{min-width:0;flex:1;accent-color:#a5b4fc;height:18px;margin:0;cursor:pointer}
+.trajectory-controls .transport button{padding:0;width:30px;height:30px;font-size:19px;line-height:1;border:0;background:transparent}
+.trajectory-controls #traj-play{width:56px;background:#4f46e5;font-size:12px}
+#traj-number,#traj-mode{box-sizing:border-box;height:27px;border:1px solid #64748b;background:#1e293b;color:#f8fafc;border-radius:6px;padding:2px 5px;color-scheme:dark}
+#traj-number{width:66px;text-align:center}
+#traj-mode{max-width:100%;cursor:pointer}
+#traj-speed-label{min-width:43px;text-align:right}
+#traj-time{color:#a5f3fc}
+.trajectory-frame-label,.trajectory-speed,#traj-time{white-space:nowrap}
+.trajectory-frame-label,.trajectory-speed{color:#e2e8f0}
+.trajectory-speed input{max-width:100px}
+.trajectory-speed{justify-content:end}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #67e8f9;outline-offset:1px}
+.trajectory-controls .transport button:hover,.presentation-controls button:hover{background:#475569}
+.trajectory-controls #traj-play:hover{background:#6366f1}
 .top{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:16px;text-align:center;pointer-events:none}
 .top.is-loading,.top.is-error{display:flex}
 .status{max-width:80%;padding:8px 12px;border-radius:8px;background:rgba(15,23,42,.78);color:#cbd5e1;font-size:12px;line-height:1.4}
 .top.is-error .status{color:#fecaca;border:1px solid rgba(248,113,113,.5)}
+.status button{display:block;margin:8px auto 0;pointer-events:auto}
 input,select,button{font:inherit}
 button{border:1px solid rgba(99,102,241,.35);background:rgba(79,70,229,.86);color:white;border-radius:6px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer}
 button.secondary{background:rgba(30,41,59,.9);border-color:rgba(100,116,139,.55);color:#cbd5e1}
-#trajectory-panel[hidden]{display:none}
 .presentation-only{display:none}
 body.presentation-mode .presentation-only{display:flex}
-.presentation-controls{gap:8px;padding:7px;background:rgba(15,23,42,.62)}
-body.presentation-mode .presentation-controls button[hidden]{display:none}
-@media(max-width:520px){.status{max-width:100%}.trajectory-controls{gap:6px}.trajectory-speed span{display:none}.trajectory-speed input{width:52px}}
+.presentation-controls{position:absolute;top:8px;right:8px;gap:4px;padding:4px}
+.presentation-controls button[aria-pressed=true]{background:#4338ca}
+@media(max-width:460px){
+  .trajectory-controls{grid-template-columns:1fr auto;gap:5px 6px}
+  .trajectory-speed{grid-row:3;grid-column:1/-1;justify-content:center}
+  .trajectory-speed input{max-width:150px}
+  .trajectory-controls .transport button{width:26px}
+  #traj-number{width:55px}
+}
+@media(max-width:305px){
+  .trajectory-controls{grid-template-columns:1fr;justify-items:center;max-height:calc(100% - 12px);overflow:auto;bottom:5px}
+  .timeline,.trajectory-speed{width:100%}
+  .timeline{flex-wrap:wrap}
+  #traj-frame{min-width:48px}
+  .trajectory-controls .transport button{width:20px}
+  #traj-time{font-size:10px}
+}
 </style>
 </head>
 <body class="${payload.presentationMode ? "presentation-mode" : ""}">
 <div id="viewer" aria-label="${title} molecular viewer"></div>
-<div class="top is-loading"><div id="status" class="status">Loading ${title}…</div></div>
+<div class="top is-loading"><div id="status" class="status" role="status">Loading ${title}…</div></div>
 <div class="hud">
   <div class="panel presentation-controls presentation-only">
-    <button id="present-play" type="button" hidden>Play</button>
+    <button id="present-reset" class="secondary" type="button">Reset view</button>
     <button id="present-rotate" class="secondary" type="button">Rotate</button>
   </div>
-  <div id="trajectory-panel" class="panel trajectory-controls" hidden>
-    <button id="traj-first" type="button" aria-label="First frame" title="First frame">|‹</button>
-    <button id="traj-prev" type="button" aria-label="Previous frame" title="Previous frame">‹</button>
-    <button id="traj-play" type="button" aria-label="Play or pause trajectory">Play</button>
-    <button id="traj-next" type="button" aria-label="Next frame" title="Next frame">›</button>
-    <button id="traj-last" type="button" aria-label="Last frame" title="Last frame">›|</button>
-    <input id="traj-frame" type="range" min="0" max="0" value="0" aria-label="Trajectory frame">
-    <input id="traj-number" type="number" min="1" value="1" step="1" aria-label="Go to frame"><span id="traj-label" class="trajectory-frame-label">/ 0</span>
-    <label class="trajectory-speed"><span>Speed</span><input id="traj-speed" type="range" min="1" max="30" step="1" value="10" aria-label="Trajectory speed, frames per second" title="Frames per second"><output id="traj-speed-label">10 FPS</output></label>
+  <div id="trajectory-panel" class="panel trajectory-controls" role="group" aria-label="Trajectory playback" hidden>
+    <div class="timeline">
+      <input id="traj-frame" type="range" min="0" max="0" value="0" aria-label="Trajectory frame">
+      <div class="frame-position">
+        <input id="traj-number" type="number" min="1" value="1" step="1" aria-label="Go to frame">
+        <span id="traj-label" class="trajectory-frame-label">/ 0</span>
+      </div>
+      <span id="traj-time" hidden></span>
+      <button id="traj-toggle" type="button" class="secondary" aria-expanded="true" title="Collapse playback controls" aria-label="Collapse playback controls">⌄</button>
+    </div>
+    <div class="transport">
+      <button id="traj-first" type="button" aria-label="First frame" title="First frame">|‹</button>
+      <button id="traj-prev" type="button" aria-label="Previous frame" title="Previous frame">‹</button>
+      <button id="traj-play" type="button" aria-label="Play or pause trajectory" aria-pressed="false">Play</button>
+      <button id="traj-next" type="button" aria-label="Next frame" title="Next frame">›</button>
+      <button id="traj-last" type="button" aria-label="Last frame" title="Last frame">›|</button>
+    </div>
+    <label class="trajectory-speed"><input id="traj-speed" type="range" min="1" max="30" step="1" value="10" aria-label="Trajectory speed, frames per second" title="Frames per second"><output id="traj-speed-label">10 FPS</output></label>
+    <select id="traj-mode" aria-label="Playback mode" title="Playback mode">
+      <option value="loop">Loop</option><option value="once">Once</option><option value="ping-pong">Ping-pong</option>
+    </select>
   </div>
 </div>
 <script>${_moleculeSrcdocScript(payload)}<\/script>

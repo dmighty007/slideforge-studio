@@ -54,7 +54,7 @@
     <link rel="stylesheet" href="css/base.css?v=20261225-picture-details" />
     <link rel="stylesheet" href="css/layout.css?v=20261102-icons" />
     <link rel="stylesheet" href="css/components.css?v=20261229-import-review" />
-    <link rel="stylesheet" href="css/properties.css?v=20260614-properties-panel-stable" />
+    <link rel="stylesheet" href="css/properties.css?v=20261229-molecule" />
     <link rel="stylesheet" href="css/start-screen.css?v=20261229-example" />
     <link rel="stylesheet" href="css/dark-mode.css?v=20261001-dark" />
     <link rel="stylesheet" href="css/editor-chrome.css?v=20261018" />
@@ -887,7 +887,7 @@
     <input type="file" id="video-file-upload" accept="video/*" class="hidden" onchange="handleVideoFileInsert(event)" />
     <input type="file" id="audio-file-upload" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.weba" class="hidden" onchange="handleAudioFileInsert(event)" />
     <input type="file" id="pdf-file-upload" accept=".pdf,application/pdf" class="hidden" onchange="handlePdfFileInsert(event)" />
-    <input type="file" id="molecule-file-upload" accept=".pdb,.ent,.gro,.mol2,.xyz,.sdf,.cif,.mmcif,chemical/x-pdb,text/plain" class="hidden" onchange="handleMoleculeFileInsert(event)" />
+    <input type="file" id="molecule-file-upload" multiple accept=".pdb,.ent,.gro,.mol2,.xyz,.sdf,.cif,.mmcif,.xtc,.trr,.dcd,.nc,.ncdf,chemical/x-pdb,text/plain" class="hidden" onchange="handleMoleculeFileInsert(event)" />
     <input type="file" id="molecule-trajectory-upload" accept=".xtc,.trr,.dcd,.nc,.ncdf" class="hidden" onchange="handleMoleculeTrajectoryInsert(event)" />
 
     <div id="auth-modal" class="fixed inset-0 bg-slate-950/45 hidden items-center justify-center z-[300]">
@@ -1187,7 +1187,7 @@
     <script src="js/ui/busy-overlay.js"></script>
     <script src="js/ui/select-menu.js"></script>
     <script src="js/core/pageSetup.js"></script>
-    <script src="js/core/state.js?v=20261229-import-review"></script>
+    <script src="js/core/state.js?v=20261229-molecule"></script>
     <script src="js/core/persistence.js?v=20261223-audit"></script>
     <script src="js/plugins/plugins.js?v=20261103-resize"></script>
     <script src="js/animations/animation-utils.js"></script>
@@ -1203,7 +1203,7 @@
     <script src="js/editor/themes.js?v=20260530-three-bg"></script>
     <script src="js/editor/masterSlides.js?v=20260519-present-fixes"></script>
     <script src="js/embeds/htmlEmbed.js"></script>
-    <script src="js/embeds/moleculeEmbed.js?v=20261225-trajectory"></script>
+    <script src="js/embeds/moleculeEmbed.js?v=20261230-molecule"></script>
     <script src="js/text/textLayout.js?v=20261102-fit"></script>
     <script src="js/text/textSelection.js?v=20260531-text-format"></script>
     <script src="js/editor/crop.js?v=20261225-picture-details"></script>
@@ -1225,7 +1225,7 @@
     <script src="js/editor/render/picture-style.js?v=20261225-picture-details"></script>
     <script src="js/editor/render/element-media.js?v=20261102-audio"></script>
     <script src="js/editor/render/pdf.js?v=20260929-split"></script>
-    <script src="js/editor/render/init.js?v=20260929-split"></script>
+    <script src="js/editor/render/init.js?v=20261230-molecule"></script>
     <script src="js/properties/panels/text.js"></script>
     <!-- Properties panel (classic scripts; order matters, init.js last) -->
     <script src="js/properties/core.js?v=20260929-split"></script>
@@ -1247,7 +1247,7 @@
     <script src="js/properties/panels/html.js?v=20260929-split"></script>
     <script src="js/properties/panels/mermaid.js?v=20260929-split"></script>
     <script src="js/properties/panels/pdf.js?v=20260929-split"></script>
-    <script src="js/properties/panels/molecule.js?v=20260929-split"></script>
+    <script src="js/properties/panels/molecule.js?v=20261230-molecule"></script>
     <script src="js/properties/panels/equation.js?v=20260929-split"></script>
     <script src="js/properties/panels/plugin.js?v=20261014"></script>
     <script src="js/properties/panels/chart.js?v=20261103-scatter"></script>
@@ -1274,7 +1274,7 @@
     <script src="js/core/commands/ai-cleanup.js?v=20260929-split"></script>
     <script src="js/core/commands/clipboard.js?v=20261225-animated-gif"></script>
     <script src="js/core/commands/drawing.js?v=20261001-excalidraw"></script>
-    <script src="js/core/commands/file-insert.js?v=20261225-animated-gif"></script>
+    <script src="js/core/commands/file-insert.js?v=20261229-molecule"></script>
     <script src="js/core/commands/slide-background.js?v=20260929-split"></script>
     <script src="js/core/commands/bridge-text.js?v=20260929-split"></script>
     <script src="js/core/commands/bridge-elements.js?v=20260929-split"></script>

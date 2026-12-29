@@ -396,6 +396,10 @@ const drawnMolecule = async page => {
         assert(away.atoms === 2 && away.frames === 0 && /could not be loaded/.test(away.status), JSON.stringify(away));
         assert(await page.evaluate(() => state.slides[0].elements[0].moleculeTrajectory?.name === "swing.dcd"), "one lost request removed the trajectory");
         await page.unroute("**/*.dcd");
+        const viewer = page.frameLocator(".slides .molecule-embed-frame");
+        await viewer.getByRole("button", { name: "Retry trajectory" }).click();
+        await viewer.locator("#traj-play").waitFor();
+        assert((await drawnMolecule(page)).frames === 3, "Retry did not load the restored file");
         await page.evaluate(async () => autosavePresentationNow());
         const id = await page.evaluate(() => currentPresentationId);
         await page.reload({ waitUntil: "networkidle" });

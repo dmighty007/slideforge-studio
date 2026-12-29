@@ -1571,7 +1571,7 @@ function _normalizeElementForState(el, usedElementIds) {
                                   !(
                                       typeof isMoleculeContentUrl === "function" && isMoleculeContentUrl(safeEl.content)
                                   ) &&
-                                  isMoleculeTrajectoryData(safeEl.content)),
+                                  isMoleculeTrajectoryData(safeEl.content, safeEl.moleculeFormat)),
                           ),
                           moleculeSourceType:
                               typeof isMoleculeContentUrl === "function" && isMoleculeContentUrl(safeEl.content)

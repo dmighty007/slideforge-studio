@@ -138,6 +138,7 @@ jobs:
           npm run test:ui
           npm run test:phase2
           npm run test:animations
+          npm run test:molecule-trajectory
           npm run test:regressions
       # The landscape tests save to and reload from the server, which needs a signed-in user: the desktop app's
       # server has one, the web server above (accounts off, nobody signed in) saves to browser storage instead.
