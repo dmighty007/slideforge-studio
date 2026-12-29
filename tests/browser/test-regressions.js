@@ -372,7 +372,7 @@ async function test(name, fn) {
     });
 
     await test("animated GIFs play after insertion and styling and survive HTML and PowerPoint export", async () => {
-        const {page} = await openEditor(context);
+        const {page} = await openFreshEditor(context);
         // Red for 150 ms, blue for 220 ms, looping. Comparing the original bytes checks timing and looping too.
         const gif = "R0lGODlhGAAQAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADwAAACwAAAAAGAAQAAAIIgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatxoMCAAIfkEARYAAQAsAAAAABgAEACBAAD/AAAAAAAAAAAACCIAAQgcSLCgwYMIEypcyLChw4cQI0qcSLGixYsYM2rcaDAgADs=";
         await page.locator("#image-file-upload").setInputFiles({name: "loop.gif", mimeType: "image/gif", buffer: Buffer.from(gif, "base64")});
@@ -434,6 +434,43 @@ async function test(name, fn) {
             await viewer.close();
             fs.rmSync(dir, {recursive: true, force: true});
             await page.close();
+        }
+    });
+
+    await test("a molecule linked from another site does not leave the exported web page blank", async () => {
+        const { page } = await openFreshEditor(context);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-linked-molecule-"));
+        const viewer = await context.newPage();
+        const errors = [];
+        viewer.on("pageerror", error => errors.push(error.message));
+        viewer.on("console", message => /Failed to parse presentation data/.test(message.text()) && errors.push(message.text()));
+        try {
+            const files = await pageAwait(page, async () => {
+                state.slides[0].elements = [
+                    { id: "linked-text", type: "text", x: 80, y: 60, width: "400px", height: "60px", content: "Still here", styles: { fontSize: "24px" } },
+                    { ...createMoleculeElementData({ sourceUrl: "https://structures.invalid/1abc.pdb", name: "Linked" }), id: "linked-molecule",
+                        type: "molecule", x: 80, y: 160, width: "400px", height: "300px", styles: {} },
+                ];
+                normalizeStateIds();
+                renderSlidesFromState();
+                const zip = await JSZip.loadAsync(await buildViewerBundle({ includeVendor: false }));
+                const files = {};
+                for (const [name, file] of Object.entries(zip.files)) if (!file.dir) files[name] = await file.async("base64");
+                return files;
+            });
+            for (const [name, data] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+                fs.writeFileSync(path.join(dir, name), Buffer.from(data, "base64"));
+            }
+            await viewer.goto("file://" + path.join(dir, "index.html"));
+            await viewer.waitForTimeout(500);
+            assert(!errors.length, errors.join("; ").slice(0, 300));
+            assert(await viewer.getByText("Still here").count(), "the exported page is blank");
+            assert(await viewer.locator("iframe[data-molecule=true]").count() === 1, "the molecule is missing from the exported page");
+        } finally {
+            await viewer.close();
+            await page.close();
+            fs.rmSync(dir, { recursive: true, force: true });
         }
     });
 

@@ -2576,6 +2576,8 @@ ${typeof buildMoleculeEmbedSrcdoc === "function" ? buildMoleculeEmbedSrcdoc.toSt
 ${typeof applyMoleculeEmbedSandbox === "function" ? applyMoleculeEmbedSandbox.toString() : ""}
 ${typeof syncMoleculeRenderScales === "function" ? syncMoleculeRenderScales.toString() : ""}
 ${typeof watchMoleculeRenderScales === "function" ? watchMoleculeRenderScales.toString() : ""}
+const _moleculeDataBridges = new Map();
+${typeof _sweepDetachedMoleculeBridges === "function" ? _sweepDetachedMoleculeBridges.toString() : ""}
 ${typeof attachMoleculeDataBridge === "function" ? attachMoleculeDataBridge.toString() : ""}
 
 function normalizeImageCropTransform(crop) {
