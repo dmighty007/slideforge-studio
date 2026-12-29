@@ -53,9 +53,9 @@
     <!-- App Styles -->
     <link rel="stylesheet" href="css/base.css?v=20261225-picture-details" />
     <link rel="stylesheet" href="css/layout.css?v=20261102-icons" />
-    <link rel="stylesheet" href="css/components.css?v=20261225-picture-details" />
+    <link rel="stylesheet" href="css/components.css?v=20261229-import-review" />
     <link rel="stylesheet" href="css/properties.css?v=20260614-properties-panel-stable" />
-    <link rel="stylesheet" href="css/start-screen.css?v=20261110-projects" />
+    <link rel="stylesheet" href="css/start-screen.css?v=20261229-example" />
     <link rel="stylesheet" href="css/dark-mode.css?v=20261001-dark" />
     <link rel="stylesheet" href="css/editor-chrome.css?v=20261018" />
     <!-- Tailwind's utilities, built ahead by tools/build-tailwind.cjs (last, where its in-page compiler put them). The
@@ -146,6 +146,9 @@
                                 title="Project Title"
                             />
                             <span id="project-save-hint" class="toolbar-title-hint">Saved</span>
+                            <button id="import-review-button" type="button" class="toolbar-btn" onclick="showOfficeImportReview()" title="Review import" aria-label="Review import" hidden>
+                                <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+                            </button>
                             <button onclick="saveProjectFromUi()" class="toolbar-btn toolbar-btn-primary toolbar-save-btn" title="Save Project">
                                 <i class="fa-regular fa-floppy-disk text-sm"></i>
                             </button>
@@ -1184,7 +1187,7 @@
     <script src="js/ui/busy-overlay.js"></script>
     <script src="js/ui/select-menu.js"></script>
     <script src="js/core/pageSetup.js"></script>
-    <script src="js/core/state.js?v=20261223-audit"></script>
+    <script src="js/core/state.js?v=20261229-import-review"></script>
     <script src="js/core/persistence.js?v=20261223-audit"></script>
     <script src="js/plugins/plugins.js?v=20261103-resize"></script>
     <script src="js/animations/animation-utils.js"></script>
@@ -1215,7 +1218,7 @@
     <script src="js/editor/render/shape-catalog.js"></script>
     <script src="js/editor/render/chart-config.js?v=20261103-scatter"></script>
     <script src="js/editor/render/whiteboard-layer.js?v=20260929-split"></script>
-    <script src="js/editor/render/slides.js?v=20261102-caret"></script>
+    <script src="js/editor/render/slides.js?v=20261229-import-review"></script>
     <script src="js/editor/render/tables.js?v=20261103-merges"></script>
     <script src="js/editor/render/elements.js?v=20261225-picture-details"></script>
     <script src="js/editor/render/element-text.js?v=20261102-caret"></script>
@@ -1254,13 +1257,14 @@
     <script src="js/properties/init.js?v=20260929-split"></script>
     <script src="js/editor/interact.js?v=20261225-picture-details"></script>
     <script src="js/export/equation-image.js?v=20261001"></script>
-    <script src="js/export/export.js?v=20261229-linked-pictures"></script>
+    <script src="js/export/export.js?v=20261229-import-review"></script>
     <script type="module" src="js/rendering/export/ExportController.js"></script>
     <script src="js/export/importPictures.js?v=20261103-wmf"></script>
     <script src="js/export/pptxPresetShapes.js?v=20261103-presets"></script>
     <script src="js/export/importOmml.js?v=20261104-omml"></script>
-    <script src="js/export/importPptx.js?v=20261225-picture-details"></script>
-    <script src="js/export/importKeynote.js?v=20261223-audit"></script>
+    <script src="js/export/import-review.js?v=20261229"></script>
+    <script src="js/export/importPptx.js?v=20261229-import-review"></script>
+    <script src="js/export/importKeynote.js?v=20261229-import-review"></script>
     <script src="js/export/importPdfSlides.js?v=20261223-audit"></script>
     <script src="js/editor/components.js"></script>
     <!-- Commands (classic scripts; order matters, init.js last) -->
@@ -1284,7 +1288,7 @@
     <script src="js/core/commands/presenter-view.js?v=20261102-timer"></script>
     <script src="js/core/commands/show-recorder.js?v=20261102"></script>
     <script src="js/core/commands/play-mode.js?v=20261102-timer"></script>
-    <script src="js/core/commands/export-import.js?v=20261225-import"></script>
+    <script src="js/core/commands/export-import.js?v=20261229-example"></script>
     <script src="js/core/commands/open-requests.js?v=20261103-desktoponly"></script>
     <script src="js/core/commands/command-palette.js?v=20261124-close-project"></script>
     <script src="js/core/commands/init.js?v=20260929-split"></script>
@@ -1294,7 +1298,7 @@
     <script src="js/editor/insert-toolbar.js?v=20261018"></script>
     <script src="js/editor/contextMenu.js"></script>
     <script src="js/ui/project-tabs.js?v=20261223-audit"></script>
-    <script src="js/ui/start-screen.js?v=20261110-projects"></script>
+    <script src="js/ui/start-screen.js?v=20261229-example"></script>
     <script src="js/ui/share.js?v=20261001"></script>
     <script src="js/ui/plugin-manager.js?v=20261014"></script>
     <script src="js/ui/app-theme.js?v=20261001"></script>

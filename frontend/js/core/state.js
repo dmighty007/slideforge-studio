@@ -2079,6 +2079,7 @@ function getPersistableState() {
         pageSetup: getPresentationPageSetupId(state),
         masterSlides: JSON.parse(JSON.stringify(state.masterSlides || normalizeMasterSlidesState())),
         slides: JSON.parse(JSON.stringify(state.slides || [])),
+        ...(state.officeImportReview ? { officeImportReview: state.officeImportReview } : {}),
         // "Use this background on all slides" was chosen: new slides get the shared background.
         ...(state.backgroundOnAllSlides ? { backgroundOnAllSlides: true } : {}),
         // The talk's length, for the show timer's countdown (show-recorder.js).

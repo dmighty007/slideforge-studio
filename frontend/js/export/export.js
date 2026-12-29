@@ -313,6 +313,8 @@ function chartValueAxisForExport(el) {
 function createZipViewerState(snapshot, theme) {
   const exportState = JSON.parse(JSON.stringify(snapshot || {}));
   if (!Array.isArray(exportState.slides)) exportState.slides = [];
+  // What an import changed is for the author, like the speaker notes below.
+  delete exportState.officeImportReview;
   // The viewer is for presenting: slides hidden from presenting are left out (unless every slide is hidden), except one a
   // link in the deck opens (a backup slide): the viewer steps over it, as the app does, and the link still reaches it.
   const linked = new Set([...JSON.stringify(exportState.slides).matchAll(/#slide:([A-Za-z0-9_-]{1,80})/g)].map((match) => match[1]));

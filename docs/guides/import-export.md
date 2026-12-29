@@ -33,6 +33,10 @@ Choose **PDF** under Import on the start screen (or **Open PDF as Slides** in th
 
 Import support does not imply pixel-identical conversion. Retain the original deck, especially for complex templates or effects.
 
+After importing PowerPoint or Keynote, **Review import** in the toolbar lists detected changes such as missing
+media, substituted fonts, and drawings imported as pictures. Select a source slide in the review to jump to its
+imported slide. You can reopen the review after saving the project.
+
 !!! note "Keynote import is not Keynote export"
     SlideForge opens supported native Keynote files. It does not currently export native .key files. PowerPoint is the supported editable office-presentation export.
 

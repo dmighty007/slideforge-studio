@@ -437,6 +437,38 @@ async function test(name, fn) {
         }
     });
 
+    await test("the import review tells added slides from imported ones and stays out of the web page", async () => {
+        const { page, errors } = await openEditor(context);
+        const outcome = await page.evaluate(async () => {
+            const slide = id => ({ id, masterId: "none", notes: "", elements: [{ id: `${id}-text`, type: "text", x: 100, y: 100, width: "400px",
+                height: "60px", content: "Words", styles: { fontFamily: "No Such Font", fontSize: "24px" } }] });
+            state.slides = [slide("mine"), slide("first"), slide("third")];
+            state.officeImportReview = {
+                format: "PowerPoint",
+                entries: [
+                    { sourceNumber: 2, changes: ["This slide could not be read and was skipped."] },
+                    { slideId: "third", sourceNumber: 3, changes: ["A picture could not be imported."] },
+                ],
+                sourceNumbers: { first: 1, third: 3 },
+            };
+            currentSlideIndex = 0;
+            renderSlidesFromState();
+            await showOfficeImportReview();
+            const rows = [...document.querySelectorAll(".sf-import-review section > :first-child")].map(node => node.textContent);
+            document.querySelector(".sf-import-review").close();
+            const zip = await JSZip.loadAsync(await buildViewerBundle({ includeVendor: false }));
+            const html = await zip.file("index.html").async("string");
+            return { rows, slideInPage: html.includes("third-text"), reviewInPage: /officeImportReview|could not be read and was skipped/.test(html),
+                kept: getPersistableState().officeImportReview?.entries.length };
+        });
+        assert(JSON.stringify(outcome.rows) === JSON.stringify(["Source slide 1 · Go to slide 2", "Source slide 2", "Source slide 3 · Go to slide 3",
+            "Added slide · Go to slide 1"]), `review rows: ${JSON.stringify(outcome.rows)}`);
+        assert(outcome.slideInPage && !outcome.reviewInPage, `the import review is in the web page: ${JSON.stringify(outcome)}`);
+        assert(outcome.kept === 2, "the project lost its import review");
+        assert(!errors.length, errors.join("\n"));
+        await page.close();
+    });
+
     await test("a linked picture does not stop the export, and one that cannot be read is named", async () => {
         const { page } = await openEditor(context);
         const red = await page.evaluate(() => {

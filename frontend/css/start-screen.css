@@ -230,6 +230,17 @@
     opacity: 0.85;
 }
 
+.sf-new--example {
+    margin-top: 10px;
+    border: 1px solid var(--sf-border);
+    background: var(--sf-card);
+    color: var(--sf-text);
+    box-shadow: none;
+}
+
+.sf-new--example:hover { box-shadow: none; border-color: var(--sf-primary); }
+.sf-new--example .sf-new__icon { color: var(--sf-primary); background: color-mix(in srgb, var(--sf-primary) 10%, transparent); }
+
 .sf-themes {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

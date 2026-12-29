@@ -15,6 +15,7 @@
     "test:audit-fixes": "node tests/browser/test-audit-fixes.js",
     "test:recorder": "node tests/browser/test-show-recorder.js",
     "test:desktop": "python3 -m pytest",
+    "test:installed-workflows": "node tests/browser/test-installed-workflows.js",
     "test:landscape-usability": "node tests/browser/test-landscape-usability.js",
     "test:molecule-trajectory": "node tests/browser/test-molecule-trajectory.js",
     "test:landscape": "node tests/browser/test-landscape.js",
