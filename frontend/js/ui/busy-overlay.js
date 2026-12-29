@@ -34,6 +34,7 @@ function _sfBusyBuild() {
                 <div class="sf-busy__bar"></div>
             </div>
             <div class="sf-busy__detail"></div>
+            <button class="sf-busy__cancel" type="button" hidden>Cancel</button>
         </div>`;
     document.body.appendChild(root);
     _sfBusyRoot = root;
@@ -46,6 +47,9 @@ function _sfBusyRender() {
     const root = _sfBusyRoot;
     root.querySelector(".sf-busy__title").textContent = top.title;
     root.querySelector(".sf-busy__detail").textContent = top.detail;
+    const cancel = root.querySelector(".sf-busy__cancel");
+    cancel.hidden = !top.onCancel;
+    cancel.onclick = top.onCancel || null;
     const track = root.querySelector(".sf-busy__track");
     const bar = root.querySelector(".sf-busy__bar");
     const percent = root.querySelector(".sf-busy__percent");
@@ -83,8 +87,8 @@ function _sfBusyHide() {
     document.body.classList.remove("sf-busy-open");
 }
 
-function sfBusyStart({ title = "Working…", detail = "", progress = null, delay = 250 } = {}) {
-    const entry = { title, detail, progress };
+function sfBusyStart({ title = "Working…", detail = "", progress = null, delay = 250, onCancel } = {}) {
+    const entry = { title, detail, progress, onCancel };
     _sfBusyStack.push(entry);
     clearTimeout(_sfBusyHideTimer);
     _sfBusyHideTimer = null;

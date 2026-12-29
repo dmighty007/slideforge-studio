@@ -1197,6 +1197,11 @@ class AssetUploadHardeningTests(TestCase):
         bad = self.client.post("/api/assets/upload/", {"file": SimpleUploadedFile("run.xtc", dcd, content_type="application/octet-stream")})
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(bad.json(), {"error": "Uploaded file is not a XTC trajectory"})
+        for name, data in (("hdf.nc", b"\x89HDF" + bytes(20)), ("wide.dcd", bytes(8) + b"CORD" + bytes(80)),
+                           ("fixed.dcd", dcd[:40] + struct.pack("<i", 1) + dcd[44:])):
+            with self.subTest(name=name):
+                result = self.client.post("/api/assets/upload/", {"file": SimpleUploadedFile(name, data)})
+                self.assertEqual(result.status_code, 400)
 
     def test_asset_upload_rejects_foreign_presentation_id(self):
         self.client.force_login(self.user)

@@ -11,7 +11,9 @@ description: Use molecule structures, trajectory playback and Landscape Explorer
 
 ## Structures and trajectories
 
-Insert a structure with **PDB or Trajectory** in the insert toolbar. Select the molecule to change its style, colour, projection, background or representation layers in **Molecule Viewer**.
+Choose **PDB or Trajectory** in the insert toolbar. Open a structure up to 64 MB in PDB, ENT, GRO, XYZ, MOL2, SDF, CIF or mmCIF format. A multi-frame PDB, GRO or XYZ file plays on its own.
+
+Select the molecule to see atom, residue and frame counts in **Molecule Viewer**. You can change the style, colour, projection and background. To style only some atoms, enter a selection such as `chain A and residue 1-3` or `ligand` under **Representation Layer**. Check the matching atom count before choosing **Add Layer**.
 
 <figure class="sf-figure">
 <img src="../../images/current/molecule.webp" alt="Ubiquitin, PDB 1UBQ, rendered in the current SlideForge molecular viewer" loading="lazy" width="1280" height="720">
@@ -20,12 +22,27 @@ Insert a structure with **PDB or Trajectory** in the insert toolbar. Select the 
 
 ### Attach a binary trajectory
 
-1. Open the structure used for the simulation.
-2. Select its molecule object, then choose **Add trajectory** in the properties panel.
-3. Attach a supported .xtc, .trr, .dcd or .nc file.
-4. Check the frame count and test the first and last frames before the talk.
+1. Choose **PDB or Trajectory** and select a single-frame structure and its trajectory together in either order. To use a structure already on the slide, select it and choose **Add trajectory** in the properties panel.
+2. Use XTC, TRR, DCD with all atoms in every frame, or classic AMBER NetCDF (`.nc` or `.ncdf`). NetCDF-4/HDF5 is unsupported.
+3. Check the frame count and test the first and last frames before the talk.
 
-The structure and every frame must have the **same atoms in the same order**. Pair a protein-only trajectory with its matching protein-only structure; a full-system trajectory containing solvent will not match a protein-only PDB. A rejected trajectory leaves the structure available.
+The structure and every frame must have the **same atoms in the same order**. SlideForge checks the atom count. If a frame in a PDB, GRO, XYZ or XTC file is cut off or has other atoms, the frames before it are used and a message says what was left out. Binary coordinates alone cannot confirm atom identity or order. For example, a trajectory containing solvent needs the matching structure with solvent.
+
+Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
+
+### Work with large files
+
+Binary files of 8 MiB or more open a frame picker automatically. For smaller files, select an existing structure and choose **Import with range and stride**. Choose the first and last source frames and a stride. For example, 10 through 50 with stride 5 gives nine playable frames. The player numbers these 1 through 9. Hover over the frame number to see its source frame. TRR frames that hold only velocities or forces are skipped.
+
+SlideForge keeps the entire binary file and decodes coordinates on demand, caching up to eight frames. The memory estimate covers the binary and that cache. Rendering, the structure, the index and offline export need additional memory. Choosing a stride leaves the original file and its size unchanged. **Cancel** stops a file check or upload without replacing the existing slide object.
+
+### Inspect and annotate
+
+Choose **Inspect** in the viewer and click an atom to see its chain, residue, atom name, element and serial. **Fit residue** zooms to its residue. You can also type a query in **Representation Layer** and choose **Fit selection**.
+
+- Choose **Distance** and click two atoms for a distance in ångströms. For **Angle**, click three atoms with the vertex second.
+- Enter a name and choose **Add label** to annotate a picked atom. Leave the name blank for a residue and atom label. **Remove last mark** removes the most recent measurement or label.
+- Marks made in the editor follow their atoms during playback and are saved with the deck. Marks added while presenting are temporary.
 
 ### Control playback
 
@@ -33,17 +50,35 @@ The structure and every frame must have the **same atoms in the same order**. Pa
 | --- | --- |
 | Play / Pause | Run or hold the trajectory |
 | First / Previous / Next / Last | Navigate frames and pause playback |
-| Frame slider or frame number | Seek to a frame; displayed numbers are one-based |
-| Speed slider | Change live playback rate; FPS is shown beside the slider |
+| Frame slider or frame number | Seek to a frame, starting at 1 |
+| Speed slider | Adjust the live rate from 1 to 30 frames per second |
+| Loop / Once / Ping-pong | Repeat from the start, stop at the end or reverse at each end |
+| Down arrow beside the frame number | Collapse the controls while keeping the frame number visible |
+| Properties → Mode | Save the playback mode for the presentation |
 | Properties → Speed (FPS) | Save the presentation's default playback rate |
-| Properties → Starting frame | Save the initial frame; values are clamped to the available frames |
+| Properties → Starting frame | Set the initial frame within the available range |
+| Properties → Use current | Pause and save the displayed frame as the starting frame |
 | Properties → Play on slide entry | Start automatically when the slide becomes active in presentation mode |
+| Range start / Range end | Limit playback and seeking to those frames |
+| Play backwards | Start from the end of the range and run in reverse |
+| Align non-hydrogen atoms | Fit each frame to the loaded structure using at least three non-hydrogen atoms |
+| Sync with viewers on this slide | Enable on both viewers to link playback and seeking by relative position within each range. Pausing either one stops both |
 
-Live speed changes are temporary. Save presentation defaults in the properties panel. Hidden slides stop playback. Keep playback FPS distinct from simulation time; frame sampling and physical time are not necessarily uniform.
+Click the molecule, then press **Space** to play or pause, **,** or **.** to step, and **R** to reverse. Live speed and mode changes are temporary. Save presentation defaults in the properties panel. Returning focus resumes a playing trajectory and preserves a manual pause.
+
+**Show simulation time** displays recorded picoseconds when available in XTC, TRR and supported AMBER NetCDF files. Sync links relative progress. Two recordings of different lengths or sampling intervals can show different physical times.
+
+### Present saved views
+
+Pause on a frame and adjust the camera. Open **Inspect**, enter a name and choose **Save view**. A view keeps its frame's number in the original file, so it still fits after you import another range or stride. If that frame is left out, the menu says so and the nearest one opens. Repeat for each stop in your talk. Recall a bookmark from **Saved views** or select it and choose **Delete view** in Inspect.
+
+Under **Saved views and presenting**, enable **Click molecule to advance views**. During the talk, close Inspect and click the molecule to visit the next saved frame and camera position. Use the fullscreen button where supported. Idle controls fade after three seconds and return on pointer movement or keyboard input.
+
+Web ZIP export stops if a trajectory cannot be included. Check the named file and slide, reconnect or replace the file, then export again.
 
 ### Choose how dragging behaves
 
-In the editor, the molecule's **Orbit / Select** control distinguishes rotating the structure from moving its slide box. In presentation mode the native viewer remains interactive. Use **Reset view** in the properties panel to return to the loaded view.
+In the editor, use **Orbit** to rotate the structure and **Select** to move its slide box. Double-click the molecule or choose **Reset view** to restore the initial view. During a talk, use **Rotate** to start or stop automatic rotation.
 
 **Orthographic** projection preserves apparent scale with depth. **Perspective** provides depth-dependent sizing. Neither changes the underlying coordinates.
 

@@ -457,7 +457,7 @@ def _validate_molecule_upload(uploaded_file):
 
 def _validate_trajectory_upload(uploaded_file, ext):
     """A light check that the file is the trajectory its name says, by the first bytes each format starts with."""
-    head = _uploaded_file_head(uploaded_file, 16)
+    head = _uploaded_file_head(uploaded_file, 44)
     if len(head) < 8:
         return "Uploaded trajectory file is empty"
     if ext in {".xtc", ".trr"}:
@@ -465,10 +465,12 @@ def _validate_trajectory_upload(uploaded_file, ext):
         if int.from_bytes(head[:4], "big") != magic:
             return f"Uploaded file is not a {ext[1:].upper()} trajectory"
     elif ext == ".dcd":
-        if head[4:8] != b"CORD" and head[8:12] != b"CORD":
-            return "Uploaded file is not a DCD trajectory"
-    elif not (head.startswith(b"CDF") or head.startswith(b"\x89HDF")):
-        return "Uploaded file is not a NetCDF trajectory"
+        if head[4:8] != b"CORD" or head[:4] not in ((84).to_bytes(4, "little"), (84).to_bytes(4, "big")):
+            return "Choose a DCD trajectory with 32-bit record markers"
+        if len(head) < 44 or any(head[40:44]):
+            return "Choose a complete DCD trajectory with all atoms in every frame"
+    elif head[:4] not in (b"CDF\x01", b"CDF\x02"):
+        return "Choose classic AMBER NetCDF coordinates (CDF-1 or CDF-2)"
     return None
 
 

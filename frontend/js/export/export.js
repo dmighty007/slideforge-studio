@@ -125,7 +125,13 @@ function sanitizeHtml(html) {
  * Exports the current presentation as a standalone Reveal.js framework in a ZIP file.
  */
 async function exportZip() {
-  const content = await buildViewerBundle();
+  let content;
+  try {
+    content = await buildViewerBundle();
+  } catch (error) {
+    showNotification(error.message || "Could not create the Web ZIP.", "error");
+    return;
+  }
   // Named after the project, like the PowerPoint export.
   const title = document.getElementById("project-title-input")?.value.trim() || "presentation";
   saveAs(content, `${title.replace(/[\\/:*?"<>|]+/g, "-")}.zip`);
@@ -1523,12 +1529,15 @@ async function processStateAssets(originalState) {
     for (const el of slide.elements) {
       // A molecule's binary trajectory goes into the file itself: the exported page cannot reach the app.
       const trajectoryUrl = el.type === "molecule" ? String(el.moleculeTrajectory?.url || "") : "";
-      if (trajectoryUrl && (isBundlableLocalAsset(trajectoryUrl) || trajectoryUrl.startsWith("blob:"))) {
+      if (trajectoryUrl && !trajectoryUrl.startsWith("data:")) {
         try {
           const response = await fetch(new URL(trajectoryUrl, window.location.href).toString());
-          if (response.ok) el.moleculeTrajectory = { ...el.moleculeTrajectory, url: `data:application/octet-stream;base64,${await toBase64(await response.blob())}` };
-        } catch (error) {
-          console.warn("Could not include the trajectory", error);
+          if (!response.ok) throw new Error();
+          const blob = await response.blob();
+          if (!blob.size || blob.type.startsWith("text/html")) throw new Error();
+          el.moleculeTrajectory = { ...el.moleculeTrajectory, url: `data:application/octet-stream;base64,${await toBase64(blob)}` };
+        } catch {
+          throw new Error(`Could not include ${el.moleculeTrajectory.name || "the trajectory"} on slide ${newState.slides.indexOf(slide) + 1}. Reconnect or replace the file and try again.`);
         }
       }
       // Extract local media/molecule content if it's a data URL or app asset URL.
@@ -1563,6 +1572,7 @@ async function processStateAssets(originalState) {
       ) {
         const sourceUrl = new URL(el.content, window.location.href);
         const response = await fetch(sourceUrl.toString());
+        if (!response.ok && el.type === "molecule") throw new Error(`Could not include ${el.moleculeName || "the structure"} on slide ${newState.slides.indexOf(slide) + 1}. Check the file and try again.`);
         if (!response.ok) continue;
 
         const blob = await response.blob();
@@ -2573,6 +2583,11 @@ ${typeof normalizeMoleculeViewState === "function" ? normalizeMoleculeViewState.
 ${typeof normalizeMoleculePlayback === "function" ? normalizeMoleculePlayback.toString() : ""}
 ${typeof _escapeMoleculeHtml === "function" ? _escapeMoleculeHtml.toString() : ""}
 ${typeof _serializeMoleculePayload === "function" ? _serializeMoleculePayload.toString() : ""}
+${indexMoleculeTrajectory.toString()}
+${normalizeMoleculeNotes.toString()}
+${installMoleculeTools.toString()}
+${installMoleculeSync.toString()}
+installMoleculeSync();
 ${typeof _moleculeSrcdocScript === "function" ? _moleculeSrcdocScript.toString() : ""}
 ${typeof buildMoleculeEmbedSrcdoc === "function" ? buildMoleculeEmbedSrcdoc.toString() : ""}
 ${typeof applyMoleculeEmbedSandbox === "function" ? applyMoleculeEmbedSandbox.toString() : ""}
@@ -3183,7 +3198,7 @@ function initViewer(data) {
             slideDom.querySelectorAll('iframe').forEach(iframe => {
                 const src = String(iframe.getAttribute('src') || '');
                 if (iframe.dataset.molecule === 'true') {
-                    iframe.contentWindow?.postMessage({ type: 'pptmaker:molecule:lifecycle', active: isActive }, '*');
+                    iframe.contentWindow?.postMessage({ type: 'pptmaker:molecule:lifecycle', active: isActive, onScreen: slideIndex === activeSlideIndex }, '*');
                 } else if (/youtube(?:-nocookie)?\\.com\\/embed\\//i.test(src)) {
                     const wasActive = iframe.dataset.mediaWasActive === 'true';
                     const shouldAutoplay = iframe.dataset.autoplay === 'true';
