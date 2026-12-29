@@ -501,7 +501,8 @@ class PPTXExporter:
         return bool(parsed and parsed[3] <= 0.01)
 
     def _parse_px(self, value: Any, fallback: float = 100) -> float:
-        match = re.search(r"-?\d+(?:\.\d+)?", str(value or ""))
+        # Not `value or ""`: a slider at 0 is a number the user chose, not a missing one.
+        match = re.search(r"-?\d+(?:\.\d+)?", "" if value is None else str(value))
         if not match:
             return fallback
         try:
@@ -1166,7 +1167,93 @@ class PPTXExporter:
             self._apply_fill(card, styles["backgroundColor"], self.slide_bg_rgb)
             card.line.fill.background()
         pic = slide.shapes.add_picture(img_stream, x, y, width=w, height=h)
+        if isinstance(el.get("altText"), str):
+            description = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "", el["altText"])
+            pic._element.nvPicPr.cNvPr.set("descr", description)
+        # Pictures from before fit and styles existed keep filling their box.
+        gif = img_stream.getbuffer()[:6] in (b"GIF87a", b"GIF89a")
+        if gif or el.get("pictureFit") or el.get("pictureStyle"):
+            self._format_picture_frame(pic, el, w, h)
         self._apply_image_crop_transform(pic, el.get("cropTransform"))
+
+    def _format_picture_frame(self, pic, el, width, height):
+        """Fit, corners and effects as PowerPoint's own, so a picture keeps its pixels and a GIF its frames."""
+        if not el.get("cropTransform") and el.get("pictureFit") in {"fit", "fill"}:
+            sw, sh = pic.image.size
+            scale = (min if el["pictureFit"] == "fit" else max)(width / sw, height / sh)
+            shown_w, shown_h = round(sw * scale), round(sh * scale)
+            if el["pictureFit"] == "fit" and not el.get("pictureStyle"):
+                # Without a visible frame the shape takes the size of the picture inside it. The other way, a negative
+                # crop, is ignored by LibreOffice when the corners are round, and the picture came out stretched.
+                pic.left += (width - shown_w) // 2
+                pic.top += (height - shown_h) // 2
+                pic.width, pic.height = shown_w, shown_h
+                if max(width - shown_w, height - shown_h) > self._px_to_inches_w(2):
+                    return  # the frame's round corners lie in the empty margin
+            else:
+                pic.crop_left = pic.crop_right = (1 - width / shown_w) / 2
+                pic.crop_top = pic.crop_bottom = (1 - height / shown_h) / 2
+        style = el.get("pictureStyle") or {}
+        sp_pr = pic._element.spPr
+        radius = style.get("radius", (el.get("styles") or {}).get("borderRadius", 0))
+        if self._corner_radius_px(radius):
+            geometry = sp_pr.find(qn("a:prstGeom"))
+            if geometry is not None:
+                geometry.set("prst", "roundRect")
+                adjustment = OxmlElement("a:gd")
+                adjustment.set("name", "adj")
+                fraction = (self._corner_radius_px(radius) / 100 if str(radius).endswith("%")
+                            else self._px_to_inches_w(self._corner_radius_px(radius)) / min(width, height))
+                adjustment.set("fmla", f"val {round(100000 * min(0.5, fraction))}")
+                geometry.find(qn("a:avLst")).append(adjustment)
+        border = self._parse_px(style.get("borderWidth"), 0)
+        if border > 0:
+            pic.line.width = self._px_to_inches_w(border)
+            pic.line.color.rgb = self._parse_color(style.get("borderColor"), RGBColor(51, 65, 85))
+            dash = {"dashed": "dash", "dotted": "dot"}.get(style.get("borderLine"))
+            if dash:
+                pattern = OxmlElement("a:prstDash")
+                pattern.set("val", dash)
+                sp_pr.find(qn("a:ln")).append(pattern)
+        effects = OxmlElement("a:effectLst")
+        for name, tag, default_color in [("glow", "glow", "#38bdf8"), ("shadow", "outerShdw", "#172033")]:
+            opacity = self._parse_px(style.get(name + "Opacity"), 0)
+            if opacity <= 0 or style.get(name + "Enabled") is False:
+                continue
+            effect = OxmlElement("a:" + tag)
+            if name == "shadow":
+                effect.set("blurRad", str(self._px_to_inches_w(self._parse_px(style.get("shadowBlur"), 8))))
+                effect.set("dist", str(self._px_to_inches_w(self._parse_px(style.get("shadowDistance"), 6))))
+                effect.set("dir", str(round(self._parse_px(style.get("shadowAngle"), 90) % 360 * 60000)))
+            else:
+                effect.set("rad", str(self._px_to_inches_w(self._parse_px(style.get("glowRadius"), 8))))
+            color = OxmlElement("a:srgbClr")
+            color.set("val", str(self._parse_color(style.get(name + "Color", default_color), RGBColor(0, 0, 0))))
+            alpha = OxmlElement("a:alpha")
+            alpha.set("val", str(round(min(100, opacity) * 1000)))
+            color.append(alpha)
+            effect.append(color)
+            effects.append(effect)
+        if len(effects):
+            sp_pr.append(effects)
+        tilt_x = self._parse_px(style.get("tiltX"), 0)
+        tilt_y = self._parse_px(style.get("tiltY"), 0)
+        if tilt_x or tilt_y:
+            scene = OxmlElement("a:scene3d")
+            camera = OxmlElement("a:camera")
+            camera.set("prst", "perspectiveFront")
+            rotation = OxmlElement("a:rot")
+            rotation.set("lat", str(round(tilt_x % 360 * 60000)))
+            rotation.set("lon", str(round(-tilt_y % 360 * 60000)))
+            rotation.set("rev", "0")
+            camera.append(rotation)
+            scene.append(camera)
+            light = OxmlElement("a:lightRig")
+            light.set("rig", "flat")
+            light.set("dir", "t")
+            scene.append(light)
+            sp_pr.append(scene)
+
 
     # Chart.js chart type -> PowerPoint chart type (bar charts turn sideways with indexAxis "y").
     CHART_TYPES = {

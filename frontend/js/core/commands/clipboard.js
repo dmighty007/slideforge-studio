@@ -109,8 +109,8 @@ function _createClipboardTextElement(text, x = 100, y = 100) {
     };
 }
 
-function _createClipboardImageElement(dataUrl, origWidth, origHeight, x = 100, y = 100) {
-    const placement = _getImageInsertPlacement(origWidth, origHeight, { x, y, center: false });
+function _createClipboardImageElement(dataUrl, origWidth, origHeight, x, y) {
+    const placement = _getImageInsertPlacement(origWidth, origHeight, { x, y, center: x == null || y == null });
     return {
         id: generateId("el"),
         type: "image",
@@ -120,6 +120,7 @@ function _createClipboardImageElement(dataUrl, origWidth, origHeight, x = 100, y
         height: `${placement.height}px`,
         lockAspectRatio: true,
         imageAspectRatio: placement.ratio,
+        pictureFit: "fit",
         content: dataUrl,
         styles: { zIndex: getNextZIndex(), borderRadius: "8px" },
     };
@@ -248,7 +249,7 @@ function _leastOverlapPosition(width, height, bounds, boxes, floor = bounds.slid
 function _getImageInsertPlacement(origWidth, origHeight, { x = 100, y = 100, center = true } = {}) {
     const naturalW = Math.max(1, Number(origWidth) || 400);
     const naturalH = Math.max(1, Number(origHeight) || 300);
-    const ratio = Math.max(0.01, naturalW / naturalH);
+    const ratio = naturalW / naturalH;
     const bounds = _getSlideInsertBounds();
     // On a slide that already has content, insert smaller and beside it rather than on top of it: the largest of a
     // few sizes that fits without covering anything, else the size and spot that cover the least.
@@ -259,7 +260,7 @@ function _getImageInsertPlacement(origWidth, origHeight, { x = 100, y = 100, cen
         const maxW = Math.min(bounds.maxW, bounds.slideW * share);
         const maxH = Math.min(bounds.maxH, bounds.slideH * share, floor - bounds.margin);
         const scale = Math.min(maxW / naturalW, maxH / naturalH, 1);
-        return [Math.max(24, Math.round(naturalW * scale)), Math.max(24, Math.round(naturalH * scale))];
+        return [Math.max(1, Math.round(naturalW * scale)), Math.max(1, Math.round(naturalH * scale))];
     };
     let [width, height] = sizeFor(boxes.length ? 0.55 : 0.72);
     let spot = center ? _leastOverlapPosition(width, height, bounds, boxes, floor) : null;
@@ -291,20 +292,30 @@ function _looksLikeImageSource(text) {
     return /^https?:\/\/.+\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(value);
 }
 
-function _insertClipboardTextAsBestFit(text, x = 100, y = 100) {
+async function _insertClipboardTextAsBestFit(text, x = 100, y = 100) {
     const activeIndex = ensureActiveSlideSync();
     const value = String(text || "").trim();
     if (!value) return false;
 
-    saveStateToUndo();
     if (_looksLikeImageSource(value)) {
-        const imageEl = _createClipboardImageElement(value, 400, 300, x, y);
-        state.slides[activeIndex].elements.push(imageEl);
+        const slide = state.slides[activeIndex];
+        let size;
+        try {
+            size = await _getImageSourceDimensions(value);
+        } catch {
+            setProjectSaveHint?.("Could not load that picture", "danger");
+            return true;
+        }
+        if (state.slides[currentSlideIndex] !== slide) return true;
+        saveStateToUndo();
+        const imageEl = _createClipboardImageElement(value, size.width, size.height);
+        state.slides[activeIndex].elements.push(placeInContentPlaceholder(state.slides[activeIndex], imageEl));
         renderSlidesFromState();
         selectElement(imageEl.id);
         return true;
     }
 
+    saveStateToUndo();
     const textEl = _createClipboardTextElement(value, x, y);
     state.slides[activeIndex].elements.push(textEl);
     renderSlidesFromState();
@@ -368,12 +379,13 @@ async function _copySelectionToSystemClipboard(selectedElements) {
 
 async function _pasteFromSystemClipboard(activeIndex) {
     if (!navigator.clipboard) return false;
+    const slide = state.slides[activeIndex];
 
     if (navigator.clipboard.read && typeof ClipboardItem !== "undefined") {
         try {
             const items = await navigator.clipboard.read();
             for (const item of items) {
-                const imageType = item.types.find(type => type.startsWith("image/"));
+                const imageType = item.types.includes("image/gif") ? "image/gif" : item.types.find(type => type.startsWith("image/"));
                 if (imageType) {
                     const blob = await item.getType(imageType);
                     const dataUrl = await _blobToDataUrl(blob);
@@ -381,15 +393,14 @@ async function _pasteFromSystemClipboard(activeIndex) {
                     try {
                         dimensions = await _getImageSourceDimensions(dataUrl);
                     } catch (_err) {}
+                    if (slide !== state.slides[currentSlideIndex]) return false;
                     const imageEl = _createClipboardImageElement(
                         dataUrl,
                         dimensions.width,
                         dimensions.height,
-                        100,
-                        100,
                     );
                     saveStateToUndo();
-                    state.slides[activeIndex].elements.push(imageEl);
+                    state.slides[activeIndex].elements.push(placeInContentPlaceholder(state.slides[activeIndex], imageEl));
                     renderSlidesFromState();
                     selectElement(imageEl.id);
                     return true;
@@ -571,7 +582,7 @@ async function handlePaste(e) {
         }
         if (incomingText) {
             e.preventDefault();
-            handled = _insertClipboardTextAsBestFit(incomingText, 100, 100);
+            handled = await _insertClipboardTextAsBestFit(incomingText, 100, 100);
         }
     }
 
@@ -582,12 +593,8 @@ async function handlePaste(e) {
             const file = item.getAsFile();
             if (!file) continue;
             try {
-                const { dataUrl, origWidth, origHeight } = await optimizeImageToWebP(file);
-                saveStateToUndo();
-                const imageEl = _createClipboardImageElement(dataUrl, origWidth, origHeight, 100, 100);
-                state.slides[activeIndex].elements.push(imageEl);
-                renderSlidesFromState();
-                selectElement(imageEl.id);
+                e.preventDefault();
+                await insertPictureFile(file);
                 handled = true;
             } catch (err) {
                 console.error("Paste image error:", err);

@@ -51,9 +51,9 @@
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
 
     <!-- App Styles -->
-    <link rel="stylesheet" href="css/base.css?v=20260520" />
+    <link rel="stylesheet" href="css/base.css?v=20261225-picture-details" />
     <link rel="stylesheet" href="css/layout.css?v=20261102-icons" />
-    <link rel="stylesheet" href="css/components.css?v=20261103-landscape-ui" />
+    <link rel="stylesheet" href="css/components.css?v=20261225-picture-details" />
     <link rel="stylesheet" href="css/properties.css?v=20260614-properties-panel-stable" />
     <link rel="stylesheet" href="css/start-screen.css?v=20261110-projects" />
     <link rel="stylesheet" href="css/dark-mode.css?v=20261001-dark" />
@@ -681,6 +681,9 @@
                     <button id="floating-image-edit-drawing" class="floating-text-button hidden" title="Edit drawing (or double-click it)">
                         <i class="fa-solid fa-pen-ruler"></i>
                     </button>
+                    <button id="floating-image-style" class="floating-text-button" title="Picture styles" aria-label="Picture styles">
+                        <i class="fa-solid fa-palette"></i>
+                    </button>
                     <button id="floating-image-crop" class="floating-text-button" title="Crop Image">
                         <i class="fa-solid fa-crop-simple"></i>
                     </button>
@@ -876,7 +879,7 @@
     <div id="timeline-editor-panel" style="display:none;"></div>
 
     <!-- ══════════════════════════════════════════ HIDDEN FILE INPUTS -->
-    <input type="file" id="image-file-upload" accept="image/*" class="hidden" onchange="handleImageFileInsert(event)" />
+    <input type="file" id="image-file-upload" accept="image/*" class="hidden" oncancel="delete this.dataset.targetImageId" onchange="handleImageFileInsert(event)" />
     <input type="file" id="html-file-upload" accept=".html,.htm,text/html" class="hidden" onchange="handleHtmlFileInsert(event)" />
     <input type="file" id="video-file-upload" accept="video/*" class="hidden" onchange="handleVideoFileInsert(event)" />
     <input type="file" id="audio-file-upload" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.weba" class="hidden" onchange="handleAudioFileInsert(event)" />
@@ -1200,7 +1203,7 @@
     <script src="js/embeds/moleculeEmbed.js?v=20261225-trajectory"></script>
     <script src="js/text/textLayout.js?v=20261102-fit"></script>
     <script src="js/text/textSelection.js?v=20260531-text-format"></script>
-    <script src="js/editor/crop.js?v=20260503-crop-margin"></script>
+    <script src="js/editor/crop.js?v=20261225-picture-details"></script>
     <!-- Renderer (classic scripts; order matters, init.js last) -->
     <script src="js/editor/render/structured-editor.js?v=20260929-split"></script>
     <script src="js/editor/render/motion-engine.js?v=20261016-motion"></script>
@@ -1214,8 +1217,9 @@
     <script src="js/editor/render/whiteboard-layer.js?v=20260929-split"></script>
     <script src="js/editor/render/slides.js?v=20261102-caret"></script>
     <script src="js/editor/render/tables.js?v=20261103-merges"></script>
-    <script src="js/editor/render/elements.js?v=20261103-clicklinks"></script>
+    <script src="js/editor/render/elements.js?v=20261225-picture-details"></script>
     <script src="js/editor/render/element-text.js?v=20261102-caret"></script>
+    <script src="js/editor/render/picture-style.js?v=20261225-picture-details"></script>
     <script src="js/editor/render/element-media.js?v=20261102-audio"></script>
     <script src="js/editor/render/pdf.js?v=20260929-split"></script>
     <script src="js/editor/render/init.js?v=20260929-split"></script>
@@ -1229,14 +1233,14 @@
     <script src="js/properties/dom-sync.js?v=20260929-split"></script>
     <script src="js/properties/animation-config.js?v=20260929-split"></script>
     <script src="js/properties/slide-panel.js?v=20260929-split"></script>
-    <script src="js/properties/floating-toolbars.js?v=20260929-split"></script>
-    <script src="js/properties/panel.js?v=20261102-audio"></script>
+    <script src="js/properties/floating-toolbars.js?v=20261225-picture-details"></script>
+    <script src="js/properties/panel.js?v=20261225-picture-details"></script>
     <script src="js/properties/panels/shape.js?v=20260929-split"></script>
     <script src="js/properties/panels/table.js?v=20260929-split"></script>
     <script src="js/properties/panels/connector.js?v=20260929-split"></script>
     <script src="js/properties/panels/video.js?v=20260929-split"></script>
     <script src="js/properties/panels/audio.js?v=20261102"></script>
-    <script src="js/properties/panels/image.js?v=20260929-split"></script>
+    <script src="js/properties/panels/image.js?v=20261225-picture-details"></script>
     <script src="js/properties/panels/html.js?v=20260929-split"></script>
     <script src="js/properties/panels/mermaid.js?v=20260929-split"></script>
     <script src="js/properties/panels/pdf.js?v=20260929-split"></script>
@@ -1248,14 +1252,14 @@
     <script src="js/properties/style.js?v=20260929-split"></script>
     <script src="js/properties/layers.js?v=20261102-audio"></script>
     <script src="js/properties/init.js?v=20260929-split"></script>
-    <script src="js/editor/interact.js?v=20261103-clicklinks"></script>
+    <script src="js/editor/interact.js?v=20261225-picture-details"></script>
     <script src="js/export/equation-image.js?v=20261001"></script>
-    <script src="js/export/export.js?v=20261223-audit"></script>
+    <script src="js/export/export.js?v=20261229-linked-pictures"></script>
     <script type="module" src="js/rendering/export/ExportController.js"></script>
     <script src="js/export/importPictures.js?v=20261103-wmf"></script>
     <script src="js/export/pptxPresetShapes.js?v=20261103-presets"></script>
     <script src="js/export/importOmml.js?v=20261104-omml"></script>
-    <script src="js/export/importPptx.js?v=20261223-audit"></script>
+    <script src="js/export/importPptx.js?v=20261225-picture-details"></script>
     <script src="js/export/importKeynote.js?v=20261223-audit"></script>
     <script src="js/export/importPdfSlides.js?v=20261223-audit"></script>
     <script src="js/editor/components.js"></script>
@@ -1264,9 +1268,9 @@
     <script src="js/core/commands/slides.js?v=20260929-split"></script>
     <script src="js/core/commands/elements.js?v=20260929-split"></script>
     <script src="js/core/commands/ai-cleanup.js?v=20260929-split"></script>
-    <script src="js/core/commands/clipboard.js?v=20260929-split"></script>
+    <script src="js/core/commands/clipboard.js?v=20261225-animated-gif"></script>
     <script src="js/core/commands/drawing.js?v=20261001-excalidraw"></script>
-    <script src="js/core/commands/file-insert.js?v=20261225-import"></script>
+    <script src="js/core/commands/file-insert.js?v=20261225-animated-gif"></script>
     <script src="js/core/commands/slide-background.js?v=20260929-split"></script>
     <script src="js/core/commands/bridge-text.js?v=20260929-split"></script>
     <script src="js/core/commands/bridge-elements.js?v=20260929-split"></script>

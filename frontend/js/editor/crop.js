@@ -4,7 +4,8 @@
  */
 
 class SimpleCrop {
-    constructor(elementId) {
+    constructor(elementId, reposition = false) {
+        this.reposition = reposition;
         this.elementId = elementId;
         this.elData = state.slides[currentSlideIndex].elements.find(e => e.id === elementId);
         if (!this.elData || this.elData.type !== "image") return;
@@ -14,11 +15,14 @@ class SimpleCrop {
 
         // Save full element state for cancellation and undo.
         this.initialElementState = JSON.parse(JSON.stringify(this.elData));
+        this.originalVisibility = this.originalEl.style.visibility;
         this.hasRecordedUndo = false;
+        if (reposition) this.elData = {...this.elData, pictureFit: "fill"};
 
         const img = new Image();
         img.src = this.elData.content;
         const init = () => {
+            if (this.closed || !this.originalEl.isConnected) return;
             this.naturalW = img.naturalWidth || 1000;
             this.naturalH = img.naturalHeight || 1000;
             this.naturalRatio = this.naturalW / this.naturalH;
@@ -74,7 +78,7 @@ class SimpleCrop {
             { id: "rc", css: "right:-6px; top:50%; margin-top:-6px; cursor:ew-resize;" }
         ];
 
-        positions.forEach(p => {
+        if (!this.reposition) positions.forEach(p => {
             const h = document.createElement("div");
             h.className = "crop-simple-handle";
             h.dataset.id = p.id;
@@ -83,10 +87,30 @@ class SimpleCrop {
         });
 
         const hint = document.createElement("div");
-        hint.textContent = "Drag edges to crop. Enter applies, Esc cancels.";
+        hint.textContent = this.elData.pictureFit === "fill" ? "Drag the picture to reposition. Enter applies, Esc cancels." : "Drag edges to crop. Enter applies, Esc cancels.";
+        if (this.reposition) hint.textContent = "Drag or use arrows · Shift for 10 px · Enter applies · Esc cancels";
         hint.style.cssText = "position:absolute;left:0;bottom:-34px;white-space:nowrap;padding:5px 8px;border-radius:6px;background:#0f172a;color:#f8fafc;font:600 12px/1.2 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(15,23,42,0.24);";
         this.cropBox.appendChild(hint);
 
+        if (this.reposition) {
+            this.originalEl.style.visibility = "hidden";
+            this.overlay.style.background = "transparent";
+            this.cropBox.style.boxShadow = "none";
+            this.cropBox.style.border = "0";
+            this.cropBox.style.outline = "2px solid #fbbf24";
+            this.cropBox.style.transform = `rotate(${Number(this.elData.rotation) || 0}deg)`;
+            const dim = document.createElement("img");
+            dim.src = this.elData.content;
+            dim.draggable = false;
+            dim.style.cssText = "position:absolute;max-width:none;max-height:none;pointer-events:none;opacity:.32;margin:0";
+            const inside = dim.cloneNode();
+            inside.style.opacity = "1";
+            const clip = document.createElement("div");
+            clip.style.cssText = "position:absolute;inset:0;overflow:hidden;pointer-events:none";
+            clip.append(inside);
+            this.cropBox.prepend(dim, clip);
+            this.positionImages = [dim, inside];
+        }
         this.overlay.appendChild(this.cropBox);
         const section = document.querySelector(".reveal .slides section.present") || document.getElementById("slides-container");
         section.appendChild(this.overlay);
@@ -105,6 +129,15 @@ class SimpleCrop {
     }
 
     applyPreviewDOM() {
+        if (this.reposition) {
+            const crop = this.elData.cropTransform;
+            for (const img of this.positionImages) {
+                Object.assign(img.style, {left: crop.leftPercent + "%", top: crop.topPercent + "%",
+                    width: crop.widthPercent + "%", height: crop.heightPercent + "%"});
+                img.style.setProperty("margin", "0", "important");
+            }
+            return;
+        }
         const el = document.getElementById(this.elementId);
         if (!el) return;
         el.style.transform = canvasElementTransform(this.elData);
@@ -186,7 +219,7 @@ class SimpleCrop {
     handleMouseDown(e) {
         e.preventDefault();
         e.stopPropagation();
-        if (!this.hasRecordedUndo && window.saveStateToUndo) {
+        if (!this.reposition && !this.hasRecordedUndo && window.saveStateToUndo) {
             window.saveStateToUndo();
             this.hasRecordedUndo = true;
         }
@@ -261,16 +294,27 @@ class SimpleCrop {
             const currentImgH = imgW / this.naturalRatio;
             this.writeCropTransform(w, h, imgW, currentImgH, imgL, imgT);
         } else if (this.isDraggingBox) {
-            this.elData.x = x + dx;
-            this.elData.y = y + dy;
+            if (this.elData.pictureFit === "fill") {
+                this.panPicture(w, h, imgW, imgH, imgL, imgT, dx, dy);
+            } else {
+                this.elData.x = x + dx;
+                this.elData.y = y + dy;
+            }
         }
 
         this.applyPreviewDOM();
         this.updateDOM();
     }
 
+    panPicture(w, h, imgW, imgH, left, top, dx, dy) {
+        const angle = (Number(this.elData.rotation) || 0) * Math.PI / 180;
+        const localX = dx * Math.cos(angle) + dy * Math.sin(angle);
+        const localY = dy * Math.cos(angle) - dx * Math.sin(angle);
+        this.writeCropTransform(w, h, imgW, imgH, left + localX, top + localY);
+    }
+
     handleMouseUp() {
-        if (this.activeHandle || this.isDraggingBox) {
+        if (!this.reposition && (this.activeHandle || this.isDraggingBox)) {
             updateElementState?.(this.elementId, {
                 x: this.elData.x,
                 y: this.elData.y,
@@ -290,7 +334,18 @@ class SimpleCrop {
     // preventDefault too: started from the panel's Crop Image button, which keeps the focus, Enter applied the crop
     // and then pressed the button, which started cropping again (Enter seemed to do nothing).
     handleKeyDown(e) {
-        if (e.key === "Enter") {
+        const arrows = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+        if (this.reposition && Object.hasOwn(arrows, e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const crop = this.elData.cropTransform;
+            const [dx, dy] = arrows[e.key];
+            const step = e.shiftKey ? 10 : 1;
+            this.panPicture(this.width, this.height, this.width * crop.widthPercent / 100,
+                this.height * crop.heightPercent / 100, this.width * crop.leftPercent / 100,
+                this.height * crop.topPercent / 100, step * dx, step * dy);
+            this.applyPreviewDOM();
+        } else if (e.key === "Enter") {
             e.preventDefault();
             e.stopPropagation();
             this.confirm();
@@ -302,6 +357,12 @@ class SimpleCrop {
     }
 
     confirm() {
+        if (this.reposition && this.originalEl.isConnected && this.elData.cropTransform) {
+            saveStateToUndo();
+            updateElementState(this.elementId, {pictureFit: "fill", cropTransform: this.elData.cropTransform,
+                heightSetManually: true, imageAspectRatio: this.width / this.height});
+            schedulePresentationAutosave();
+        }
         this.cleanup();
         if (window.renderSlidesFromState) window.renderSlidesFromState();
         if (window.updateGroupBound) window.updateGroupBound();
@@ -312,7 +373,7 @@ class SimpleCrop {
         this.cleanup();
         const slide = state.slides[currentSlideIndex];
         const elementIndex = slide?.elements?.findIndex(e => e.id === this.elementId) ?? -1;
-        if (elementIndex >= 0) {
+        if (!this.reposition && elementIndex >= 0) {
             slide.elements[elementIndex] = JSON.parse(JSON.stringify(this.initialElementState));
             this.elData = slide.elements[elementIndex];
         }
@@ -322,6 +383,8 @@ class SimpleCrop {
     }
 
     cleanup() {
+        this.closed = true;
+        if (this.reposition) this.originalEl.style.visibility = this.originalVisibility;
         if (this.overlay && this.overlay.parentNode) {
             this.overlay.parentNode.removeChild(this.overlay);
         }
@@ -332,7 +395,7 @@ class SimpleCrop {
     }
 }
 
-window.enterCropMode = function(id) {
+window.enterCropMode = function(id, reposition = false) {
     if (window._activeCropSession) window._activeCropSession.confirm();
-    window._activeCropSession = new SimpleCrop(id);
+    window._activeCropSession = new SimpleCrop(id, reposition);
 };

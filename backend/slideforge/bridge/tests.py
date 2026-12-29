@@ -738,6 +738,36 @@ class PPTXExportMediaTests(TestCase):
         self.assertEqual(len(pictures), 1)
         self.assertEqual(pictures[0].image.content_type, "image/png")
 
+    def test_picture_effects_set_to_zero_stay_zero(self):
+        slide = self._export([{
+            "type": "image", "content": self._data_url("GIF", "image/gif"), "x": 0, "y": 0, "width": "400px", "height": "300px",
+            "pictureStyle": {"shadowOpacity": 50, "shadowBlur": 0, "shadowDistance": 0, "shadowAngle": 0,
+                             "glowOpacity": 50, "glowRadius": 0},
+        }])
+        a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        shadow = next(slide._element.iter(f"{a}outerShdw"))
+        self.assertEqual([shadow.get(key) for key in ("blurRad", "dist", "dir")], ["0", "0", "0"])
+        self.assertEqual(next(slide._element.iter(f"{a}glow")).get("rad"), "0")
+
+    def test_fitted_photo_keeps_its_pixels_and_proportions(self):
+        photo = {"type": "image", "content": self._data_url("JPEG", "image/jpeg"), "x": 0, "y": 0,
+                 "width": "400px", "height": "150px", "styles": {"borderRadius": "15px"}}
+        slide = self._export([{**photo, "pictureFit": "fit"}, {**photo, "pictureFit": "fill"}, photo])
+        fit, fill, stretched = [shape for shape in slide.shapes if shape.shape_type == 13]
+        for picture in (fit, fill, stretched):
+            self.assertEqual(picture.image.size, (40, 30))
+        # 4:3 in an 8:3 frame: half the frame's width when fitted, half the photo's height when filling.
+        self.assertEqual((fit.crop_left, fit.crop_top), (0, 0))
+        self.assertAlmostEqual(fit.width / stretched.width, 0.5, places=3)
+        self.assertEqual(fit.height, stretched.height)
+        self.assertAlmostEqual(fit.left / stretched.width, 0.25, places=3)
+        self.assertAlmostEqual(fill.crop_top, 0.25, places=3)
+        self.assertAlmostEqual(fill.crop_bottom, 0.25, places=3)
+        self.assertAlmostEqual(fill.crop_left, 0, places=3)
+        self.assertEqual((stretched.crop_left, stretched.crop_top), (0, 0))
+        geometry = fill._element.spPr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom")
+        self.assertEqual(geometry.get("prst"), "roundRect")
+
     def test_svg_picture_is_embedded(self):
         import base64
 

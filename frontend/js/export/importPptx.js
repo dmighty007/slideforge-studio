@@ -2057,6 +2057,7 @@ async function _pptxPictureElement(pkg, pic, rels, box, zIndex, pictureFill = nu
     return {
         id: generateId("el"),
         type: "image",
+        altText: _pptxFirst(pic, "p:cNvPr")?.getAttribute("descr") || "",
         content: url,
         x: box.x,
         y: box.y,

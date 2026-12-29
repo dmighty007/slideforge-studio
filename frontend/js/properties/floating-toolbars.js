@@ -604,6 +604,15 @@ function _bindFloatingImageToolbar(data, toolbar) {
 
   // A drawing is edited in Excalidraw rather than cropped or rounded.
   const isDrawing = Boolean(data.excalidraw);
+  const styleButton = document.getElementById("floating-image-style");
+  if (styleButton) {
+    styleButton.classList.toggle("hidden", isDrawing);
+    styleButton.onclick = () => {
+      setPropertiesPanelVisible(true);
+      document.querySelector('[data-properties-tab="style"]')?.click();
+      requestAnimationFrame(() => document.querySelector(".picture-gallery")?.scrollIntoView({block: "nearest"}));
+    };
+  }
   const label = document.getElementById("floating-image-label");
   if (label) label.textContent = isDrawing ? "Drawing" : "Image";
   const editDrawingBtn = document.getElementById("floating-image-edit-drawing");
@@ -639,14 +648,21 @@ function _bindFloatingImageToolbar(data, toolbar) {
 
   if (radiusSelect) {
     if (!isControlBeingEdited(radiusSelect)) {
-      const radius = String(data.styles.borderRadius || "0");
+      const corners = data.pictureStyle?.radius ?? data.styles.borderRadius ?? "0";
+      const radius = typeof corners === "number" ? corners + "px" : String(corners);
       radiusSelect.value = /^0(px)?$/.test(radius) ? "0" : radius;
     }
     radiusSelect.onchange = (e) => {
+      saveStateToUndo();
       updateElementStyleState(data.id, { borderRadius: e.target.value });
       data.styles.borderRadius = e.target.value;
       if (dom) dom.style.borderRadius = e.target.value;
-      saveStateToUndo();
+      if (data.pictureStyle) {
+        data.pictureStyle = {...data.pictureStyle, radius: e.target.value};
+        updateElementState(data.id, {pictureStyle:data.pictureStyle});
+        dom?.querySelector(":scope > .picture-artwork")?.replaceWith(pictureArtwork(data));
+        buildPropertiesPanel();
+      }
       if (window.refreshPreviews) refreshPreviews();
     };
   }

@@ -180,6 +180,7 @@ function _normalizeRenderCropTransform(elData) {
 }
 
 function _createImageContentNode(elData, { interactive = false } = {}) {
+  if (elData.pictureStyle) return pictureArtwork(elData);
   const crop = _normalizeRenderCropTransform(elData);
   if (crop) {
     const wrapper = document.createElement("div");
@@ -188,6 +189,7 @@ function _createImageContentNode(elData, { interactive = false } = {}) {
     wrapper.style.position = "relative";
 
     const img = document.createElement("img");
+    img.alt = elData.altText || "";
     img.src = elData.content;
     img.className = "pointer-events-none";
     img.draggable = false;
@@ -207,7 +209,9 @@ function _createImageContentNode(elData, { interactive = false } = {}) {
   }
 
   const img = document.createElement("img");
+  img.alt = elData.altText || "";
   img.src = elData.content;
+  if (elData.pictureFit) img.style.objectFit = elData.pictureFit === "fill" ? "cover" : "contain";
   img.className = interactive
     ? "w-full h-full object-cover rounded-[inherit] pointer-events-none"
     : "w-full h-full object-cover rounded-[inherit]";

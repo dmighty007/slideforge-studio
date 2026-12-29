@@ -169,6 +169,9 @@ function compileImage(element = {}) {
         ...baseNode(element),
         type: "image",
         src: element.content || "",
+        altText: element.altText || "",
+        pictureStyle: clone(element.pictureStyle || null),
+        pictureFit: element.pictureFit,
         cropTransform: clone(element.cropTransform || null),
         exportPolicy: "raster",
     };
