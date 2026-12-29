@@ -735,6 +735,16 @@ function exportFileName(extension) {
   return `${title.replace(/[\\/:*?"<>|]+/g, "-")}.${extension}`;
 }
 
+// Pictures the running export could not read, named in its closing message.
+const picturesLeftOut = new Set();
+
+function showExportDone(message) {
+  const count = picturesLeftOut.size;
+  if (!count) return setProjectSaveHint?.(message, "success");
+  const pictures = count === 1 ? "1 picture could not be read and was" : `${count} pictures could not be read and were`;
+  setProjectSaveHint?.(`${message} ${pictures} left out. Insert the file instead of its web address.`, "warn");
+}
+
 // The slide as a picture, for PDF and PNG export.
 async function captureSlideCanvas(slide, page, scale) {
   // html2canvas finds each font's baseline with a small image it adds to this page's <body> for a moment. The
@@ -755,6 +765,30 @@ async function captureSlideCanvas(slide, page, scale) {
       height: page.height,
       windowWidth: page.width,
       windowHeight: page.height,
+      // html2canvas clips overflow on inline SVG and stretches images fitted with object-fit.
+      // Put the padded picture in the capture clone at the same offset from the frame.
+      onclone: async (_doc, capturedSlide) => {
+        const elements = state.slides[currentSlideIndex]?.elements || [];
+        for (const host of capturedSlide.querySelectorAll('.canvas-element[data-type="image"]')) {
+          const el = elements.find(item => item.id === host.id);
+          if (!el || (!el.pictureStyle && !el.pictureFit)) continue;
+          let raster;
+          try {
+            raster = await rasterizeFramedPicture(el, scale);
+          } catch (error) {
+            // One unreadable picture must not stop the export of the whole deck.
+            console.warn("Picture left out of the export:", error);
+            picturesLeftOut.add(el.content);
+            continue;
+          }
+          const image = _doc.createElement("img");
+          image.src = raster.content;
+          Object.assign(image.style, {position:"absolute", left:raster.x+"px", top:raster.y+"px",
+            width:raster.width, height:raster.height, borderRadius:"0", maxWidth:"none", maxHeight:"none"});
+          host.replaceChildren(image);
+          await image.decode();
+        }
+      },
       // As presented: a sound hidden while presenting is not on the page, nor the editor's badges on a sound.
       ignoreElements: (node) => node.classList?.contains("sf-audio-hidden-in-show") || node.classList?.contains("sf-audio__flags"),
     });
@@ -891,6 +925,7 @@ async function exportPDF() {
   const originalIndex = currentSlideIndex;
 
   try {
+    picturesLeftOut.clear();
     setProjectSaveHint?.("Generating PDF...", "success");
 
     await withUnzoomedSlides(async () => {
@@ -940,7 +975,7 @@ async function exportPDF() {
     });
 
     pdf.save(exportFileName("pdf"));
-    setProjectSaveHint?.("PDF Exported!", "success");
+    showExportDone("PDF Exported!");
   } catch (err) {
     console.error(err);
     setProjectSaveHint?.(err?.message || "PDF export failed", "danger");
@@ -955,6 +990,7 @@ async function exportPDF() {
 
 async function exportPNG() {
   try {
+    picturesLeftOut.clear();
     setProjectSaveHint?.("Generating Image...", "success");
     const page = getExportPageSetup();
     const slide = getActiveExportSlideElement();
@@ -1012,7 +1048,7 @@ async function exportPNG() {
     link.href = canvas.toDataURL("image/png");
     link.click();
 
-    setProjectSaveHint?.("PNG Exported!", "success");
+    showExportDone("PNG Exported!");
   } catch (err) {
     console.error(err);
     setProjectSaveHint?.(err?.message || "Image export failed", "danger");
@@ -1100,6 +1136,89 @@ async function _svgPictureText(content) {
   return /<svg[\s>]/i.test(svgText) ? svgText : null;
 }
 
+function _isOtherSitePicture(content) {
+  try {
+    const url = new URL(content, location.href);
+    return /^https?:$/.test(url.protocol) && url.origin !== location.origin;
+  } catch {
+    return false;
+  }
+}
+
+// A picture as a data: URL. The page's Content-Security-Policy lets fetch read this app's own files only, so a
+// picture on another site is loaded as an <img> and redrawn, which works when that site allows it (CORS).
+async function _pictureAsDataUrl(content) {
+  if (content.startsWith("data:")) return content;
+  if (!_isOtherSitePicture(content)) {
+    const response = await fetch(content);
+    if (!response.ok) throw new Error("Could not load picture for export");
+    const blob = await response.blob();
+    // An address without a file extension may still be a GIF: go by its first bytes.
+    const gif = /^GIF8[79]a$/.test(await blob.slice(0, 6).text());
+    return _blobToDataUrl(gif ? blob.slice(0, blob.size, "image/gif") : blob);
+  }
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.src = content;
+  let timer;
+  const tooSlow = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("Picture took too long to load")), 15000);
+  });
+  await Promise.race([image.decode(), tooSlow]).finally(() => clearTimeout(timer));
+  const width = image.naturalWidth || 1024;
+  const height = image.naturalHeight || 768;
+  const ratio = Math.min(1, 8192 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * ratio));
+  canvas.height = Math.max(1, Math.round(height * ratio));
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png");
+}
+
+// A padded picture for raster captures and PowerPoint. The editable project keeps its original frame.
+async function rasterizeFramedPicture(el, scale = 2, includeSurface = false) {
+  const content = await _pictureAsDataUrl(el.content);
+  const art = pictureArtwork({...el, content}, {padding: true});
+  if (includeSurface && CSS.supports("color", el.styles?.backgroundColor || "")) {
+    const surface = document.createElementNS(art.namespaceURI, "rect");
+    surface.setAttribute("width", parseFloat(el.width));
+    surface.setAttribute("height", parseFloat(el.height));
+    surface.setAttribute("fill", el.styles.backgroundColor);
+    art.prepend(surface);
+  }
+  const {x, y, width, height} = art.viewBox.baseVal;
+  const svg = new XMLSerializer().serializeToString(art);
+  const image = new Image();
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  const ratio = Math.min(scale, 4096 / Math.max(width, height));
+  canvas.width = Math.max(1, Math.round(width * ratio));
+  canvas.height = Math.max(1, Math.round(height * ratio));
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return {content: canvas.toDataURL("image/png"), x, y, width: width + "px", height: height + "px"};
+}
+
+async function preparePictureForPowerPoint(el) {
+  el.content = await _pictureAsDataUrl(el.content);
+  const svg = _isSvgPicture(el.content);
+  // The server fits GIFs and unstyled pictures with PowerPoint's own crop, which keeps every frame and pixel.
+  if (/^data:image\/gif[;,]/i.test(el.content) || (!el.pictureStyle && !svg)) return;
+  // A styled picture is drawn with its effects, at no less than its own resolution (up to the 4096 px limit).
+  let scale = 2;
+  if (!svg) {
+    const source = await _getImageSourceDimensions(el.content);
+    const crop = el.cropTransform;
+    scale = Math.max(scale, source.width / (parseFloat(el.width) * (crop?.widthPercent || 100) / 100),
+      source.height / (parseFloat(el.height) * (crop?.heightPercent || 100) / 100));
+  }
+  if (!Number.isFinite(scale)) scale = 2;
+  const raster = await rasterizeFramedPicture(el, scale, true);
+  el.styles = {...el.styles, backgroundColor: "transparent"};
+  Object.assign(el, raster, {x: Number(el.x) + raster.x, y: Number(el.y) + raster.y,
+    cropTransform: null, pictureStyle: null, pictureFit: null});
+}
+
 // SVG pictures likewise: the server turned them into PNGs with CairoSVG, which needs the Cairo library (usually
 // missing on Windows and macOS, where the picture was dropped from the PowerPoint file). A picture fills its box, so
 // the PNG is drawn stretched to it, at twice its size as the server did. SVG slide backgrounds too, at the slide's
@@ -1118,6 +1237,16 @@ async function replaceSvgPicturesWithPng(exportState) {
     }
     for (const el of slide.elements || []) {
       const content = typeof el?.content === "string" ? el.content : "";
+      const linkedGif = !content.startsWith("data:") && /\.gif(?:[?#]|$)/i.test(content);
+      if (el?.type === "image" && (el.pictureStyle || el.pictureFit || linkedGif || _isOtherSitePicture(content))) {
+        try {
+          await preparePictureForPowerPoint(el);
+        } catch (error) {
+          console.warn("Picture left as it is for the server:", error);
+          if (!content.startsWith("data:")) picturesLeftOut.add(content);
+        }
+        continue;
+      }
       if (el?.type !== "image" || !_isSvgPicture(content)) continue;
       try {
         const svgText = await _svgPictureText(content);
@@ -1215,6 +1344,7 @@ function replaceIconsWithPictures(exportState) {
 
 async function exportPPTX() {
   try {
+    picturesLeftOut.clear();
     setProjectSaveHint?.("Generating PowerPoint...", "success");
     if (typeof syncMoleculeViewStatesFromDom === "function") {
       await syncMoleculeViewStatesFromDom();
@@ -1284,7 +1414,7 @@ async function exportPPTX() {
 
     const blob = await response.blob();
     saveAs(blob, filename);
-    setProjectSaveHint?.("PPTX Exported!", "success");
+    showExportDone("PPTX Exported!");
   } catch (err) {
     console.error(err);
     setProjectSaveHint?.(err?.message || "PPTX export failed", "danger");
@@ -2319,6 +2449,7 @@ body {
 function generateViewerJs(moleculeScriptUrl = null) {
   return `
 ${sanitizeHtml.toString()}
+${pictureArtwork.toString()}
 ${typeof _audioCardNode === "function" ? _audioCardNode.toString() : ""}
 ${typeof _audioTimeLabel === "function" ? _audioTimeLabel.toString() : ""}
 ${typeof _parseShapePolygonPoints === "function" ? _parseShapePolygonPoints.toString() : ""}
@@ -2445,6 +2576,8 @@ ${typeof buildMoleculeEmbedSrcdoc === "function" ? buildMoleculeEmbedSrcdoc.toSt
 ${typeof applyMoleculeEmbedSandbox === "function" ? applyMoleculeEmbedSandbox.toString() : ""}
 ${typeof syncMoleculeRenderScales === "function" ? syncMoleculeRenderScales.toString() : ""}
 ${typeof watchMoleculeRenderScales === "function" ? watchMoleculeRenderScales.toString() : ""}
+const _moleculeDataBridges = new Map();
+${typeof _sweepDetachedMoleculeBridges === "function" ? _sweepDetachedMoleculeBridges.toString() : ""}
 ${typeof attachMoleculeDataBridge === "function" ? attachMoleculeDataBridge.toString() : ""}
 
 function normalizeImageCropTransform(crop) {
@@ -3513,13 +3646,20 @@ function createViewerElement(elData, mediaOptions = {}) {
         scroll.appendChild(table);
         shell.appendChild(scroll);
         el.appendChild(shell);
+    } else if (elData.type === 'image' && elData.pictureStyle) {
+        const art = pictureArtwork(elData);
+        Object.assign(art.style, {position:'absolute', inset:'0', width:'100%', height:'100%'});
+        el.style.overflow = 'visible';
+        el.appendChild(art);
     } else if (elData.type === 'image' && elData.diagramSvg) {
         // A Branch Reveal flowchart, kept as a drawing so its steps can come in one by one (getBulletSteps).
         const host = document.createElement('div');
         host.className = 'mermaid-svg-host';
         host.innerHTML = elData.diagramSvg;
+        if (elData.altText) { host.setAttribute('role', 'img'); host.setAttribute('aria-label', elData.altText); }
         if (!host.querySelector('svg')) {
             const img = document.createElement('img');
+            img.alt = elData.altText || "";
             img.src = elData.content;
             img.className = 'media-fill rounded-inherit';
             host.appendChild(img);
@@ -3531,6 +3671,7 @@ function createViewerElement(elData, mediaOptions = {}) {
             const wrapper = document.createElement("div");
             wrapper.style.cssText = "width:100%; height:100%; border-radius:inherit; overflow:hidden; position:relative;";
             const img = document.createElement("img");
+            img.alt = elData.altText || "";
             img.src = elData.content;
             img.style.cssText = "position:absolute; display:block; margin:0!important; max-width:none; max-height:none; object-fit:fill; " +
                                "left:" + crop.leftPercent + "%; " +
@@ -3541,9 +3682,10 @@ function createViewerElement(elData, mediaOptions = {}) {
             el.appendChild(wrapper);
         } else {
             const img = document.createElement('img');
+            img.alt = elData.altText || "";
             img.src = elData.content;
             img.className = 'media-fill rounded-inherit';
-            img.style.objectFit = 'fill';
+            img.style.objectFit = elData.pictureFit === 'fit' ? 'contain' : elData.pictureFit === 'fill' ? 'cover' : 'fill';
             el.appendChild(img);
         }
     } else if (elData.type === 'video') {

@@ -1,5 +1,16 @@
 // Commands: inserting files (images, video, PDF, HTML, molecules) and uploading assets.
 
+async function readPictureFile(file) {
+    // Canvas can only draw a still. Keep the encoded GIF so the browser owns frame timing and looping.
+    const header = await file.slice(0, 6).text();
+    if (header === "GIF87a" || header === "GIF89a") {
+        const dataUrl = await _blobToDataUrl(file.slice(0, file.size, "image/gif"));
+        const {width, height} = await _getImageSourceDimensions(dataUrl);
+        return {dataUrl, origWidth: width, origHeight: height};
+    }
+    return optimizeImageToWebP(file);
+}
+
 async function optimizeImageToWebP(file, maxWidth = 3840, maxHeight = 2160, quality = 0.9) {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);
@@ -14,10 +25,10 @@ async function optimizeImageToWebP(file, maxWidth = 3840, maxHeight = 2160, qual
                 height = height * ratio;
             }
             const canvas = document.createElement("canvas");
-            canvas.width = width;
-            canvas.height = height;
+            canvas.width = Math.max(1, Math.round(width));
+            canvas.height = Math.max(1, Math.round(height));
             const ctx = canvas.getContext("2d");
-            ctx.drawImage(img, 0, 0, width, height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             resolve({
                 dataUrl: canvas.toDataURL("image/webp", quality),
                 origWidth: img.width,
@@ -37,58 +48,84 @@ async function handleImageFileInsert(event) {
     const targetImageId = event.target.dataset?.targetImageId || "";
     if (event.target.dataset) delete event.target.dataset.targetImageId;
     event.target.value = "";
+    return insertPictureFile(file, {targetImageId});
+}
+
+function replacementPictureFields(data, content) {
+    return {
+        content,
+        pictureFit: data.pictureFit === "fill" ? "fill" : "fit",
+        cropTransform: null,
+        diagramSvg: null,
+        heightSetManually: true,
+        imageAspectRatio: (parseFloat(data.width) || 1) / (parseFloat(data.height) || 1),
+    };
+}
+
+async function insertPictureFile(file, { targetImageId = "", point } = {}) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    if (!file.type.startsWith("image/") && !/\.gif$/i.test(file.name || "")) {
         setProjectSaveHint?.("Please choose a valid image file", "danger");
         return;
     }
-
+    const slide = state.slides[ensureActiveSlideSync()];
     try {
-        const { dataUrl, origWidth, origHeight } = await optimizeImageToWebP(file);
-        const activeIndex = ensureActiveSlideSync();
-        const slide = state.slides[activeIndex];
-        const existingImage = targetImageId
-            ? slide?.elements?.find(el => el.id === targetImageId && el.type === "image")
-            : null;
+        const { dataUrl, origWidth, origHeight } = await readPictureFile(file);
+        if (!slide || slide !== state.slides[currentSlideIndex]) return;
+        const target = slide.elements.find(el => el.id === targetImageId && el.type === "image");
+        if (targetImageId && (!target || target.locked || target.excalidraw)) return;
         saveStateToUndo();
-        const id = existingImage?.id || generateId("el");
-        const placement = _getImageInsertPlacement(origWidth, origHeight, { center: true });
-        const imageAspectRatio = placement.ratio;
-        const width = existingImage ? parseFloat(existingImage.width) || placement.width : placement.width;
-        const height = existingImage
-            ? existingImage.lockAspectRatio !== false
-                ? Math.round(width / imageAspectRatio)
-                : parseFloat(existingImage.height) || placement.height
-            : placement.height;
-        const nextImageData = {
-            id,
-            type: "image",
-            x: existingImage?.x ?? placement.x,
-            y: existingImage?.y ?? placement.y,
-            width: `${Math.round(width)}px`,
-            height: `${Math.round(height)}px`,
-            lockAspectRatio: existingImage?.lockAspectRatio ?? true,
-            imageAspectRatio,
-            content: dataUrl,
-            styles: {
-                ...(existingImage?.styles || {}),
-                zIndex: existingImage?.styles?.zIndex ?? getNextZIndex(),
-                borderRadius: existingImage?.styles?.borderRadius ?? "8px",
-            },
-            ...(existingImage ? { heightSetManually: true } : {}),
-        };
-        if (existingImage) {
-            Object.assign(existingImage, nextImageData);
+        let picture = target;
+        if (picture) {
+            Object.assign(picture, replacementPictureFields(picture, dataUrl));
         } else {
-            state.slides[activeIndex].elements.push(placeInContentPlaceholder(state.slides[activeIndex], nextImageData));
+            picture = _createClipboardImageElement(dataUrl, origWidth, origHeight, point?.x, point?.y);
+            slide.elements.push(point ? picture : placeInContentPlaceholder(slide, picture));
         }
         renderSlidesFromState();
-        selectElement(id);
+        selectElement(picture.id);
     } catch (err) {
         console.error("Image insert error:", err);
         setProjectSaveHint?.("Failed to process image", "danger");
     }
 }
+
+function pictureDropContext(event) {
+    const section = event.target.closest?.("#slides-container section.present");
+    if (!section || document.body.classList.contains("play-mode-active")) return null;
+    const files = Array.from(event.dataTransfer?.items || []);
+    if (!files.some(item => item.kind === "file" && item.type.startsWith("image/"))) return null;
+    const element = event.target.closest(".canvas-element");
+    const target = state.slides[currentSlideIndex]?.elements.find(el => el.id === element?.id);
+    return {section, target: target?.type === "image" && !target.locked && !target.excalidraw ? element : null};
+}
+
+document.addEventListener("dragover", event => {
+    const context = pictureDropContext(event);
+    const previous = document.querySelector(".picture-drop-target");
+    if (previous !== context?.target) previous?.classList.remove("picture-drop-target");
+    if (!context) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    context.target?.classList.add("picture-drop-target");
+});
+document.addEventListener("dragleave", event => {
+    const target = event.target.closest?.(".picture-drop-target");
+    if (target && !target.contains(event.relatedTarget)) target.classList.remove("picture-drop-target");
+});
+document.addEventListener("drop", event => {
+    const context = pictureDropContext(event);
+    document.querySelector(".picture-drop-target")?.classList.remove("picture-drop-target");
+    if (!context) return;
+    event.preventDefault();
+    const rect = context.section.getBoundingClientRect();
+    const point = {
+        x: (event.clientX - rect.left) * context.section.offsetWidth / rect.width,
+        y: (event.clientY - rect.top) * context.section.offsetHeight / rect.height,
+    };
+    const file = Array.from(event.dataTransfer.files).find(item => item.type.startsWith("image/"));
+    insertPictureFile(file, { targetImageId: context.target?.id, point });
+});
 
 function handleVideoFileInsert(event) {
     const file = event.target.files?.[0];

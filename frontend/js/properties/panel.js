@@ -129,6 +129,7 @@ const PROPERTY_PANEL_TABS = [
       "Table Text",
       "Table Style",
       "Chart Style",
+      "Picture Style",
       "Shape",
       "Connector",
       "Appearance",
@@ -278,6 +279,7 @@ function syncPanelGeometryFields() {
     const next = String(Math.round(value));
     if (input.value !== next) input.value = next;
   };
+  if (el.type === "image") showPictureResolution(document.getElementById("prop-picture-resolution"), el);
   set("prop-geom-x", Number(el.x));
   set("prop-geom-y", Number(el.y));
   set("prop-geom-w", parseFloat(el.width));
@@ -889,6 +891,9 @@ function buildMultiSelectionPanel(panel) {
       state.slides[currentSlideIndex].elements.find((e) => e.id === id),
     )
     .filter(Boolean);
+  if (elements.length > 1 && elements.every(el => el.type === "image" && !el.excalidraw && !el.locked)) {
+    buildPictureStylePanel(panel, elements[0], elements);
+  }
   const allShapes = elements.every((e) => e.type === "shape");
   const allText = elements.every((e) => e.type === "text");
   const textElements = elements.filter((e) => e.type === "text");

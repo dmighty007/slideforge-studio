@@ -427,7 +427,7 @@ body.entry-gate-active .entry-hero {
 
 /* Exported images show the slide only, not the editor's frame around it. */
 body.exporting-slides .presentation-slide {
-    border-color: transparent !important;
+    border: 0 !important;
     box-shadow: none !important;
     border-radius: 0 !important;
 }

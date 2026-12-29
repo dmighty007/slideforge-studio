@@ -390,11 +390,20 @@ function renderInlineSvgPicture(node = {}) {
 function renderImage(node = {}) {
     const b = node.bounds || {};
     if (!node.src) return renderPlaceholder(node, node.pluginId ? `Plugin: ${node.pluginId}` : "Image");
+    if (node.pictureStyle || node.pictureFit) {
+        const art = pictureArtwork({...b, styles: node.style, content: node.src, altText: node.altText, cropTransform: node.cropTransform,
+            pictureFit: node.pictureFit, pictureStyle: node.pictureStyle}, {prefix: "pic-" + String(node.id).replace(/[^a-zA-Z0-9_-]/g, "_")});
+        art.setAttribute("x", b.x);
+        art.setAttribute("y", b.y);
+        return `<g ${attrsToString({"data-node-id":node.id, opacity:node.opacity, transform:transformAttr(node).trim() || undefined})}>${new XMLSerializer().serializeToString(art)}</g>`;
+    }
     const inline = renderInlineSvgPicture(node);
     if (inline) return inline;
     return `<image ${attrsToString({
         "data-node-id": node.id,
         href: node.src,
+        "aria-label": node.altText || undefined,
+        role: node.altText ? "img" : undefined,
         x: b.x,
         y: b.y,
         width: b.width,

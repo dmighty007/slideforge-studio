@@ -418,6 +418,9 @@ function _setupElementInteract() {
         end(event) {
           document.body.classList.remove("sf-moving-element");
           const canvasTarget = getInteractCanvasTarget(event?.target);
+          const picture = state.slides[currentSlideIndex]?.elements.find(item => item.id === canvasTarget?.id);
+          if (picture?.type === "image") syncPanelGeometryFields();
+          if (picture?.pictureStyle) canvasTarget.querySelector(":scope > .picture-artwork")?.replaceWith(pictureArtwork(picture));
           if (canvasTarget?._resizingWhileEditingText) {
             delete canvasTarget._resizingWhileEditingText;
             endFormattingInteraction?.();

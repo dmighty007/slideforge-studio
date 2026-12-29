@@ -371,6 +371,278 @@ async function test(name, fn) {
         await page.close();
     });
 
+    await test("animated GIFs play after insertion and styling and survive HTML and PowerPoint export", async () => {
+        const {page} = await openFreshEditor(context);
+        // Red for 150 ms, blue for 220 ms, looping. Comparing the original bytes checks timing and looping too.
+        const gif = "R0lGODlhGAAQAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADwAAACwAAAAAGAAQAAAIIgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatxoMCAAIfkEARYAAQAsAAAAABgAEACBAAD/AAAAAAAAAAAACCIAAQgcSLCgwYMIEypcyLChw4cQI0qcSLGixYsYM2rcaDAgADs=";
+        await page.locator("#image-file-upload").setInputFiles({name: "loop.gif", mimeType: "image/gif", buffer: Buffer.from(gif, "base64")});
+        await page.waitForFunction(gif => state.slides[currentSlideIndex].elements.some(el => el.content === "data:image/gif;base64," + gif), gif);
+        const id = await page.evaluate(() => {
+            const id = state.selectedIds[0];
+            updateElementState(id, {x: 260, y: 180, width: "160px", height: "100px", heightSetManually: true,
+                pictureStyle: {borderWidth: 3, shadowOpacity: 60, tiltY: 9}});
+            renderSlidesFromState();
+            return id;
+        });
+        async function checkPlayback(tab) {
+            const picture = tab.locator('[id="' + id + '"]').first();
+            const colors = new Set();
+            for (let i = 0; i < 18 && colors.size < 2; i++) {
+                const png = await picture.screenshot();
+                const color = await tab.evaluate(async data => {
+                    const img = new Image();
+                    img.src = "data:image/png;base64," + data;
+                    await img.decode();
+                    const ctx = document.createElement("canvas").getContext("2d");
+                    ctx.drawImage(img, Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1, 0, 0, 1, 1);
+                    const [r,g,b] = ctx.getImageData(0,0,1,1).data;
+                    return r > 200 && g < 40 && b < 40 ? "red" : b > 200 && g < 40 && r < 40 ? "blue" : null;
+                }, png.toString("base64"));
+                if (color) colors.add(color);
+                await tab.waitForTimeout(65);
+            }
+            assert(colors.size === 2, "Both GIF frames must appear on screen");
+        }
+        await checkPlayback(page);
+        await page.evaluate(() => togglePlayMode());
+        await checkPlayback(page);
+        await page.evaluate(() => togglePlayMode());
+        const files = await page.evaluate(async () => {
+            const zip = await JSZip.loadAsync(await buildViewerBundle({includeVendor: false}));
+            const files = {};
+            for (const [name, file] of Object.entries(zip.files)) if (!file.dir) files[name] = await file.async("base64");
+            return files;
+        });
+        assert(Object.entries(files).some(([name,data]) => name.endsWith(".gif") && data === gif), "Web bundle lost GIF bytes");
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-gif-"));
+        const viewer = await context.newPage();
+        try {
+            for (const [name, data] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(dir, name)), {recursive: true});
+                fs.writeFileSync(path.join(dir, name), Buffer.from(data, "base64"));
+            }
+            await viewer.goto("file://" + path.join(dir, "index.html"));
+            await checkPlayback(viewer);
+            if (!FRONTEND_ONLY) {
+                const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => exportPPTX())]);
+                const ppt = await require("jszip").loadAsync(fs.readFileSync(await download.path()));
+                const media = Object.values(ppt.files).filter(f => f.name.startsWith("ppt/media/") && !f.dir);
+                const payloads = await Promise.all(media.map(f => f.async("base64")));
+                assert(payloads.includes(gif), "PowerPoint file lost GIF frames");
+            }
+        } finally {
+            await viewer.close();
+            fs.rmSync(dir, {recursive: true, force: true});
+            await page.close();
+        }
+    });
+
+    await test("a molecule linked from another site does not leave the exported web page blank", async () => {
+        const { page } = await openFreshEditor(context);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-linked-molecule-"));
+        const viewer = await context.newPage();
+        const errors = [];
+        viewer.on("pageerror", error => errors.push(error.message));
+        viewer.on("console", message => /Failed to parse presentation data/.test(message.text()) && errors.push(message.text()));
+        try {
+            const files = await pageAwait(page, async () => {
+                state.slides[0].elements = [
+                    { id: "linked-text", type: "text", x: 80, y: 60, width: "400px", height: "60px", content: "Still here", styles: { fontSize: "24px" } },
+                    { ...createMoleculeElementData({ sourceUrl: "https://structures.invalid/1abc.pdb", name: "Linked" }), id: "linked-molecule",
+                        type: "molecule", x: 80, y: 160, width: "400px", height: "300px", styles: {} },
+                ];
+                normalizeStateIds();
+                renderSlidesFromState();
+                const zip = await JSZip.loadAsync(await buildViewerBundle({ includeVendor: false }));
+                const files = {};
+                for (const [name, file] of Object.entries(zip.files)) if (!file.dir) files[name] = await file.async("base64");
+                return files;
+            });
+            for (const [name, data] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+                fs.writeFileSync(path.join(dir, name), Buffer.from(data, "base64"));
+            }
+            await viewer.goto("file://" + path.join(dir, "index.html"));
+            await viewer.waitForTimeout(500);
+            assert(!errors.length, errors.join("; ").slice(0, 300));
+            assert(await viewer.getByText("Still here").count(), "the exported page is blank");
+            assert(await viewer.locator("iframe[data-molecule=true]").count() === 1, "the molecule is missing from the exported page");
+        } finally {
+            await viewer.close();
+            await page.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    await test("a linked picture does not stop the export, and one that cannot be read is named", async () => {
+        const { page } = await openEditor(context);
+        const red = await page.evaluate(() => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 60;
+            canvas.height = 40;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ff0000";
+            ctx.fillRect(0, 0, 60, 40);
+            return canvas.toDataURL().split(",")[1];
+        });
+        const body = Buffer.from(red, "base64");
+        // The first site lets other pages read its pictures (CORS); the second one does not.
+        await page.route("https://open.example.org/**", route => route.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body }));
+        await page.route("https://closed.example.org/**", route => route.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "https://closed.example.org" }, body }));
+        await page.evaluate(() => {
+            window.exportHints = [];
+            const show = setProjectSaveHint;
+            window.setProjectSaveHint = (message, tone) => { exportHints.push(`${tone}: ${message}`); return show(message, tone); };
+        });
+        const exportSlide = async (host, name) => {
+            await page.evaluate(address => {
+                state.slides = [{ id: "linked", masterId: "none", notes: "", background: { type: "color", content: "#ffffff" }, elements: [
+                    { id: "linked-picture", type: "image", x: 200, y: 200, width: "300px", height: "200px", heightSetManually: true,
+                        pictureFit: "fit", content: address, styles: { zIndex: 2 } }] }];
+                currentSlideIndex = 0;
+                renderSlidesFromState();
+                exportHints.length = 0;
+            }, `https://${host}.example.org/a.png`);
+            const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.evaluate(name => window[name](), name)]);
+            await page.waitForFunction(() => exportHints.some(hint => /Exported!/.test(hint)));
+            return { file: fs.readFileSync(await download.path()), hint: await page.evaluate(() => exportHints.find(hint => /Exported!/.test(hint))) };
+        };
+        const png = await exportSlide("open", "exportPNG");
+        const pixel = await page.evaluate(async data => {
+            const image = new Image();
+            image.src = "data:image/png;base64," + data;
+            await image.decode();
+            const ctx = document.createElement("canvas").getContext("2d");
+            const scale = image.width / getExportPageSetup().width;
+            ctx.drawImage(image, 350 * scale, 300 * scale, 1, 1, 0, 0, 1, 1);
+            return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+        }, png.file.toString("base64"));
+        assert(pixel[0] > 200 && pixel[1] < 40 && /^success/.test(png.hint), `linked picture missing from the PNG: ${pixel} ${png.hint}`);
+        const formats = ["exportPNG", "exportPDF", ...(FRONTEND_ONLY ? [] : ["exportPPTX"])];
+        for (const name of formats) {
+            const { hint } = await exportSlide("closed", name);
+            assert(/^warn: .*1 picture could not be read and was left out/.test(hint), `${name} did not name the missing picture: ${hint}`);
+        }
+        if (!FRONTEND_ONLY) {
+            const { file, hint } = await exportSlide("open", "exportPPTX");
+            const media = Object.keys((await require("jszip").loadAsync(file)).files).filter(name => /^ppt\/media\/./.test(name));
+            assert(media.length === 1 && /^success/.test(hint), `linked picture missing from the PowerPoint file: ${media} ${hint}`);
+        }
+        await page.close();
+    });
+
+    if (!FRONTEND_ONLY) {
+        await test("PowerPoint export keeps a picture's own resolution", async () => {
+            const { page } = await openEditor(context);
+            await page.evaluate(() => {
+                const canvas = document.createElement("canvas");
+                canvas.width = 1500;
+                canvas.height = 1000;
+                canvas.getContext("2d").fillRect(100, 100, 900, 500);
+                const picture = (id, x, extra) => ({ id, type: "image", x, y: 200, width: "150px", height: "100px", heightSetManually: true,
+                    pictureFit: "fit", content: canvas.toDataURL("image/webp"), styles: { zIndex: 2, borderRadius: "8px" }, ...extra });
+                state.slides = [{ id: "sharp", masterId: "none", notes: "", elements: [
+                    picture("plain", 100), picture("framed", 400, { pictureStyle: { borderWidth: 2 } })] }];
+                currentSlideIndex = 0;
+                renderSlidesFromState();
+            });
+            const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => exportPPTX())]);
+            const zip = await require("jszip").loadAsync(fs.readFileSync(await download.path()));
+            const files = Object.values(zip.files).filter(file => /^ppt\/media\/./.test(file.name));
+            const sizes = await Promise.all(files.map(async file => {
+                const data = await file.async("nodebuffer");
+                return `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
+            }));
+            assert(sizes.length === 2 && sizes.every(size => size === "1500x1000"), `pictures were scaled down: ${sizes}`);
+            await page.close();
+        });
+    }
+
+    await test("picture keyboard positioning, source resolution, alt text and shared styles", async () => {
+        const {page} = await openEditor(context);
+        await page.evaluate(() => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 100;
+            canvas.height = 200;
+            const first = {id: "portrait-test", type: "image", content: canvas.toDataURL(),
+                x: 100, y: 150, width: "200px", height: "100px", heightSetManually: true,
+                pictureFit: "fill", styles: {zIndex: 3}};
+            state.slides[currentSlideIndex].elements.push(first, {...first, id: "second-test", x: 370,
+                pictureStyle: {borderWidth: 2}, rotation: 12});
+            renderSlidesFromState();
+            selectElement(first.id);
+            setPropertiesPanelVisible(true);
+        });
+        const first = () => page.evaluate(() => state.slides[currentSlideIndex].elements.find(el => el.id === "portrait-test"));
+        await page.waitForFunction(() => document.querySelector("#prop-picture-resolution")?.textContent.includes("200%"));
+        await page.locator("#prop-picture-alt").fill("A chart of A & B");
+        await page.locator("#prop-picture-alt").press("Tab");
+        assert((await first()).altText === "A chart of A & B", "Alt text did not save");
+        await page.locator("#prop-picture-reposition").click();
+        await page.waitForSelector(".crop-simple-overlay");
+        const top = () => page.evaluate(() => window._activeCropSession.elData.cropTransform.topPercent);
+        const start = await top();
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Shift+ArrowDown");
+        assert(Math.abs(await top() - start - 11) < 0.01, "Keyboard nudge distance changed");
+        await page.keyboard.press("Escape");
+        assert(!(await first()).cropTransform, "Esc committed the crop");
+        await page.locator("#prop-picture-reposition").click();
+        await page.waitForSelector(".crop-simple-overlay");
+        await page.keyboard.press("Shift+ArrowDown");
+        await page.keyboard.press("Enter");
+        const saved = await first();
+        assert(saved.y === 150 && saved.cropTransform.topPercent === start + 10, "Enter moved the frame or lost the crop");
+        await page.evaluate(() => selectElement("second-test", "add"));
+        await page.locator('[data-properties-tab="style"]').click();
+        await page.getByRole("button", {name: "Soft shadow", exact: true}).click();
+        const readBoth = () => page.evaluate(() => ["portrait-test","second-test"].map(id =>
+            state.slides[currentSlideIndex].elements.find(el => el.id === id)));
+        const both = await readBoth();
+        assert(both.every(el => el.pictureStyle?.shadowOpacity === 40), "Shared preset missed a picture");
+        assert(both[0].cropTransform.topPercent === start + 10 && both[1].rotation === 12, "Shared style changed geometry");
+        assert(await page.locator('#portrait-test svg[aria-label="A chart of A & B"]').count(), "Styled picture lost its accessible name");
+        await page.evaluate(() => restoreUndoState());
+        const restored = await readBoth();
+        assert(!restored[0].pictureStyle && restored[1].pictureStyle.borderWidth === 2, "One undo did not restore both styles");
+        await page.close();
+    });
+
+    await test("picture replacement keeps the styled frame and exports the halo outside it", async () => {
+        const { page } = await openEditor(context);
+        const outcome = await page.evaluate(async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 80;
+            canvas.height = 160;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ff0000";
+            ctx.fillRect(0, 0, 80, 160);
+            const file = new File([await new Promise(resolve => canvas.toBlob(resolve))], "portrait.png", {type: "image/png"});
+            const frame = {id: generateId("el"), type: "image", x: 35, y: 65, width: "200px", height: "100px",
+                rotation: 14, content: canvas.toDataURL(), styles: {zIndex: 2}, heightSetManually: true,
+                cropTransform: {widthPercent: 200, heightPercent: 100, leftPercent: -50, topPercent: 0},
+                pictureStyle: {glowColor: "#00ff00", glowRadius: 12, glowOpacity: 100}};
+            state.slides[currentSlideIndex].elements.push(frame);
+            await insertPictureFile(file, {targetImageId: frame.id});
+            const saved = getPersistableState().slides[currentSlideIndex].elements.find(el => el.id === frame.id);
+            const raster = await rasterizeFramedPicture(saved, 1);
+            const img = new Image();
+            img.src = raster.content;
+            await img.decode();
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+            const pixel = (x, y) => Array.from(ctx.getImageData(x - raster.x, y - raster.y, 1, 1).data);
+            return {saved, middle: pixel(100, 50), margin: pixel(5, 50), halo: pixel(100, -3)};
+        });
+        const {saved, middle, margin, halo} = outcome;
+        assert(saved.x === 35 && saved.y === 65 && saved.width === "200px" && saved.height === "100px" && saved.rotation === 14, "replacement moved or resized the frame");
+        assert(!saved.cropTransform && saved.pictureFit === "fit" && saved.pictureStyle.glowOpacity === 100, "replacement lost the style or kept the previous source crop");
+        assert(middle[0] > 200 && middle[3] === 255 && margin[3] === 0, "Fit stretched the portrait or lost the image");
+        assert(halo[1] > 150 && halo[3] > 10, "export clipped the glow outside the frame");
+        await page.close();
+    });
+
     await test("a long title shrinks to fit instead of running off the slide or into the subtitle", async () => {
         const { page } = await openEditor(context);
         const outcome = await page.evaluate(async () => {
