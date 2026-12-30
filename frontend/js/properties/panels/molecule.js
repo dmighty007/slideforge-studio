@@ -66,7 +66,7 @@ function buildMoleculePanel(panel, data) {
                       `<label><input id="prop-molecule-${key}" type="checkbox" ${playback[key] ? "checked" : ""}> ${text}</label>`).join("")}
                     <label for="prop-molecule-fitSelection">Alignment atoms</label>
                     <input class="w-full text-xs" id="prop-molecule-fitSelection" list="mol-fit-options" maxlength="250" value="${escapeHtml(playback.fitSelection)}" placeholder="e.g. chain A and resid 1-50">
-                    <datalist id="mol-fit-options"><option value="not hydrogen">Heavy atoms</option><option value="backbone">Backbone</option><option value="protein and .CA">Cα</option></datalist>
+                    <datalist id="mol-fit-options"><option value="not hydrogen">Heavy atoms, no solvent</option><option value="backbone">Backbone</option><option value="protein and .CA">Cα</option></datalist>
                     <p class="mol-info">Drag across the timeline to set the range. Click All to reset it.</p>
                     <p class="mol-info">After clicking the molecule, use Space to play, comma and period to step, and R to reverse.</p>
                 </div>

@@ -1553,8 +1553,8 @@ async function processStateAssets(originalState) {
       // A molecule's binary trajectory goes into the file itself: the exported page cannot reach the app.
       const trajectoryUrl = el.type === "molecule" ? String(el.moleculeTrajectory?.url || "") : "";
       if (trajectoryUrl && (!trajectoryUrl.startsWith("data:") || el.moleculePlayback?.compactExport)) {
+        let blob;
         try {
-          let blob;
           if (trajectoryUrl.startsWith("data:")) {
             const bytes = atob(_dataUrlPayload(trajectoryUrl).base64);
             blob = new Blob([Uint8Array.from(bytes, ch => ch.charCodeAt(0))]);
@@ -1567,8 +1567,9 @@ async function processStateAssets(originalState) {
           if (!blob.size || blob.type.startsWith("text/html")) throw new Error();
           el.moleculeTrajectory = { ...el.moleculeTrajectory, url: `data:application/octet-stream;base64,${await toBase64(blob)}` };
         } catch (error) {
-          if (el.moleculePlayback?.compactExport) throw new Error("Could not compact the trajectory. " + error.message + " Try exporting all frames.");
-          throw new Error(`Could not include ${el.moleculeTrajectory.name || "the trajectory"} on slide ${newState.slides.indexOf(slide) + 1}. Reconnect or replace the file and try again.`);
+          const which = `${el.moleculeTrajectory.name || "the trajectory"} on slide ${newState.slides.indexOf(slide) + 1}`;
+          if (blob && el.moleculePlayback?.compactExport && error.message) throw new Error(`Could not compact ${which}. ${error.message} Try exporting all frames.`);
+          throw new Error(`Could not include ${which}. Reconnect or replace the file and try again.`);
         }
       }
       // Extract local media/molecule content if it's a data URL or app asset URL.
@@ -2615,6 +2616,10 @@ ${typeof normalizeMoleculePlayback === "function" ? normalizeMoleculePlayback.to
 ${typeof _escapeMoleculeHtml === "function" ? _escapeMoleculeHtml.toString() : ""}
 ${typeof _serializeMoleculePayload === "function" ? _serializeMoleculePayload.toString() : ""}
 ${indexMoleculeTrajectory.toString()}
+${moleculeCellVectors.toString()}
+${moleculeTextCells.toString()}
+${moleculeNearestImage.toString()}
+${moleculeBondsAcrossCell.toString()}
 ${moleculeBondUnwrapper.toString()}
 ${installMoleculeTimeline.toString()}
 ${normalizeMoleculeNotes.toString()}

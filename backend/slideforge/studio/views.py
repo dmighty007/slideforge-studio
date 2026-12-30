@@ -894,7 +894,7 @@ def _delete_assets(assets):
 
 
 @require_http_methods(["POST"])
-@ratelimit(key="ip", rate="6/m", method="POST")
+@ratelimit(key="ip", rate="30/m", method="POST")
 def molecule_movie(request):
     """Render a bounded series of length-prefixed PNGs, including for local guest decks."""
     ffmpeg = shutil.which("ffmpeg")

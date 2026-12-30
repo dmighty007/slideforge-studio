@@ -409,9 +409,15 @@ async function resolveTrajectoryData(url) {
 let rejectedTrajectoryMessage = "";
 let trajectoryNotReached = false;
 ${indexMoleculeTrajectory.toString()}
+${moleculeCellVectors.toString()}
+${moleculeTextCells.toString()}
+${moleculeNearestImage.toString()}
+${moleculeBondsAcrossCell.toString()}
 ${moleculeBondUnwrapper.toString()}
 ${installMoleculeTimeline.toString()}
-let timeline, reference, unwrap, transformKey, preview, blended;
+let timeline, reference, unwrap, alignment, preview, blended;
+// The cell of each frame in a text file. For a binary trajectory, the structure's own.
+let textCells = [];
 const recent = new Set();
 let indexed = null;
 let sourceFirst = 0, sourceStep = 1;
@@ -1050,37 +1056,59 @@ function frameChanged(index) {
 function requestedFrame() {
   return pendingFrame ?? frameRequest?.index ?? currentFrame;
 }
-function configureTransform() {
+function bondUnwrapper(cell) {
+  return unwrap ||= moleculeBondUnwrapper(component.structure, reference, textCells[0] || cell);
+}
+// The atoms and coordinates every frame is fitted to, rebuilt only when a setting they depend on changes.
+function currentAlignment() {
   const { align, fitSelection, correctPbc } = payload.playback;
   const key = JSON.stringify([align, fitSelection, correctPbc]);
-  if (key === transformKey) return;
-  const selection = new NGL.Selection(parseSelection(fitSelection || "not hydrogen"));
-  const ids = selection.selection.error ? [] : component.structure.getAtomIndices(selection);
-  trajectory.selectionIndices = ids;
-  trajectory.superpose = Boolean(align && ids.length >= 3);
-  const warning = document.getElementById("traj-warning");
-  warning.textContent = align && !trajectory.superpose ? "Alignment needs at least three matching atoms." : "";
-  if (trajectory.superpose) {
-    trajectory.coords1 = new Float32Array(3 * ids.length);
-    trajectory.coords2 = new Float32Array(3 * ids.length);
-    ids.forEach((atom,i) => trajectory.coords2.set(reference.subarray(3*atom, 3*atom+3), 3*i));
+  if (alignment?.key === key) return alignment;
+  const find = query => {
+    const selection = new NGL.Selection(parseSelection(query));
+    return selection.selection.error ? [] : Array.from(component.structure.getAtomIndices(selection));
+  };
+  let ids = find(fitSelection || "not hydrogen");
+  // Solvent diffuses freely, so by default the fit follows only what is left without it.
+  if (fitSelection === "not hydrogen") {
+    const solute = find("not hydrogen and not water and not ion");
+    if (solute.length >= 3) ids = solute;
   }
+  let target = reference;
+  if (correctPbc && textCells[0]) {
+    target = reference.slice();
+    bondUnwrapper()(target, textCells[0]);
+  }
+  const fit = { key, atoms: ids, selectionIndices: ids, reference: target, superpose: Boolean(align && ids.length >= 3),
+    coords1: new Float32Array(3 * ids.length), coords2: new Float32Array(3 * ids.length) };
+  ids.forEach((atom, i) => fit.coords2.set(target.subarray(3 * atom, 3 * atom + 3), 3 * i));
+  return alignment = fit;
+}
+let applied = null;
+function configureTransform() {
+  const fit = currentAlignment();
+  if (fit === applied) return;
+  applied = fit;
+  const { selectionIndices, superpose, coords1, coords2 } = fit;
+  Object.assign(trajectory, { selectionIndices, superpose, coords1, coords2 });
+  document.getElementById("traj-warning").textContent = payload.playback.align && !superpose ? "Alignment needs at least three matching atoms." : "";
   document.getElementById("traj-cell").textContent = "";
-  transformKey = key;
   preview = null;
   recent.clear();
   trajectory.frameCache = {};
   trajectory.boxCache = {};
   trajectory.frameCacheSize = 0;
 }
+function cellOf(i) {
+  return indexed ? indexed.box(sourceIndex(i)) : textCells[i];
+}
 // Never modify an original text frame. NGL and the chart each get their own working copy.
 function readCoordinates(i, report = true) {
   const raw = indexed ? indexed.read(sourceIndex(i), decodeXtc) : component.structure.frames[i].slice();
   if (!payload.playback.correctPbc) return raw;
-  const box = indexed ? indexed.box(sourceIndex(i)) : component.structure.boxes?.[i];
+  const box = cellOf(i);
   function correct(xyz, cell) {
-    unwrap ||= moleculeBondUnwrapper(component.structure);
-    const valid = unwrap(xyz, cell);
+    const valid = bondUnwrapper(cell)(xyz, cell);
     if (report) document.getElementById("traj-cell").textContent = valid ? "" : "Bond repair needs bonds and a periodic cell.";
     return xyz;
   }
@@ -1088,8 +1116,25 @@ function readCoordinates(i, report = true) {
 }
 async function processedCoordinates(i) {
   const xyz = checkCoordinates(await readCoordinates(i, false), i);
-  if (trajectory.superpose) fitToReference.call(trajectory, xyz);
+  const fit = currentAlignment();
+  if (fit.superpose) fitToReference.call(fit, xyz);
   return xyz;
+}
+// The next frame with every atom at its periodic image nearest to where it is drawn now. An atom that leaves
+// through one side of the cell then moves a little, instead of sweeping across to the other side.
+async function nextCoordinates(i, from) {
+  const xyz = checkCoordinates(await readCoordinates(i, false), i);
+  const cell = await cellOf(i);
+  const fit = currentAlignment();
+  // The cell turns with the fitted atoms: its corners are fitted along with them.
+  const all = new Float32Array(xyz.length + 12);
+  all.set(xyz);
+  if (cell) all.set(cell, xyz.length + 3);
+  if (fit.superpose) fitToReference.call(fit, all);
+  const next = all.subarray(0, xyz.length), corner = all.subarray(xyz.length);
+  const nearest = cell && moleculeNearestImage(Array.from({ length: 9 }, (_, k) => corner[3 + k] - corner[k % 3]));
+  if (nearest) for (let a = 0; a < next.length; a += 3) nearest(next, a, from, a);
+  return next;
 }
 function restoreFrame() {
   if (blended && trajectory?.frameCache[currentFrame]) component.structure.updatePosition(trajectory.frameCache[currentFrame]);
@@ -1098,13 +1143,14 @@ function restoreFrame() {
 }
 function interpolate(fraction) {
   if (!payload.playback.smooth || currentFrame === terminalFrame() || snapshotting || frameRequest) return;
-  const next = currentFrame + direction;
+  const next = currentFrame + direction, from = trajectory.frameCache[currentFrame];
+  if (!from) return;
   if (!preview || preview.index !== next) {
     const job = preview = { index: next };
-    processedCoordinates(next).then(xyz => { job.xyz = xyz; }).catch(() => {});
+    nextCoordinates(next, from).then(xyz => { job.xyz = xyz; }).catch(() => {});
   }
-  const from = trajectory.frameCache[currentFrame], to = preview.xyz;
-  if (!from || !to) return;
+  const to = preview.xyz;
+  if (!to) return;
   blended ||= new Float32Array(from.length);
   for (let i = 0; i < from.length; i++) blended[i] = from[i] + (to[i] - from[i]) * fraction;
   component.structure.updatePosition(blended);
@@ -1284,7 +1330,7 @@ function showLoadedStructure(multi = false) {
   });
   updateStatus();
   if (frameCount > 1 && !timeline) timeline = installMoleculeTimeline({
-    count: frameCount, payload, reference, current: () => currentFrame, coordinates: processedCoordinates,
+    count: frameCount, payload, fitted: currentAlignment, current: () => currentFrame, coordinates: processedCoordinates,
     start: rangeStart, end: rangeEnd, locate: locateFrame, seek, editable: () => !presenting && !payload.locked,
     range(a, b) {
       const limits = { first: a + 1, last: b + 1, startFrame: (payload.playback.reverse ? b : a) + 1 };
@@ -1357,6 +1403,7 @@ async function load() {
       multi = isMoleculeTrajectoryData(moleculeData, format);
     }
     if (multi && format === "pdb" && !/^MODEL\\b/m.test(moleculeData)) moleculeData = normalizeEndDelimitedPdbTrajectory(moleculeData);
+    textCells = moleculeTextCells(moleculeData, format);
     const blob = new Blob([moleculeData], { type: "text/plain" });
     component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi });
     if (!structureAtomCount()) throw new Error("no atoms were found in it");
@@ -1648,8 +1695,14 @@ window.addEventListener("message", async event => {
       setFrame(index);
       while (frameRequest || pendingFrame !== null) await new Promise(resolve => setTimeout(resolve, 8));
       if (currentFrame !== index || status.parentElement.classList.contains("is-error")) throw new Error("Could not capture frame " + (index + 1));
-      const blob = await stage.makeImage({ factor: 1, antialias: true, trim: false, transparent: false });
-      send({ blob, total, number: k + 1 });
+      // NGL paints an opaque background in linear light, much darker than on the slide. Put the colour in here.
+      const picture = await createImageBitmap(await stage.makeImage({ factor: 1, antialias: true, trim: false, transparent: true }));
+      const canvas = new OffscreenCanvas(picture.width, picture.height), ctx = canvas.getContext("2d");
+      ctx.fillStyle = fogColor();
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(picture, 0, 0);
+      picture.close();
+      send({ blob: await canvas.convertToBlob({ type: "image/png" }), total, number: k + 1 });
     }
   } catch (error) { send({ error: error.message }); }
 });

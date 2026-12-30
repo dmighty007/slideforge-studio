@@ -365,7 +365,9 @@ async function renderMoleculeMovie(el, format, signal, progress = () => {}) {
       signal?.addEventListener("abort", abort);
       reset();
       window.addEventListener("message", receive);
-      frame.srcdoc = buildMoleculeEmbedSrcdoc({ ...el, id: "", moleculeCapture: true,
+      // A transparent molecule has the slide's colour behind it. A movie has no transparency, so it gets that colour.
+      const slide = state.slides.find(item => item.elements?.some(other => other.id === el.id));
+      frame.srcdoc = buildMoleculeEmbedSrcdoc({ ...el, id: "", moleculeCapture: true, moleculeFogColor: moleculeFogColor(slide),
         moleculeAutoRotate: false, moleculePlayback: { ...playback, autoplay: false, sync: false } });
       document.body.append(frame);
       attachMoleculeDataBridge(frame, el);
@@ -428,13 +430,18 @@ async function replaceMoleculesWithPictures(exportState) {
       });
       let movieUrl;
       if (el.moleculePlayback?.moviePptx && el.moleculeIsTrajectory) {
-        const movie = await renderMoleculeMovie(el, "mp4");
-        movieUrl = await new Promise((resolve,reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(movie);
-        });
+        try {
+          const movie = await renderMoleculeMovie(el, "mp4");
+          movieUrl = await new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(movie);
+          });
+        } catch (error) {
+          // The rest of the deck is still worth having. This molecule goes in as a still picture.
+          showNotification(`No movie for ${el.moleculeName || "the molecule"} on slide ${exportState.slides.indexOf(slide) + 1}. ${error.message}`, "error");
+        }
       }
       if (!dataUrl && !movieUrl) continue;
       slide.elements[index] = {

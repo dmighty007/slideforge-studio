@@ -70,16 +70,16 @@ Choose **Inspect** in the viewer and click an atom to see its chain, residue, at
 | Properties → Play on slide entry | Start automatically when the slide becomes active in presentation mode |
 | Range start / Range end | Limit playback and seeking to those frames |
 | Play backwards | Start from the end of the range and run in reverse |
-| Align to the loaded structure | Fit using at least three matching atoms. Choose heavy atoms, backbone, Cα or a selection such as `chain A and resid 1-50` |
-| Repair bonds across periodic cells | Use each frame’s periodic box and the structure’s bonds to reconnect split fragments. Independent molecules retain their own positions |
-| Interpolate motion between frames | Blend the display between adjacent recorded frames. Pausing restores the last confirmed frame |
+| Align to the loaded structure | Fit using at least three matching atoms. Choose heavy atoms (water and ions are left out), backbone, Cα or a selection such as `chain A and resid 1-50` |
+| Repair bonds across periodic cells | Use each frame’s periodic box and the structure’s bonds to reconnect split fragments. Independent molecules retain their own positions. A PDB or GRO structure that is itself split across its cell is rejoined too |
+| Interpolate motion between frames | Blend the display between adjacent recorded frames. An atom that crosses the periodic cell takes the short way. Pausing restores the last confirmed frame |
 | Sync with viewers on this slide | Enable on both viewers to link playback and seeking by relative position within each range. Pausing either one stops both |
 
 Click the molecule, then press **Space** to play or pause, **,** or **.** to step, and **R** to reverse. Live speed and mode changes are temporary. Save presentation defaults in the properties panel. Returning focus resumes a playing trajectory and preserves a manual pause.
 
 **Show simulation time** displays recorded picoseconds when available in XTC, TRR and supported AMBER NetCDF files. Enable **Sync by time when available** on the driving viewer to seek the nearest timestamp in each linked viewer. Without timestamps, sync uses relative progress.
 
-Click the timeline to seek or drag across it to save a playback range. **All** resets the range. Gold marks show saved views. Choose **RMSD** for all-atom deviation from the loaded structure, or **Distance** for the first saved atom pair. Plots sample up to 200 recorded frames across the range and report the nearest sample and sampled peak in ångströms. They use the active alignment and periodic corrections.
+Click the timeline to seek or drag at least five pixels across it to save a playback range. **All** resets the range. Gold marks show saved views. Choose **RMSD** for the deviation of the alignment atoms from the loaded structure, or **Distance** for the first saved atom pair. Plots sample up to 200 recorded frames across the range and report the nearest sample and sampled peak in ångströms. They use the active alignment and periodic corrections.
 
 ### Present saved views
 
@@ -91,7 +91,7 @@ Under **Saved views and presenting**, enable **Click molecule to advance views**
 
 Open **Export molecule** in the properties panel. **PNG · 4×** captures the current view with a transparent background. **MP4** and **GIF** render one pass through the selected range, using the saved speed and direction. Only recorded frames are included. Movie encoding requires FFmpeg on the app server. Use 2–600 frames and up to 128 MiB of rendered PNG data. GIF timing may round to the nearest supported delay.
 
-Enable **Embed MP4 in PowerPoint** to include a playable movie and poster. The default PowerPoint export uses a still. **Web ZIP with selected binary frames only** copies the imported stride and playback range into the offline viewer while retaining original frame numbers. The editable deck keeps the full trajectory. Compact export supports DCD, XTC, TRR and record-based AMBER NetCDF.
+Enable **Embed MP4 in PowerPoint** to include a playable movie and poster. The default PowerPoint export uses a still, and so does a molecule whose movie could not be made. A movie has no transparency, so a transparent molecule gets the slide’s solid colour, or the average colour of a gradient theme. **Web ZIP with selected binary frames only** copies the imported stride and playback range into the offline viewer while retaining original frame numbers. The editable deck keeps the full trajectory. Compact export supports DCD, XTC, TRR and record-based AMBER NetCDF.
 
 Web ZIP export stops if a trajectory cannot be included. Check the named file and slide, reconnect or replace the file, then export again.
 

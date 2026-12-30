@@ -2007,10 +2007,14 @@ class PPTXExporter:
     def _add_video_element(self, slide: Any, el: Dict[str, Any], x: Inches, y: Inches, w: Inches, h: Inches):
         content = el.get("content", "")
         if el.get("exportedFrom") == "molecule" and isinstance(content, str) and content.startswith("data:video/mp4;base64,"):
-            movie = io.BytesIO(base64.b64decode(content.split(",", 1)[1], validate=True))
-            poster = el.get("poster", "")
-            image = io.BytesIO(base64.b64decode(poster.split(",", 1)[1], validate=True)) if poster.startswith("data:image/png;base64,") else None
-            slide.shapes.add_movie(movie, x, y, width=w, height=h, poster_frame_image=image, mime_type="video/mp4")
+            try:
+                movie = io.BytesIO(base64.b64decode(content.split(",", 1)[1], validate=True))
+                poster = str(el.get("poster") or "")
+                image = io.BytesIO(base64.b64decode(poster.split(",", 1)[1], validate=True)) if poster.startswith("data:image/png;base64,") else None
+                slide.shapes.add_movie(movie, x, y, width=w, height=h, poster_frame_image=image, mime_type="video/mp4")
+            except Exception as e:
+                logger.warning("Could not embed a molecule movie in PPTX: %s", e)
+                self._add_placeholder_element(slide, el, x, y, w, h)
             return
         video_path = self._resolve_local_video_path(content)
         if video_path:
