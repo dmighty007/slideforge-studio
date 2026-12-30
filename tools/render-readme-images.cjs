@@ -1,5 +1,5 @@
 // The README's framed images (docs/images/readme-*.webp), drawn from the editor captures beside them
-// (editor.jpg, gallery.jpg, molecule.jpg, diagram.jpg, plugins.jpg) with the app's own fonts.
+// (editor.jpg, gallery.jpg, molecule.jpg, diagram.jpg, current/plugin-menu.webp) with the app's own fonts.
 // Run from the repository root after replacing a capture:  node tools/render-readme-images.cjs [file]
 // Then look at each image before committing it.
 const path = require("path");
@@ -100,12 +100,12 @@ const pages = {
         width: 1600,
         html: `<div class="canvas"><div class="inner">
       <div class="top"><div><div class="kicker">Plugins</div>
-        <h2>26 science tools, <span class="accent">one search away</span></h2>
+        <h2>36 figures and tools, <span class="accent">one search away</span></h2>
         <p class="sub" style="font-size:22px">Chemistry, biology, statistics and physics, drawn on the slide and editable later.</p></div></div>
-      <div class="window" style="margin-top:40px"><div class="bar"><b></b><b></b><b></b></div><img src="${img("plugins.jpg")}"></div>
+      <div class="window" style="margin-top:40px"><div class="bar"><b></b><b></b><b></b></div><img src="${img("current/plugin-menu.webp")}"></div>
       <div class="chips" style="margin-top:40px">
         <div class="chip">SMILES &amp; RDKit</div><div class="chip">Phylogenetic tree</div><div class="chip">Gel</div><div class="chip">Plasmid map</div>
-        <div class="chip">Kaplan–Meier</div><div class="chip">Volcano plot</div><div class="chip">Feynman diagram</div><div class="chip">+ 19 more</div></div>
+        <div class="chip">Kaplan–Meier</div><div class="chip">Volcano plot</div><div class="chip">Feynman diagram</div><div class="chip">+ 28 more</div></div>
     </div></div>`,
     },
 };

@@ -200,12 +200,42 @@ async function buildCapabilities(page) {
         const mol = window.__sf.slide().elements.find(e => e.type === "molecule");
         window.__sf.dropEmptyContent();
         window.__sf.place(mol.id, 80, 140, W - 160, H - 210);
+        mol.moleculeDefaultColor = "secondary";
+        mol.moleculeProjection = "orthographic";
         renderSlidesFromState();
     }, [W, H]);
     await page.waitForTimeout(3000);
     // Framed again for the larger box (the viewer fitted the structure to the box it was inserted in).
     await page.evaluate(() => document.querySelectorAll(".molecule-embed-frame").forEach(f => f.contentWindow?.postMessage({ type: "pptmaker:molecule:reset-view" }, "*")));
     await page.waitForTimeout(1500);
+
+    // Plots computed from that same file
+    await newSlide(page, "The same file, measured");
+    const pdb = fs.readFileSync(path.join(__dirname, "showcase", "1ubq.pdb"), "utf8");
+    const contacts = await plugin(page, "contact-map");
+    const angles = await plugin(page, "ramachandran");
+    await page.evaluate(async ([a, b, W, H, pdb]) => {
+        window.__sf.dropEmptyContent();
+        for (const [id, name] of [[a, "contact-map"], [b, "ramachandran"]]) {
+            const data = getSlidePlugin(name).fields.find(f => f.fromPdb).fromPdb(pdb);
+            await updatePluginElementData(id, { data, ...(name === "contact-map" ? { gap: 3 } : {}) });
+        }
+        window.__sf.place(a, 80, 140, W / 2 - 110, H - 210);
+        window.__sf.place(b, W / 2 + 30, 140, W / 2 - 110, H - 210);
+        renderSlidesFromState();
+    }, [contacts, angles, W, H, pdb]);
+    await page.waitForTimeout(1500);
+
+    // Simulation output
+    await newSlide(page, "Simulation output: traces and free energies");
+    const trace = await plugin(page, "time-series");
+    const profile = await plugin(page, "free-energy");
+    await page.evaluate(([a, b, W]) => {
+        window.__sf.dropEmptyContent();
+        window.__sf.place(a, 80, 170, W / 2 - 110, 420);
+        window.__sf.place(b, W / 2 + 30, 170, W / 2 - 110, 420);
+        renderSlidesFromState();
+    }, [trace, profile, W]);
 
     // Physics
     await newSlide(page, "Physics: Feynman diagrams and circuits");
@@ -224,7 +254,7 @@ async function buildCapabilities(page) {
         const body = window.__sf.slide().elements.find(e => e.placeholderRole === "content");
         if (body) {
             body.bulletStyle = "default";
-            window.__sf.setText(body, "<ul><li>Open PowerPoint and Keynote files</li><li>Export editable PowerPoint, searchable PDF or this web page</li><li>26 science plugins, and your own</li><li>Linux, macOS and Windows</li></ul>");
+            window.__sf.setText(body, "<ul><li>Open PowerPoint and Keynote files</li><li>Export editable PowerPoint, searchable PDF or this web page</li><li>36 plugins, and your own</li><li>Linux, macOS and Windows</li></ul>");
         }
         renderSlidesFromState();
     });

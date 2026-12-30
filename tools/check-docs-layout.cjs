@@ -17,19 +17,21 @@ const OUT = path.resolve(process.env.DOCS_TEST_OUTPUT || "output/docs-refresh");
                 if (["font", "image", "stylesheet", "script"].includes(r.resourceType())) externalAssets.push(r.url());
             }
         });
-        const pages = ["", "install/", "getting-started/", "features/", "guides/scientific-objects/", "guides/presenting/", "guides/import-export/", "showcase/"];
+        const pages = ["", "install/", "getting-started/", "troubleshooting/", "guides/slides/", "guides/scientific-plots/", "guides/scientific-objects/", "guides/molecules/", "guides/landscapes/",
+            "guides/presenting/", "guides/import-export/", "figures/", "features/", "showcase/", "shortcuts/", "DESKTOP/", "PLUGINS/", "releases/"];
         async function ready(route) {
             const response = await page.goto(new URL(route, BASE_URL).href, { waitUntil: "networkidle" });
             assert.equal(response.status(), 200);
             await page.evaluate(async () => {
                 document.querySelectorAll("main img").forEach(image => { image.loading = "eager"; });
                 await document.fonts.ready;
-                await Promise.all([...document.querySelectorAll("main img")].map(image => image.decode()));
+                // A picture for the other colour mode is not shown, and an unshown lazy picture may never load.
+                await Promise.all([...document.querySelectorAll("main img")].filter(image => image.offsetParent).map(image => image.decode()));
             });
             assert.equal(await page.locator("main h1").count(), 1, "Each page needs one real heading");
             assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Horizontal page overflow: " + route);
             const text = await page.locator("main").textContent();
-            assert(!/\]\([^)]*\.md\)/.test(text), "Unrendered Markdown links: " + route);
+            assert(!/\]\([^)]*\.md\)|<!-- sf:/.test(text), "Unrendered Markdown: " + route);
         }
         for (const route of pages) {
             await ready(route);
@@ -38,17 +40,37 @@ const OUT = path.resolve(process.env.DOCS_TEST_OUTPUT || "output/docs-refresh");
         await ready("");
         assert(await page.evaluate(() => document.fonts.check('700 24px "Space Grotesk"') && document.fonts.check('400 16px "DM Sans"')));
         await page.screenshot({ path: path.join(OUT, "home-desktop.png"), fullPage: true });
-        await page.locator('label[title="Dark mode"]').click();
+        await page.locator("[data-md-component=palette] label:visible").click();
         await page.waitForFunction(() => document.body.getAttribute("data-md-color-scheme") === "slate");
         await page.screenshot({ path: path.join(OUT, "home-dark.png"), fullPage: true });
-        await page.locator('label[title="Light mode"]').click();
+        await page.locator("[data-md-component=palette] label:visible").click();
         await page.waitForFunction(() => document.body.getAttribute("data-md-color-scheme") === "default");
         // Exercise real navigation, including instant navigation's document replacement.
-        await page.locator(".sf-path").first().click();
+        await page.locator(".sf-hero .md-button--primary").click();
         await page.waitForURL("**/install/");
         assert((await page.locator("main h1").textContent()).includes("Install"));
-        await page.goto(new URL("features/", BASE_URL).href);
-        await page.screenshot({ path: path.join(OUT, "capabilities-desktop.png"), fullPage: true });
+        // The scripts of docs/javascripts/site.js, reached by instant navigation as a reader does.
+        await page.locator(".md-tabs a", { hasText: "Figures" }).click();
+        await page.waitForURL("**/figures/");
+        await page.locator("#sf-find").fill("xvg");
+        await page.waitForFunction(() => { const shown = [...document.querySelectorAll(".sf-plate")].filter(p => p.offsetParent).length; return shown > 0 && shown < 10; });
+        await page.locator(".md-header__button.md-logo").first().click();
+        await page.waitForURL(BASE_URL);
+        const tabs = page.locator(".sf-io [role=tab]");
+        await tabs.nth(1).click();
+        assert.equal(await page.locator(".sf-io-panel:visible").count(), 1);
+        assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
+        await page.locator(".sf-film button").click();
+        assert(await page.locator(".sf-film video").evaluate(video => video.paused), "The film can be paused");
+        await page.goto(new URL("guides/molecules/", BASE_URL).href);
+        await page.locator("a.sf-zoom").first().click();
+        await page.locator(".sf-lightbox img").waitFor({ state: "visible" });
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => !document.querySelector(".sf-lightbox[open]"));
+        const calm = await browser.newPage({ reducedMotion: "reduce" });
+        await calm.goto(BASE_URL, { waitUntil: "networkidle" });
+        assert(await calm.locator(".sf-film video").evaluate(video => video.paused), "No film for readers who ask for less motion");
+        await calm.close();
 
         await page.setViewportSize({ width: 390, height: 844 });
         for (const route of pages) {

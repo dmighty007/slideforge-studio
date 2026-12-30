@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {% set title = page.title ~ " · " ~ config.site_name if page.title and not page.is_homepage else "SlideForge: scientific figures, presentation ready" %}
+  {% set about = page.meta.description if page.meta and page.meta.description else config.site_description %}
+  {% set card = config.site_url ~ "images/current/social.jpg" %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ title | e }}">
+  <meta property="og:description" content="{{ about | e }}">
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  <meta property="og:image" content="{{ card }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Adenylate kinase as ribbons beside the words: Scientific figures. Presentation ready.">
+  <meta name="twitter:card" content="summary_large_image">
+{% endblock %}
