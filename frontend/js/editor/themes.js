@@ -57,6 +57,8 @@ function buildFontOptions(selectedFont = "") {
     }).join("");
 }
 
+// previousMutedColor: the secondary text colour of decks saved before it was changed. A theme switch still has to
+// recognise it.
 const PRESENTATION_THEMES = {
     // The default for new decks: a plain white page in Arial, like a blank PowerPoint or Google Slides deck.
     blank: {
@@ -67,6 +69,7 @@ const PRESENTATION_THEMES = {
         bodyFont: "Arial, sans-serif",
         defaultTextColor: "#111827",
         defaultMutedColor: "#6b7280",
+        previousMutedColor: "#4b5563",
         defaultShapeColor: "#d1d5db",
         accentStrong: "#2563eb",
         accentSoft: "rgba(37, 99, 235, 0.12)",
@@ -90,6 +93,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Manrope", sans-serif',
         defaultTextColor: "#2E2E2E",
         defaultMutedColor: "#606774",
+        previousMutedColor: "#6b7280",
         defaultShapeColor: "#A7C7E7",
         accentStrong: "#3B82F6",
         accentSoft: "rgba(59, 130, 246, 0.12)",
@@ -114,6 +118,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"DM Sans", sans-serif',
         defaultTextColor: "#10233b",
         defaultMutedColor: "#53677e",
+        previousMutedColor: "#5f7287",
         defaultShapeColor: "#1d4ed8",
         accentStrong: "#2563eb",
         accentSoft: "rgba(37, 99, 235, 0.12)",
@@ -138,6 +143,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Work Sans", sans-serif',
         defaultTextColor: "#2f261d",
         defaultMutedColor: "#665c50",
+        previousMutedColor: "#6f6559",
         defaultShapeColor: "#5f7f52",
         accentStrong: "#7a8f47",
         accentSoft: "rgba(122, 143, 71, 0.12)",
@@ -162,6 +168,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"DM Sans", sans-serif',
         defaultTextColor: "#171717",
         defaultMutedColor: "#5e6470",
+        previousMutedColor: "#6b7280",
         defaultShapeColor: "#374151",
         accentStrong: "#1f2937",
         accentSoft: "rgba(31, 41, 55, 0.08)",
@@ -186,6 +193,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Manrope", sans-serif',
         defaultTextColor: "#f5f7fb",
         defaultMutedColor: "#a8b7ca",
+        previousMutedColor: "#94a3b8",
         defaultShapeColor: "#38bdf8",
         accentStrong: "#22d3ee",
         accentSoft: "rgba(34, 211, 238, 0.14)",
@@ -306,6 +314,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Nunito", sans-serif',
         defaultTextColor: "#25342d",
         defaultMutedColor: "#55675c",
+        previousMutedColor: "#68786e",
         defaultShapeColor: "#9bb89c",
         accentStrong: "#4f7d5a",
         accentSoft: "rgba(79, 125, 90, 0.14)",
@@ -330,6 +339,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Poppins", sans-serif',
         defaultTextColor: "#233047",
         defaultMutedColor: "#586681",
+        previousMutedColor: "#6c7890",
         defaultShapeColor: "#b8d9e8",
         accentStrong: "#477ca4",
         accentSoft: "rgba(71, 124, 164, 0.13)",
@@ -354,6 +364,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Manrope", sans-serif',
         defaultTextColor: "#3a2b32",
         defaultMutedColor: "#705a61",
+        previousMutedColor: "#7f6b72",
         defaultShapeColor: "#e8bdc3",
         accentStrong: "#b76e79",
         accentSoft: "rgba(183, 110, 121, 0.13)",
@@ -378,6 +389,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Nunito", sans-serif',
         defaultTextColor: "#332b15",
         defaultMutedColor: "#675e3f",
+        previousMutedColor: "#756c4c",
         defaultShapeColor: "#f6d56f",
         accentStrong: "#d59d20",
         accentSoft: "rgba(213, 157, 32, 0.15)",
@@ -402,6 +414,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"DM Sans", sans-serif',
         defaultTextColor: "#17323a",
         defaultMutedColor: "#526872",
+        previousMutedColor: "#5f7880",
         defaultShapeColor: "#79c8c5",
         accentStrong: "#168b8b",
         accentSoft: "rgba(22, 139, 139, 0.14)",
@@ -426,6 +439,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Poppins", sans-serif',
         defaultTextColor: "#302c45",
         defaultMutedColor: "#655f7b",
+        previousMutedColor: "#756f8d",
         defaultShapeColor: "#c9bee8",
         accentStrong: "#7d6bb3",
         accentSoft: "rgba(125, 107, 179, 0.14)",
@@ -474,6 +488,7 @@ const PRESENTATION_THEMES = {
         bodyFont: '"Comic Neue", cursive',
         defaultTextColor: "#28212a",
         defaultMutedColor: "#68526b",
+        previousMutedColor: "#745f76",
         defaultShapeColor: "#ffcf5a",
         accentStrong: "#ef476f",
         accentSoft: "rgba(239, 71, 111, 0.14)",
@@ -817,10 +832,9 @@ function classifyThemeColor(color, theme, target = "text") {
         ...(target === "shape" ? [["shape", theme.defaultShapeColor]] : []),
         ["text", theme.defaultTextColor],
         ["text", theme.cssVars?.["--slide-fg"]],
-        // The first Blank subtitle used this fixed colour. Migrate its theme role too.
-        ["muted", theme === PRESENTATION_THEMES.blank ? "#4b5563" : null],
         ["muted", theme.defaultMutedColor],
         ["muted", theme.cssVars?.["--slide-muted"]],
+        ["muted", theme.previousMutedColor],
         ["accent", theme.accentStrong],
         ["accent", theme.cssVars?.["--slide-accent"]],
         ["accent2", theme.cssVars?.["--slide-accent-2"]],
@@ -871,15 +885,75 @@ function _mergeTableTextIntoThemeTable(nextTableData, previousTableData) {
     return merged;
 }
 
-function _applyPresetThemeStylesToSlide(slide, nextTheme) {
+// The layouts' colours in one theme, each with its counterpart in the next.
+function _presetColorPairs(previousTheme, nextTheme) {
+    const pairs = new Map();
+    const next = _professionalPalette(nextTheme);
+    const add = (from, to) => {
+        const key = _styleKey(from);
+        if (typeof from === "string" && !pairs.has(key)) pairs.set(key, to);
+    };
+    const before = [previousTheme];
+    if (previousTheme.previousMutedColor) before.push({ ...previousTheme, defaultMutedColor: previousTheme.previousMutedColor });
+    for (const theme of before) {
+        const palette = _professionalPalette(theme);
+        for (const key of ["ink", "muted", "mu", "a", "a2", "aText", "a2Text", "line", "subtle", "surface", "raised", "raisedPanel", "panel", "sb", "shadow", "softShadow"]) {
+            add(palette[key], next[key]);
+        }
+        for (const key of ["accents", "pastels"]) palette[key].forEach((color, index) => add(color, next[key][index]));
+        palette.accents.forEach((color, index) => add(_readableTextAccent(color, palette.isLight), next.accents[index]));
+    }
+    return { pairs, next };
+}
+
+function _styleKey(value) {
+    return String(value ?? "").replace(/\s+/g, "").toLowerCase();
+}
+
+// What still matches the layout as built for the old theme takes the new theme's value. Anything else was set by
+// the user or comes from an earlier design of the layout. Its colours follow the theme one by one; its sizes and
+// corners stay, as they belong to where the element is on the slide.
+function _restylePresetElement(element, before, after, colors, previousTheme, nextTheme) {
+    if (!after) return element.styles;
+    const styles = { ...element.styles };
+    const isText = element.type === "text";
+    for (const key of new Set([...Object.keys(styles), ...Object.keys(before || {}), ...Object.keys(after)])) {
+        const value = styles[key];
+        if (before && _styleKey(value) === _styleKey(before[key])) {
+            if (after[key] === undefined) delete styles[key];
+            else styles[key] = after[key];
+            continue;
+        }
+        if (typeof value !== "string") continue;
+        if (key === "fontFamily") {
+            styles[key] = after[key] || value;
+            continue;
+        }
+        const [, line = "", color] = value.match(/^(\S+ (?:solid|dashed|dotted) )?(.+)$/) || [null, "", value];
+        let next = colors.pairs.get(_styleKey(color));
+        if (!next && (key === "color" || key === "backgroundColor")) {
+            const kind = classifyThemeColor(color, previousTheme, isText ? "text" : "shape");
+            next = resolveThemeColorRole(kind.role, nextTheme, kind.alpha, isText ? "text" : "shape");
+        }
+        if (!next) continue;
+        if (isText && key === "color") {
+            next = next === colors.next.a ? colors.next.aText : next === colors.next.a2 ? colors.next.a2Text
+                : _readableTextAccent(next, colors.next.isLight);
+        }
+        styles[key] = line + next;
+    }
+    return styles;
+}
+
+function _applyPresetThemeStylesToSlide(slide, previousTheme, nextTheme) {
     if (!_canRefreshPresetThemeStyles(slide) || typeof buildPresetSlideState !== "function") return false;
-    const themedSlide = buildPresetSlideState(slide.layoutId, nextTheme, {
+    const build = theme => buildPresetSlideState(slide.layoutId, theme, {
         slideId: slide.id,
         notes: slide.notes || "",
         background: slide.background || "",
         masterId: slide.masterId || null,
-    });
-    const themedElements = Array.isArray(themedSlide?.elements) ? themedSlide.elements : [];
+    })?.elements || [];
+    const themedElements = build(nextTheme), builtElements = build(previousTheme);
     // The slide's footer (added to every slide, not part of the preset) is retinted on its own: counting it made
     // every preset slide look edited, so its background kept the old theme and its text vanished.
     const allElements = Array.isArray(slide.elements) ? slide.elements : [];
@@ -887,11 +961,12 @@ function _applyPresetThemeStylesToSlide(slide, nextTheme) {
     if (!themedElements.length || themedElements.length !== currentElements.length) return false;
     if (currentElements.some((element, index) => themedElements[index]?.type !== element?.type)) return false;
 
+    const colors = _presetColorPairs(previousTheme, nextTheme);
     const restyled = new Map(currentElements.map((element, index) => {
         const themed = themedElements[index];
         const next = {
             ...element,
-            styles: themed.styles ? { ...themed.styles } : element.styles,
+            styles: _restylePresetElement(element, builtElements[index]?.styles, themed.styles, colors, previousTheme, nextTheme),
             themeManaged: element.themeManaged ?? true,
         };
         if (themed.shapeType) next.shapeType = themed.shapeType;
@@ -1213,7 +1288,7 @@ function retintPresentationTheme(previousThemeId, nextThemeId) {
     const nextTheme = getPresentationTheme(nextThemeId);
 
     state.slides.forEach((slide, slideIndex) => {
-        const restyledAsPreset = _applyPresetThemeStylesToSlide(slide, nextTheme);
+        const restyledAsPreset = _applyPresetThemeStylesToSlide(slide, previousTheme, nextTheme);
         const restyledFooter = _restyleFooterForTheme(slide, slideIndex, nextTheme);
         (slide.elements || []).forEach(el => {
             // A restyled preset slide is done, except for its footer; a restyled footer element is done too.
