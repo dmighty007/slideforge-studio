@@ -106,10 +106,18 @@ SlideHelix says so and updates itself (or run the same line again). Add `--unins
 to remove it. Your presentations stay on your computer either way.
 
 Prefer pip? `pip install "slideforge-studio[qt]"` (drop `[qt]` on Windows) installs the latest release
-from PyPI, then `slidehelix`, and `slidehelix --install-shortcut` for the icons (`slideforge` in version 0.9.1). More in
+from PyPI, then `slidehelix`, and `slidehelix --install-shortcut` for the icons. More in
 [docs/DESKTOP.md](docs/DESKTOP.md).
 
 To run it from this repository instead, or to help build it, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## New in 0.10.0
+
+- **SlideForge is now SlideHelix.** Your presentations and settings carry over.
+- **Themes and layouts:** full-size previews, layout search and new layout designs.
+- **Molecules:** ribbon colours, helix cylinders, protein surfaces, contacts, and more trajectory plots.
+
+See the [0.10.0 release notes](docs/releases/v0.10.0.md).
 
 ## New in 0.9.1
 
