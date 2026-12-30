@@ -120,7 +120,7 @@ function createMoleculeElementData({ data, name = "Molecule", format = "pdb", is
 
 function normalizeMoleculeRepresentationLayer(layer = {}) {
     const kind = ["cartoon", "stick", "sphere", "line", "surface", "hidden"].includes(layer.kind) ? layer.kind : "cartoon";
-    const colorScheme = ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(layer.colorScheme)
+    const colorScheme = ["default", "chain", "amino", "ssJmol", "secondary", "accessible", "spectrum", "custom"].includes(layer.colorScheme)
         ? layer.colorScheme
         : "spectrum";
     const selectionQuery = String(layer.selectionQuery || "all").trim() || "all";
@@ -414,6 +414,7 @@ ${moleculeTextCells.toString()}
 ${moleculeNearestImage.toString()}
 ${moleculeBondsAcrossCell.toString()}
 ${moleculeBondUnwrapper.toString()}
+${moleculeStructureAssigner.toString()}
 ${installMoleculeTimeline.toString()}
 let timeline, reference, unwrap, alignment, preview, blended;
 // The cell of each frame in a text file. For a binary trajectory, the structure's own.
@@ -532,7 +533,8 @@ function applyBackground(color) {
 // Depth cue: atoms further away fade into the background, which helps read depth in a still picture.
 function applyDepthCue() {
   if (!stage?.setParameters) return;
-  stage.setParameters(payload.depthCue === false ? { fogNear: 100, fogFar: 100 } : { fogNear: 50, fogFar: 100 });
+  const ribbon = payload.defaultStyle === "cartoon" && payload.defaultColor === "secondary";
+  stage.setParameters(payload.depthCue === false ? { fogNear: 100, fogFar: 100 } : { fogNear: ribbon ? 65 : 50, fogFar: 100 });
   requestRender();
   announceDrawn();
 }
@@ -776,7 +778,95 @@ window.addEventListener("message", event => {
   }
   window.parent.postMessage({ type: "pptmaker:molecule:selection-count", elementId: payload.elementId, query, count }, "*");
 });
-function representationKind(kind) {
+// Each residue has a secondary structure from the file's records or from DSSP (assignStructure).
+// Use the same groups for the ribbon profile, colours and inspector.
+function secondaryType(residue) {
+  if (!residue.isProtein()) return "";
+  if (residue.isHelix()) return "Helix";
+  if (residue.isSheet()) return "β-sheet";
+  return "Loop";
+}
+
+// NGL samples the backbone at "steps" intervals per residue. A profile holds until
+// the secondary structure changes (showStructure).
+let ribbonProfiles = new WeakMap();
+function ribbonProfile(polymer, steps) {
+  const count = polymer.residueCount, cyclic = polymer.isCyclic;
+  const residue = polymer.structure.getResidueProxy();
+  const types = Array.from({length: count}, (_, i) => {
+    residue.index = polymer.residueIndexStart + i;
+    return secondaryType(residue);
+  });
+  // A layer or a hidden range can cut a strand short. Only place an arrow
+  // at a real strand end, never at the selection boundary.
+  const next = residue.getNextConnectedResidue();
+  const continues = !cyclic && next && secondaryType(next) === "β-sheet";
+  const typeAt = i => types[cyclic ? (i + count) % count : i];
+  const samples = (cyclic ? count : count - 1) * steps + 1;
+  const loop = 0.26;
+  const widths = new Float32Array(samples).fill(loop);
+  const depths = new Float32Array(samples).fill(loop);
+  for (let i = 0; i < samples; i++) {
+    const x = i / steps, index = Math.round(x), type = typeAt(index);
+    if (!type || type === "Loop") continue;
+    // Ease into a flat ribbon across the half-residue colour boundary.
+    const sheet = type === "β-sheet";
+    let blend = 1;
+    if (typeAt(index - 1) !== type && (index > 0 || cyclic)) blend = Math.min(1, (x - index + 0.5) / 0.38);
+    if (!sheet && typeAt(index + 1) !== type && (index < count - 1 || cyclic)) {
+      blend = Math.min(blend, (index + 0.5 - x) / 0.38);
+    }
+    widths[i] = loop + blend * ((sheet ? 1.08 : 1.2) - loop);
+    depths[i] = loop + blend * (0.21 - loop);
+    if (!sheet) continue;
+
+    // Flare at the shoulder, then taper towards the C terminus. A single
+    // isolated bridge has no strand direction to mark.
+    const last = typeAt(index + 1) !== type ? index : index + 1;
+    if (last === count - 1 && continues) continue;
+    if (typeAt(last + 1) === type || typeAt(last - 1) !== type) continue;
+    const tip = last + (!cyclic && last === count - 1 ? 0 : 0.5);
+    const distance = tip - x;
+    if (distance < 1.15) widths[i] = loop + (1.98 - loop) * distance / 1.15;
+    else if (distance < 1.25) widths[i] = 1.08 + 0.9 * (1.25 - distance) / 0.1;
+  }
+  return { widths, depths };
+}
+
+function registerSecondaryCartoon() {
+  // Keep NGL's continuous backbone spline, picking IDs and trajectory updates.
+  // A single aspect ratio flattens loops too. Scale the two cross-section axes
+  // separately in Å before NGL builds the mesh. Leave nucleic acids unchanged.
+  class SecondaryCartoon extends NGL.CartoonRepresentation {
+    getAspectRatio(polymer) {
+      return polymer.isProtein() ? 1 : super.getAspectRatio(polymer);
+    }
+    getSpline(polymer) {
+      const spline = super.getSpline(polymer);
+      if (!polymer.isProtein()) return spline;
+      if (!ribbonProfiles.has(polymer)) ribbonProfiles.set(polymer, ribbonProfile(polymer, this.subdiv));
+      const { widths, depths } = ribbonProfiles.get(polymer);
+      const orientation = spline.getSubdividedOrientation.bind(spline);
+      spline.getSubdividedOrientation = () => {
+        const axes = orientation();
+        for (let i = 0; i < widths.length; i++) {
+          for (let j = i * 3; j < i * 3 + 3; j++) {
+            axes.normal[j] *= widths[i];
+            axes.binormal[j] *= depths[i];
+          }
+        }
+        return axes;
+      };
+      // Width and depth already include the default size. Keep the user’s
+      // layer thickness as a multiplier (0.7 is the standard cartoon scale).
+      spline.getSubdividedSize = params => ({ size: new Float32Array(widths.length).fill(params.scale / 0.7) });
+      return spline;
+    }
+  }
+  NGL.RepresentationRegistry.add("sf-secondary", SecondaryCartoon);
+}
+function representationKind(kind, color) {
+  if (kind === "cartoon" && color === "secondary") return "sf-secondary";
   if (kind === "stick") return "licorice";
   if (kind === "sphere") return "spacefill";
   if (kind === "surface") return "surface";
@@ -790,9 +880,11 @@ function schemeFor(base, shaded) {
   const registry = NGL.ColormakerRegistry;
   const palette = [0x56b4e9,0xe69f00,0x009e73,0xcc79a7,0xf0e442,0x0072b2,0xd55e00];
   const id = registry.addScheme(function(params) {
-    const plain = registry.getScheme({ ...params, scheme: base });
+    const plain = registry.getScheme({ ...params, scheme: base === "secondary" ? "element" : base });
+    const colors = { "Helix": 0xe85256, "β-sheet": 0xe9a923, "Loop": 0x7794ae };
     this.atomColor = atom => {
-      const rgb = base === "accessible" ? palette[atom.chainIndex % palette.length] : plain.atomColor(atom);
+      const rgb = base === "accessible" ? palette[atom.chainIndex % palette.length]
+        : base === "secondary" ? colors[secondaryType(atom)] ?? plain.atomColor(atom) : plain.atomColor(atom);
       if (!shaded) return rgb;
       // Approximate ambient occlusion from local packing and shade contacts
       // under a fixed directional light. Sample once when building the mesh.
@@ -812,7 +904,7 @@ function schemeFor(base, shaded) {
   return id;
 }
 function colorParams(color, customHex) {
-  if (color === "accessible") return { colorScheme: schemeFor(color, false) };
+  if (color === "accessible" || color === "secondary") return { colorScheme: schemeFor(color, false) };
   if (color === "custom") return { color: customHex || "#6366f1" };
   if (color === "chain") return { colorScheme: "chainid" };
   if (color === "amino") return { colorScheme: "resname" };
@@ -837,6 +929,7 @@ function representationParams(kind, color, customHex, selection, layerOptions = 
   if (kind === "cartoon") {
     params.radiusScale = 0.7 * (radius == null ? 1 : Math.max(0.1, Math.min(3, radius)));
     params.aspectRatio = 5;
+    if (color === "secondary") params.smoothSheet = true;
   }
   return params;
 }
@@ -883,7 +976,7 @@ function representationPlan() {
   const smallMolecule = kind === "cartoon" && atoms > 0 && (atoms < 20 || structureChainLength() < 4);
   if ((kind === "surface" && atoms > 120000) || smallMolecule) {
     kind = atoms > 120000 ? "line" : "stick";
-    if (smallMolecule && color === "spectrum") color = "default";
+    if (smallMolecule && (color === "spectrum" || color === "secondary")) color = "default";
   }
   const isolate = payload.playback.isolate;
   document.getElementById("mol-hint").textContent = "";
@@ -898,7 +991,7 @@ function representationPlan() {
     }
     if (sele !== "none" && st.getAtomIndices(new NGL.Selection(sele)).length) {
       const style = isolate === "protein" && !smallMolecule ? "cartoon" : isolate === "water" ? "sphere" : "stick";
-      return [[representationKind(style), representationParams(style, isolate === "protein" ? color : "default", null, sele)]];
+      return [[representationKind(style, color), representationParams(style, isolate === "protein" ? color : "default", null, sele)]];
     }
     document.getElementById("mol-hint").textContent = "No matching atoms. Showing all layers.";
   }
@@ -914,7 +1007,7 @@ function representationPlan() {
     const { radius: _fixedStickRadius, ...stickParams } = representationParams("stick", color, null, base);
     plan.push(["ball+stick", { ...stickParams, radiusType: "vdw", radiusScale: 0.1, aspectRatio: 3.2 }]);
   } else {
-    plan.push([representationKind(kind), representationParams(kind, color, null, base)]);
+    plan.push([representationKind(kind, color), representationParams(kind, color, null, base)]);
   }
   if (kind === "cartoon") {
     // Ligands and cofactors bound to the chain would otherwise be invisible; metal ions too (the two zinc ions of a
@@ -929,7 +1022,7 @@ function representationPlan() {
   shown.forEach((layer, index) => {
     const later = shown.slice(index + 1).filter(other => other.kind === layer.kind).map(other => other.sele);
     const sele = excluding(layer.sele, [...hidden, ...later]);
-    plan.push([representationKind(layer.kind), { ...representationParams(layer.kind, layer.colorScheme, layer.customColor, sele, layer), sele }]);
+    plan.push([representationKind(layer.kind, layer.colorScheme), { ...representationParams(layer.kind, layer.colorScheme, layer.customColor, sele, layer), sele }]);
   });
   return plan;
 }
@@ -1167,9 +1260,12 @@ async function loadPendingFrame() {
     if (!trajectory.frameCache[request.index]) {
       const raw = readCoordinates(request.index);
       const xyz = checkCoordinates(raw instanceof Promise ? await raw : raw, request.index);
+      const assigned = assignFrame(request.index, xyz);
+      if (assigned) await assigned;
       // Cache through NGL so its fit and frame bookkeeping run exactly once.
       trajectory._process(request.index, undefined, xyz, frameCount);
     }
+    showStructure(frameStructures.get(request.index));
     trajectory.setFrame(request.index, () => {
       // NGL otherwise retains every visited frame indefinitely.
       recent.delete(request.index);
@@ -1318,7 +1414,7 @@ function showLoadedStructure(multi = false) {
   trajectory?.signals?.frameChanged?.add(frameChanged);
   if (trajectory) trajectory._doSuperpose = fitToReference;
   if (!tools) tools = (${installMoleculeTools.toString()})({
-    stage, component, payload, drawn: announceDrawn, pause: stop, view: getViewState,
+    stage, component, payload, secondaryType, drawn: announceDrawn, pause: stop, view: getViewState,
     frames: () => frameCount, sourceFrame: () => originalNumber(currentFrame), changed: () => timeline?.refresh(), locate: locateFrame, presenting: () => presenting,
     focus: focusSelection,
     visit(target) {
@@ -1367,6 +1463,40 @@ function showLoadedStructure(multi = false) {
     window.parent.postMessage({ type: "pptmaker:molecule:trajectory-rejected", elementId: payload.elementId, message: rejectedTrajectoryMessage }, "*");
   }
 }
+// Secondary structure of the loaded file, then of each frame shown. A still keeps the records of its file, if it has
+// any; frames all go through DSSP, so that the ribbons change with the structure and by one rule.
+let assigner = null;
+const frameStructures = new Map();
+function assignStructure(data) {
+  assigner = moleculeStructureAssigner(component.structure);
+  if (/^(HELIX |SHEET |_struct_conf\\.|_struct_sheet_range\\.)/m.test(data)) return;
+  const { position } = component.structure.getAtomData({ what: { position: true } });
+  // A chain split across the periodic box has its hydrogen bonds split too.
+  if (textCells[0]) moleculeBondUnwrapper(component.structure, position, textCells[0])(position, textCells[0]);
+  showStructure(assigner.assign(position));
+}
+// Assigned once for each frame, from its coordinates as read (before the fit turns them away from the cell), and
+// kept: a byte for each residue, up to 32 MB.
+function assignFrame(index, xyz) {
+  if (!assigner?.residues || frameStructures.has(index)) return;
+  const box = payload.playback.correctPbc ? null : cellOf(index);
+  function assign(cell) {
+    let whole = xyz;
+    if (cell) bondUnwrapper(cell)(whole = xyz.slice(), cell);
+    const codes = assigner.assign(whole);
+    frameStructures.set(index, codes);
+    if (frameStructures.size > Math.max(16, 33554432 / codes.length)) frameStructures.delete(frameStructures.keys().next().value);
+  }
+  return box instanceof Promise ? box.then(assign) : assign(box);
+}
+// Before the frame's positions are drawn: they rebuild the ribbon with its new widths. Colours need asking for.
+function showStructure(codes) {
+  if (!codes || !assigner.apply(codes)) return;
+  ribbonProfiles = new WeakMap();
+  for (const element of component.reprList || []) {
+    if (/secondary|sstruc/.test(element.repr.colorScheme)) element.update({ color: true });
+  }
+}
 async function load() {
   if (!hasNgl()) {
     setStatus("The molecule viewer could not be loaded", "error");
@@ -1374,6 +1504,7 @@ async function load() {
   }
   applyBackground(payload.backgroundColor);
   try {
+    registerSecondaryCartoon();
     stage = new window.NGL.Stage(root, {
       backgroundColor: fogColor(),
       quality: "high",
@@ -1407,6 +1538,7 @@ async function load() {
     const blob = new Blob([moleculeData], { type: "text/plain" });
     component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi });
     if (!structureAtomCount()) throw new Error("no atoms were found in it");
+    assignStructure(moleculeData);
     if (multi || payload.trajectory?.url) reference = component.structure.getAtomData({ what: { position: true } }).position.slice();
     if (multi && component?.addTrajectory) {
       trajectory = getTrajectoryFromComponent(component.addTrajectory("", { sele: "not hydrogen" }));
@@ -1572,7 +1704,6 @@ window.addEventListener("message", async event => {
   }
   if (Object.prototype.hasOwnProperty.call(message, "depthCue")) {
     payload.depthCue = message.depthCue !== false;
-    applyDepthCue();
   }
   if (Object.prototype.hasOwnProperty.call(message, "name")) {
     payload.name = String(message.name || "Molecule");
@@ -1601,6 +1732,7 @@ window.addEventListener("message", async event => {
     if (Object.prototype.hasOwnProperty.call(message, "layers")) payload.layers = Array.isArray(message.layers) ? message.layers : [];
     await applyRepresentations();
   }
+  if (representationChanged || Object.prototype.hasOwnProperty.call(message, "depthCue")) applyDepthCue();
   if (Object.prototype.hasOwnProperty.call(message, "active")) {
     setLifecycleActive(message.active);
   }
@@ -1786,7 +1918,7 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
         defaultStyle: ["cartoon", "stick", "sphere", "line", "surface"].includes(elementData.moleculeDefaultStyle)
             ? elementData.moleculeDefaultStyle
             : "cartoon",
-        defaultColor: ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(elementData.moleculeDefaultColor)
+        defaultColor: ["default", "chain", "amino", "ssJmol", "secondary", "accessible", "spectrum", "custom"].includes(elementData.moleculeDefaultColor)
             ? elementData.moleculeDefaultColor
             : "spectrum",
         layers: Array.isArray(elementData.moleculeRepresentationLayers)
@@ -1933,7 +2065,7 @@ body.presentation-mode .presentation-only{display:flex}
     <button id="inspect-label">Add label</button><button id="inspect-focus" class="secondary">Fit residue</button>
     <button id="mol-save-view" class="edit-view">Save view</button><button id="mol-remove-view" class="secondary edit-view">Delete view</button>
     <details><summary>Browse residues</summary>
-      <input type="search" id="mol-search" aria-label="Find chain or residue" placeholder="Chain, name or number">
+      <input type="search" id="mol-search" aria-label="Find chain, residue or secondary structure" placeholder="Chain, residue, helix, sheet…">
       <select id="mol-residues" aria-label="Residues"></select>
     </details>
     <details class="edit-view"><summary>Manage marks and views</summary>
@@ -2052,7 +2184,7 @@ function moleculeEmbedSettingsMessage(elData, slide) {
         notes: normalizeMoleculeNotes(elData.moleculeNotes),
         projection: elData.moleculeProjection === "orthographic" ? "orthographic" : "perspective",
         defaultStyle: ["cartoon", "stick", "sphere", "line", "surface"].includes(elData.moleculeDefaultStyle) ? elData.moleculeDefaultStyle : "cartoon",
-        defaultColor: ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(elData.moleculeDefaultColor) ? elData.moleculeDefaultColor : "spectrum",
+        defaultColor: ["default", "chain", "amino", "ssJmol", "secondary", "accessible", "spectrum", "custom"].includes(elData.moleculeDefaultColor) ? elData.moleculeDefaultColor : "spectrum",
         layers: Array.isArray(elData.moleculeRepresentationLayers)
             ? elData.moleculeRepresentationLayers.map(normalizeMoleculeRepresentationLayer).slice(0, 12)
             : [],

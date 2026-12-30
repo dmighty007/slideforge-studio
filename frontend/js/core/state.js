@@ -1589,7 +1589,7 @@ function _normalizeElementForState(el, usedElementIds) {
                           )
                               ? safeEl.moleculeDefaultStyle
                               : "cartoon",
-                          moleculeDefaultColor: ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(
+                          moleculeDefaultColor: ["default", "chain", "amino", "ssJmol", "secondary", "accessible", "spectrum", "custom"].includes(
                               safeEl.moleculeDefaultColor,
                           )
                               ? safeEl.moleculeDefaultColor

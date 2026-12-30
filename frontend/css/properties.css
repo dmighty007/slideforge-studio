@@ -2064,6 +2064,10 @@
   min-height: 30px;
 }
 .mol-files button:hover, .mol-playback button:hover { background: #818cf822; border-color: #818cf8; }
+.mol-files button[aria-pressed="true"] { background: #818cf81a; border-color: #818cf8; }
+.mol-ribbon-key, .mol-ribbon-key > span { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.mol-ribbon-key { flex-wrap: wrap; column-gap: 12px; margin-top: 4px; font-size: 11px; font-weight: 500; }
+.mol-ribbon-key svg { width: 20px; height: 12px; }
 .mol-files button i { margin-inline-end: 4px; }
 .mol-files [hidden], .mol-playback[hidden], .mol-info:empty { display: none !important; }
 .mol-info { font-size: 11px; line-height: 1.45; opacity: .85; font-variant-numeric: tabular-nums; }
