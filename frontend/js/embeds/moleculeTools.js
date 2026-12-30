@@ -303,6 +303,44 @@ function installMoleculeTools(api) {
             return undefined;
         }
     }
+    // PDB has fixed columns. NGL's own writer lets a long residue number or name
+    // push the coordinates out of theirs, and other programs then misread them.
+    function pdbFile(remark) {
+        const notes = new Set(), chains = new Map(), lines = [];
+        const names = new Set();
+        structure.eachChain(chain => names.add(chain.chainname || " "));
+        const free = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"].filter(id => !names.has(id));
+        for (const name of names) {
+            if (name.length > 1 && !free.length) return { error: "Too many chains for the one-letter names of a PDB file." };
+            chains.set(name, name.length > 1 ? free.shift() : name);
+            if (name.length > 1) notes.add("chain " + name + " is now " + chains.get(name));
+        }
+        const cut = (text, width, what) => {
+            if (text.length > width) notes.add(what + " names are cut to " + width + " letters");
+            return text.slice(0, width);
+        };
+        let serial = 0, model = 0, error = "";
+        const many = structure.modelStore.count > 1;
+        structure.eachModel(part => {
+            if (many) lines.push("MODEL     " + String(++model).padStart(4));
+            part.eachAtom(atom => {
+                const name = cut(atom.atomname, 4, "atom"), residue = cut(atom.resname, 4, "residue");
+                const xyz = [atom.x, atom.y, atom.z].map(v => v.toFixed(3).padStart(8));
+                if (xyz.some(v => v.length > 8)) error = "The coordinates are too large for a PDB file.";
+                if (atom.resno > 9999) notes.add("residue numbers restart after 9999");
+                const charge = atom.formalCharge;
+                lines.push((atom.hetero ? "HETATM" : "ATOM  ") + String(++serial).padStart(5) + " " +
+                    (name.length < 4 && atom.element.length < 2 ? " " + name : name).padEnd(4) + (atom.altloc || " ") +
+                    residue.padStart(3).padEnd(4) + chains.get(atom.chainname || " ") +
+                    String(atom.resno % 10000).padStart(4) + (atom.inscode || " ") + "   " + xyz.join("") +
+                    (atom.occupancy ?? 1).toFixed(2).padStart(6) + Math.min(999.99, atom.bfactor || 0).toFixed(2).padStart(6) +
+                    " ".repeat(10) + atom.element.padStart(2) + (charge ? Math.abs(charge) + (charge > 0 ? "+" : "-") : ""));
+            });
+            if (many) lines.push("ENDMDL");
+        });
+        const remarks = [remark, ...notes].map(note => "REMARK   1 " + note);
+        return { error, notes: [...notes], text: [...remarks, ...lines, "END", ""].join("\n") };
+    }
     byId("mol-pdb").onclick = () => {
         api.pause();
         const frame = api.sourceFrame();
@@ -310,11 +348,13 @@ function installMoleculeTools(api) {
             result.textContent = "Too many atoms for five-digit PDB serials.";
             return;
         }
-        const writer = new NGL.PdbWriter(structure, { remarks: ["SlideForge displayed coordinates, source frame " + frame] });
+        const file = pdbFile("SlideForge displayed coordinates, source frame " + frame);
+        if (file.error) { result.textContent = file.error; return; }
         const link = document.createElement("a");
         link.download = payload.name.replace(/\.[^.]*$/, "") + "-frame-" + frame + ".pdb";
-        link.href = URL.createObjectURL(new Blob([writer.getData()], { type: "chemical/x-pdb" }));
+        link.href = URL.createObjectURL(new Blob([file.text], { type: "chemical/x-pdb" }));
         link.click();
+        if (file.notes.length) result.textContent = "Saved to fit PDB columns: " + file.notes.join(", ") + ".";
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     };
     function draw() {

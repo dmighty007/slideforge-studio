@@ -50,11 +50,11 @@ Under **Inspect → Browse residues**, search for `helix`, `sheet` or `loop` tog
 
 The viewer respects PDB chain changes and `TER` records even when the two ends are close together. Strands from separate chains can still form a sheet.
 
-Open **Ribbons and surface** to change the colours of helices, sheets and loops independently. Try **Rounded** to thicken the helices or **Cylinder** to show their axes. Helices shorter than five residues stay rounded. **Outline ribbons** helps separate overlapping chains. Set **Protein surface opacity** above zero to add a translucent surface over a cartoon.
+Open **Ribbons and surface** to change the colours of helices, sheets and loops independently. Try **Rounded** to thicken the helices or **Cylinder** to show their axes. Cylinders bend with kinked and curved helices. Helices shorter than five residues stay rounded. **Outline ribbons** helps separate overlapping chains. Set **Protein surface opacity** above zero to add a translucent surface over a cartoon. The surface is rebuilt for every frame, which slowed hemoglobin (about 4,800 atoms) to 1 or 2 frames per second in our test. Hide it before you play a trajectory.
 
 **Auto orient** fits the molecule and rotates the camera along its principal axes. The **Publication** button sets a white background, orthographic projection, finer meshes, brighter lighting and antialiasing.
 
-During playback, DSSP assigns each recorded frame, so ribbons fold and unfold with the structure. The open residue browser updates its labels and matches, keeping the selected residue while it still matches. Representation layers selected with `helix`, `sheet` or `loop` follow those changes. Combine a selection with a chain, for example `chain A and helix`.
+During playback, DSSP assigns each recorded frame, so ribbons fold and unfold with the structure. The open residue browser updates its labels and matches, keeping the selected residue while it still matches. Representation layers selected with `helix`, `sheet` or `loop` follow those changes. Combine selections with `and`, `or` and `not`, for example `chain A and helix` or `helix or loop`.
 
 If helix ends or short strands flicker, enable **Interpolate motion between frames**. The secondary structure preset blends ribbon widths and colours while the atoms move. Inspection and search use the last recorded frame. Pause or step to see its exact ribbon shapes and colours.
 
@@ -66,7 +66,7 @@ If helix ends or short strands flicker, enable **Interpolate motion between fram
 
 The structure and every frame must have the **same atoms in the same order**. SlideForge checks the atom count. If a frame in a PDB, GRO, XYZ or XTC file is cut off or has other atoms, the frames before it are used and a message says what was left out. Binary coordinates alone cannot confirm atom identity or order. For example, a trajectory containing solvent needs the matching structure with solvent.
 
-Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. When you replace a structure and trajectory together, SlideForge parses the structure, checks the atom count and decodes the first selected frame before changing the slide. A failed check keeps your original files, marks and saved views. A successful **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
+Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. An XTC with an unfinished last frame, as from a run still in progress, is accepted up to that frame. When you replace a structure and trajectory together, SlideForge parses the structure, checks the atom count and decodes the first selected frame before changing the slide. A failed check keeps your original files, marks and saved views. A successful **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
 
 ### Work with large files
 
@@ -140,7 +140,7 @@ Choose **Inspect** in the viewer and click an atom to see its chain, residue, at
 
 Under **Inspect → Contacts and coordinates**, choose **Hydrogen bonds** or **All contacts** to see interactions inferred by the viewer, excluding water. These overlays are temporary. The readout shows playback speed and memory used by the coordinate and secondary structure caches.
 
-**Save frame as PDB** pauses playback and downloads the displayed coordinates, including any alignment and periodic corrections. The filename includes the original frame number. PDB export supports up to 99,999 atoms.
+**Save frame as PDB** pauses playback and downloads the displayed coordinates, including any alignment and periodic corrections. The filename includes the original frame number. PDB export supports up to 99,999 atoms. PDB columns are narrow, so residue numbers restart after 9999, longer names are cut to four letters and chains with longer names get a free single letter. The viewer and the file's remarks list these changes.
 
 ## Present it
 

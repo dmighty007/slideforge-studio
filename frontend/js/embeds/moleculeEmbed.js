@@ -509,10 +509,7 @@ async function loadBinaryTrajectory(localFile) {
   const last = Math.max(sourceFirst, clamp(source.last, file.count) - 1);
   frameCount = Math.floor((last - sourceFirst) / sourceStep) + 1;
   let initial = checkCoordinates(await file.read(sourceFirst, decodeXtc), 0);
-  if (localFile) {
-    if (file.note) throw new Error(file.note);
-    return;
-  }
+  if (localFile) return;
   indexed = file;
   // NGL asks for the first frame during construction. Subsequent reads go through
   // loadPendingFrame, so a failed async decode cannot wedge NGL’s callback queue.
@@ -772,9 +769,12 @@ function parseSelection(query) {
       if (indices.length) selectors.push(indices.length === 1 ? "@" + indices[0] : "(" + indices.map(value => "@" + value).join(" or ") + ")");
       continue;
     }
-    selectors.push(/^loop$/i.test(part) ? "(protein and not (helix or sheet))" : /^β-sheet$/i.test(part) ? "sheet" : part);
+    selectors.push(part);
   }
-  return selectors.length ? selectors.join(" and ") : "all";
+  // NGL has no word for a loop. Expand it wherever it stands, as in "helix or loop",
+  // but not in names such as :loop, .loop or [loop].
+  return selectors.length ? selectors.join(" and ").replace(/β-sheet/gi, "sheet")
+    .replace(/(^|[\\s(])loop(?=$|[\\s)])/gi, "$1(protein and not (helix or sheet))") : "all";
 }
 window.addEventListener("message", event => {
   const message = event.data;
@@ -858,34 +858,72 @@ function ribbonProfile(polymer, steps, changes) {
   return { widths, depths, cylinders };
 }
 
-// Replace complete helical turns with a straight axis, leaving the connecting
-// loops and the underlying atom positions alone. Average over a turn to
-// suppress the C-alpha spiral. Short turns keep a rounded ribbon profile.
-function straightenHelices(spline, spans, steps) {
+// Move complete helical turns onto their local axis, leaving the connecting
+// loops and the underlying atom positions alone. The axis may bend: helices
+// that touch, kinks and coiled coils would leave a single straight rod far from
+// the backbone. Short turns keep a rounded ribbon profile. Each entry of parts is
+// [spans, share]. Interpolation mixes this frame's helices with the next one's.
+function followHelixAxes(spline, parts, steps) {
   const position = spline.getPosition();
   const axes = spline.getSubdividedOrientation();
-  const point = i => new NGL.Vector3().fromArray(position, i * steps * 3);
-  const center = i => point(i).add(point(i + 1)).add(point(i + 2)).add(point(i + 3)).multiplyScalar(0.25);
-  for (const [start, end] of spans) {
-    const origin = center(start);
-    const axis = center(end - 3).sub(origin).divideScalar(end - start - 3);
-    if (axis.lengthSq() < 1e-6) continue;
-    const tangent = axis.clone().normalize();
-    const normal = new NGL.Vector3().fromArray(axes.normal, start * steps * 3);
-    const binormal = new NGL.Vector3().crossVectors(normal, tangent).normalize();
-    if (!binormal.lengthSq()) continue;
-    normal.crossVectors(tangent, binormal);
-    // Blend out to the original trace over half a residue on either side.
-    for (let i = Math.ceil((start - 0.5) * steps); i <= (end + 0.5) * steps; i++) {
-      if (i < 0 || 3 * i >= position.length) continue;
-      const x = i / steps;
-      const weight = Math.min(1, 1 + 2 * Math.min(x - start, end - x));
-      const p = origin.clone().addScaledVector(axis, x - start - 1.5);
-      new NGL.Vector3().fromArray(position, i * 3).lerp(p, weight).toArray(position, i * 3);
-      tangent.toArray(axes.tangent, i * 3);
-      normal.toArray(axes.normal, i * 3);
-      binormal.toArray(axes.binormal, i * 3);
+  const shift = new Float32Array(position.length), heading = new Float32Array(position.length);
+  const strength = new Float32Array(position.length / 3);
+  for (const [spans, share] of parts) for (const [start, end] of spans) {
+    // Averages over a turn suppress the C-alpha spiral.
+    const centers = [];
+    for (let i = start; i + 3 <= end; i++) {
+      const sum = [0, 0, 0];
+      for (let j = i; j < i + 4; j++) for (let d = 0; d < 3; d++) sum[d] += position[3 * j * steps + d] / 4;
+      centers.push(sum);
     }
+    // Blend out to the original trace over half a residue on either side.
+    for (let i = Math.max(0, Math.ceil((start - 0.5) * steps)); i <= (end + 0.5) * steps && i < strength.length; i++) {
+      const x = i / steps, weight = share * Math.min(1, 1 + 2 * Math.min(x - start, end - x));
+      if (weight <= 0) continue;
+      // A line fitted to the nearby averages gives the axis and its direction,
+      // also beyond the first and last average.
+      const at = Math.max(0, Math.min(centers.length - 1, x - start - 1.5));
+      const from = Math.max(0, Math.ceil(at - 6)), to = Math.min(centers.length - 1, Math.floor(at + 6));
+      let total = 0, mean = 0, spread = 0;
+      const middle = [0, 0, 0], slope = [0, 0, 0], near = k => Math.exp(-((k - at) ** 2) / 8);
+      for (let k = from; k <= to; k++) {
+        const w = near(k);
+        total += w;
+        mean += w * k;
+        for (let d = 0; d < 3; d++) middle[d] += w * centers[k][d];
+      }
+      mean /= total;
+      for (let k = from; k <= to; k++) {
+        const w = near(k) * (k - mean);
+        spread += w * (k - mean);
+        for (let d = 0; d < 3; d++) slope[d] += w * centers[k][d];
+      }
+      const length = Math.hypot(...slope) || 1;
+      for (let d = 0; d < 3; d++) {
+        const point = middle[d] / total + slope[d] / spread * (x - start - 1.5 - mean);
+        shift[3 * i + d] += weight * (point - position[3 * i + d]);
+        heading[3 * i + d] += weight * slope[d] / length;
+      }
+      strength[i] += weight;
+    }
+  }
+  const tangent = new NGL.Vector3(), normal = new NGL.Vector3(), binormal = new NGL.Vector3();
+  for (let i = 0; i < strength.length; i++) {
+    if (!strength[i]) continue;
+    for (let d = 3 * i; d < 3 * i + 3; d++) {
+      position[d] += shift[d];
+      tangent.setComponent(d % 3, axes.tangent[d] * (1 - strength[i]) + heading[d]);
+    }
+    // In a helix the ribbon's thin direction points away from the axis, so it
+    // stays well defined and turns smoothly from the loops into the tube.
+    tangent.normalize();
+    binormal.fromArray(axes.binormal, 3 * i).addScaledVector(tangent, -binormal.dot(tangent)).normalize();
+    if (!tangent.lengthSq() || !binormal.lengthSq()) continue;
+    const flip = normal.crossVectors(tangent, binormal).dot(new NGL.Vector3().fromArray(axes.normal, 3 * i)) < 0;
+    if (flip) normal.negate();
+    tangent.toArray(axes.tangent, 3 * i);
+    normal.toArray(axes.normal, 3 * i);
+    binormal.toArray(axes.binormal, 3 * i);
   }
   spline.getSubdividedPosition = () => ({ position });
   spline.getSubdividedOrientation = () => axes;
@@ -913,15 +951,17 @@ function registerSecondaryCartoon() {
       if (!polymer.isProtein()) return spline;
       if (!ribbonProfiles.has(polymer)) ribbonProfiles.set(polymer, ribbonProfile(polymer, this.subdiv));
       const { widths, depths, cylinders } = ribbonProfiles.get(polymer);
-      if (cylinders.length) straightenHelices(spline, cylinders, this.subdiv);
+      const mix = preview?.changes ? preview.weight : 0;
+      if (mix && !preview.profiles.has(polymer)) {
+        preview.profiles.set(polymer, ribbonProfile(polymer, this.subdiv, preview.changes));
+      }
+      const target = mix && preview.profiles.get(polymer);
+      if (cylinders.length || target?.cylinders?.length) {
+        followHelixAxes(spline, target ? [[cylinders, 1 - mix], [target.cylinders, mix]] : [[cylinders, 1]], this.subdiv);
+      }
       const orientation = spline.getSubdividedOrientation.bind(spline);
       spline.getSubdividedOrientation = () => {
         const axes = orientation();
-        const mix = preview?.changes ? preview.weight : 0;
-        if (mix && !preview.profiles.has(polymer)) {
-          preview.profiles.set(polymer, ribbonProfile(polymer, this.subdiv, preview.changes));
-        }
-        const target = mix && preview.profiles.get(polymer);
         for (let i = 0; i < widths.length; i++) {
           const width = target ? widths[i] + (target.widths[i] - widths[i]) * mix : widths[i];
           const depth = target ? depths[i] + (target.depths[i] - depths[i]) * mix : depths[i];

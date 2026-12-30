@@ -804,7 +804,6 @@ async function reviewTrajectoryImport(file, format, replacing, chooseFrames, sig
         const info = document.getElementById(replacing.id)?.querySelector(".molecule-embed-frame")?.moleculeInfo;
         if (!info) throw new Error("Wait for the structure to load before replacing its trajectory.");
         if (index.atoms !== info.atoms) throw new Error(`The trajectory has ${index.atoms} atoms per frame but the structure has ${info.atoms}. Choose files with the same atoms in the same order.`);
-        if (index.note) throw new Error(index.note + " The current trajectory has been kept.");
     }
     if (!preview) return {};
     const { count, atoms } = index;
