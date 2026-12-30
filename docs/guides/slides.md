@@ -19,9 +19,15 @@ A new deck is 16:9. With nothing selected, **Base → Slide Size** also offers 1
 
 A theme sets the background, the fonts and the chart colours of every slide. Change it at any time under **Base → Theme**, and your content stays.
 
+Open **Browse theme previews** to filter by light or dark backgrounds. Click a swatch to apply the theme immediately. To compare designs first, choose **Preview on a slide**. Pick a sample layout and step through the themes with the arrow buttons. **Apply theme to deck** updates every slide. **Cancel** or Escape leaves the deck unchanged.
+
 <!-- sf:themes -->
 
-For the arrangement of a single slide, open the **Layout** tab. **Apply** changes the slide you are on, **New** adds one, and **Suggested layouts** shows previews for talks, lectures, papers and posters.
+## Choose a layout
+
+Open **Layout → Preview layouts** to see sample text and shapes in the current theme and slide size. Choose **Apply to slide** to rearrange the current slide or **Insert new slide** to add the sample as a new slide.
+
+**Suggested layouts** ranks layouts for the current slide. Type a search such as `paper figure` to find layouts across the full collection, or select a category to narrow the results. **Recent** shows your last six choices in order of use. Click a card to insert a slide, or use the expand button to preview the matching layouts first.
 
 ## Text, tables and equations
 

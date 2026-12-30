@@ -739,7 +739,7 @@ async function test(name, fn) {
     });
 
     await test("the page number cannot be typed over", async () => {
-        const { page } = await openEditor(context);
+        const { page } = await openFreshEditor(context);
         await page.evaluate(() => { addSlide(); renderSlidesFromState(); });
         const number = page.locator(".presentation-slide.present .canvas-element", { hasText: /^\s*0?2\s*$/ }).last();
         await number.dblclick({ force: true });
@@ -5110,6 +5110,162 @@ async function test(name, fn) {
         await page.waitForTimeout(150);
         const escaped = await page.evaluate(() => ({ theme: state.presentationTheme, open: !!document.querySelector(".sf-select-menu") }));
         assert(escaped.theme === stepped.theme && !escaped.open, `Escape: ${JSON.stringify(escaped)}`);
+        await page.close();
+    });
+
+    await test("design gallery: theme and layout previews are reversible and use the chosen design", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        await page.evaluate(() => { setPropertiesPanelVisible(true); clearSelection(); buildPropertiesPanel(); });
+        await page.locator('.properties-tab[data-properties-tab="overview"]').click();
+        await page.locator(".sf-theme-picker summary").click();
+        await page.locator('.sf-theme-tones [data-tone="dark"]').click();
+        assert(await page.locator('.sf-theme-swatch[data-theme-id="horizon"]').isVisible(), "No dark theme");
+        assert(await page.locator('.sf-theme-swatch[data-theme-id="blank"]').isHidden(), "Light theme in dark filter");
+        const snapshot = () => page.evaluate(() => JSON.stringify(getPersistableState()));
+        const before = await snapshot();
+        const dialog = page.locator(".sf-design-preview");
+        await page.locator("#sf-preview-themes").click();
+        assert(await dialog.locator('option[value="blank"]').count() === 0, "Theme preview dropped the dark filter");
+        await dialog.getByLabel("Theme to preview").selectOption("horizon");
+        await dialog.getByLabel("Sample layout").selectOption("dashboard");
+        assert((await dialog.locator(".sf-design-canvas").innerText()).includes("Executive snapshot"), "Wrong sample");
+        assert(await dialog.locator(".sf-design-canvas").evaluate(el => el.style.background.includes("gradient")), "Missing theme background");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({state: "detached"});
+        assert(await snapshot() === before, "Browsing the gallery changed the project");
+        await page.locator("#sf-preview-themes").click();
+        await dialog.getByLabel("Theme to preview").selectOption("horizon");
+        await dialog.getByText("Apply theme to deck").click();
+        assert(await page.evaluate(() => state.presentationTheme === "horizon"), "Wrong theme applied");
+        await page.locator('.properties-tab[data-properties-tab="layout"]').click();
+        await page.locator(".sf-preset-browser-shell summary").click();
+        const search = page.locator("#preset-search-input");
+        await search.fill("methods paper");
+        const cards = page.locator("#preset-slides-list .preset-card");
+        assert(await cards.count() === 1 && (await cards.innerText()).includes("Paper Methods"), "Search stayed in recommendations");
+        await search.fill("missing_layout");
+        await page.locator("[data-show-all]").click();
+        assert(await cards.count() === await page.evaluate(() => Object.keys(SLIDE_PRESETS).length), "Reset did not restore all layouts");
+        await page.evaluate(() => {
+            localStorage.setItem("slideforge_recent_presets", "null");
+            rememberPresetUsage("agenda");
+            rememberPresetUsage("comparison-table");
+        });
+        await page.selectOption("#preset-category-filter", "recent");
+        const names = await cards.allInnerTexts();
+        assert(names.join(",") === "Comparison Table,Agenda", "Recent order " + JSON.stringify(names));
+        const slideCount = () => page.evaluate(() => state.slides.length);
+        const initial = await slideCount();
+        await page.locator(".sf-preset-zoom").first().click();
+        assert(await dialog.locator("table td").count() === 20, "Table preview missing its cells");
+        await dialog.getByLabel("Next layout").click();
+        assert(await slideCount() === initial, "Preview inserted a slide");
+        await dialog.getByText("Insert new slide").click();
+        assert(await slideCount() === initial + 1 && await page.evaluate(() => state.slides[currentSlideIndex].layoutId === "agenda"), "Unexpected inserted layout");
+        assert(!errors.length, errors.join("; "));
+        await page.close();
+    });
+
+    await test("design gallery: a theme switch on slides saved with an earlier design changes colours, not the design", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const result = await page.evaluate(() => {
+            const problems = [];
+            const themed = (theme, elements, layoutId, next = "horizon") => {
+                state.presentationTheme = theme;
+                state.slides = [{ id: "old", layoutId, elements }];
+                currentSlideIndex = 0;
+                retintPresentationTheme(theme, next);
+                return state.slides[0].elements;
+            };
+            const horizon = _professionalPalette(PRESENTATION_THEMES.horizon);
+            // Secondary text in the grey each theme used before
+            const greys = { editorial: "#6B7280", blueprint: "#5f7287", fieldnotes: "#6f6559", monograph: "#6b7280", sage: "#68786e", porcelain: "#6c7890",
+                rosewater: "#7f6b72", buttercup: "#756c4c", tidepool: "#5f7880", lavender: "#756f8d", retroPop: "#745f76" };
+            for (const [theme, color] of Object.entries(greys)) {
+                const [text] = themed(theme, [{ id: "t", type: "text", content: "x", styles: { color } }]);
+                if (text.styles.color !== PRESENTATION_THEMES.horizon.defaultMutedColor) problems.push(theme + " kept " + text.styles.color);
+            }
+            // The title page as it was: a card with two lines and a panel where the cover shapes are now.
+            const sage = PRESENTATION_THEMES.sage;
+            const old = _professionalPalette({ ...sage, defaultMutedColor: "#68786e" });
+            const title = buildPresetSlideState("title-page", sage).elements;
+            const from = title.findIndex(el => el.type === "shape" && parseFloat(el.width) > 200 && !el.presetBackground);
+            const motif = [_mBox(690, 128, 232, 326, old.raised, `1px solid ${old.line}`, "12px", { boxShadow: old.shadow }),
+                _bar(722, 170, 80, 6, old.a, undefined, "999px", 2), _bar(722, 204, 150, 6, old.line, undefined, "999px", 2),
+                _bar(722, 236, 112, 6, old.line, undefined, "999px", 2), _bar(722, 300, 168, 118, old.subtle, undefined, "10px", 2)];
+            motif.forEach((shape, i) => { title[from + i] = { ...title[from + i], ...shape }; });
+            const subtitle = title.filter(el => el.type === "text")[1];
+            subtitle.styles.color = old.muted;
+            const after = themed("sage", title, "title-page");
+            const shapes = after.slice(from, from + 5).map(el => [el.styles.backgroundColor, el.styles.borderRadius]);
+            const expected = [[horizon.raised, "12px"], [horizon.a, "999px"], [horizon.line, "999px"], [horizon.line, "999px"], [horizon.subtle, "10px"]];
+            if (JSON.stringify(shapes) !== JSON.stringify(expected)) problems.push("title page " + JSON.stringify(shapes));
+            if (after[from].styles.border !== `1px solid ${horizon.line}` || after[from].styles.boxShadow !== horizon.shadow) problems.push("card " + JSON.stringify(after[from].styles));
+            if (after.filter(el => el.type === "text")[1].styles.color !== horizon.muted) problems.push("subtitle colour");
+            // Smaller text from the earlier design keeps its size.
+            const metrics = buildPresetSlideState("dashboard", sage).elements;
+            const value = metrics.find(el => el.type === "text" && String(el.content) === "32");
+            value.styles.fontSize = "34px";
+            const shown = themed("sage", metrics, "dashboard").find(el => el.id === value.id);
+            if (shown.styles.fontSize !== "34px" || shown.styles.color !== horizon.aText) problems.push("metric " + JSON.stringify(shown.styles));
+            // A slide with today's design looks exactly as if it had been made in the new theme.
+            for (const [theme, next] of [["sage", "horizon"], ["horizon", "buttercup"], ["graphite", "retroPop"], ["blank", "graphite"]]) {
+                for (const id of Object.keys(SLIDE_PRESETS)) {
+                    if (id === "blank-titled") continue;
+                    const switched = themed(theme, buildPresetSlideState(id, PRESENTATION_THEMES[theme]).elements, id, next);
+                    const fresh = buildPresetSlideState(id, PRESENTATION_THEMES[next]).elements;
+                    const sorted = styles => JSON.stringify(Object.entries(styles || {}).sort());
+                    const wrong = fresh.findIndex((el, i) => sorted(el.styles) !== sorted(switched[i].styles));
+                    if (wrong >= 0) problems.push(`${id} ${theme} to ${next}: ${sorted(switched[wrong].styles)} not ${sorted(fresh[wrong].styles)}`);
+                }
+            }
+            return problems;
+        });
+        assert(!result.length, result.slice(0, 4).join("; ") + " (" + result.length + ")");
+        assert(!errors.length, errors.join("; "));
+        await page.close();
+    });
+
+    await test("design gallery: circles in layouts stay round and centred on every slide size", async () => {
+        const { page } = await openFreshEditor(context);
+        const result = await page.evaluate(() => {
+            const problems = [];
+            let circles = 0;
+            for (const id of Object.keys(PRESENTATION_PAGE_SETUPS)) {
+                changePresentationPageSetup(id);
+                const { width, height } = getPresentationPageSetupConfig();
+                for (const [name, preset] of Object.entries(SLIDE_PRESETS)) {
+                    const design = preset.build(getPresentationTheme()).filter(el => !el.footerRole);
+                    buildPresetSlideState(name, getPresentationTheme()).elements.forEach((el, i) => {
+                        const was = design[i], size = parseFloat(was.width);
+                        if (was.type !== "shape" || size !== parseFloat(was.height) || !(parseFloat(was.styles.borderRadius) >= size / 2)) return;
+                        circles++;
+                        const off = Math.hypot(el.x + parseFloat(el.width) / 2 - (was.x + size / 2) * width / 1024, el.y + parseFloat(el.height) / 2 - (was.y + size / 2) * height / 768);
+                        if (el.width !== el.height || off > 0.1) problems.push(`${name} on ${id}: ${el.width} x ${el.height}, off by ${off.toFixed(1)}`);
+                    });
+                }
+            }
+            return { circles, problems };
+        });
+        assert(result.circles > 20 && !result.problems.length, result.circles + " circles; " + result.problems.slice(0, 4).join("; "));
+        await page.close();
+    });
+
+    await test("design gallery: secondary text contrasts with every theme gradient stop", async () => {
+        const { page } = await openFreshEditor(context);
+        const failures = await page.evaluate(() => {
+            const problems = [];
+            for (const theme of Object.values(PRESENTATION_THEMES)) {
+                const muted = theme.defaultMutedColor;
+                if (theme.cssVars["--slide-muted"] !== muted) problems.push(theme.label + " muted token");
+                for (const stop of theme.cssVars["--slide-bg"].match(/#[0-9a-f]{6}/ig) || []) {
+                    const a = _themeRelativeLuminance(muted) + 0.05, b = _themeRelativeLuminance(stop) + 0.05;
+                    if (Math.max(a / b, b / a) < 4.5) problems.push(theme.label + " on " + stop);
+                }
+            }
+            return problems;
+        });
+        assert(!failures.length, failures.join(", "));
         await page.close();
     });
 

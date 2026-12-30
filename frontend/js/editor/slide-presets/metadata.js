@@ -334,7 +334,9 @@ function getPresetMetadata(presetId) {
 
 function getPresetRecentList() {
     try {
-        return JSON.parse(localStorage.getItem("slideforge_recent_presets") || "[]");
+        const ids = JSON.parse(localStorage.getItem("slideforge_recent_presets") || "[]");
+        if (!Array.isArray(ids)) return [];
+        return [...new Set(ids.filter(id => typeof id === "string" && Object.hasOwn(SLIDE_PRESETS, id)))].slice(0, 6);
     } catch {
         return [];
     }
@@ -342,18 +344,22 @@ function getPresetRecentList() {
 
 function rememberPresetUsage(presetId) {
     const recent = [presetId, ...getPresetRecentList().filter(id => id !== presetId)].slice(0, 6);
-    localStorage.setItem("slideforge_recent_presets", JSON.stringify(recent));
+    try {
+        localStorage.setItem("slideforge_recent_presets", JSON.stringify(recent));
+    } catch { /* Layout changes still work when local storage is disabled. */ }
 }
 
 function getSlideContentSignals(slide = state?.slides?.[currentSlideIndex]) {
-    const elements = Array.isArray(slide?.elements) ? slide.elements : [];
+    const elements = (Array.isArray(slide?.elements) ? slide.elements : [])
+        .filter(el => !el.footerRole && !el.presetBackground && !el.isMasterElement);
     const types = new Set(elements.map(el => el.type));
     const text = elements
         .filter(el => el.type === "text")
-        .map(el => String(el.content || ""))
+        .map(el => Array.isArray(el.content) ? el.content.map(item => item?.text || "").join(" ") : String(el.content || ""))
         .join(" ")
         .toLowerCase();
     const keywords = [];
+    if (types.has("table")) keywords.push("table", "comparison");
     if (types.has("chart")) keywords.push("chart", "data", "results");
     if (types.has("image")) keywords.push("image", "figure");
     if (types.has("equation")) keywords.push("equation", "method");
@@ -369,11 +375,11 @@ function getSlideContentSignals(slide = state?.slides?.[currentSlideIndex]) {
     };
 }
 
-function scorePresetForContext(presetId, preset, signals = getSlideContentSignals()) {
+function scorePresetForContext(presetId, preset, signals = getSlideContentSignals(), recent = getPresetRecentList()) {
     const meta = preset.metadata || {};
     let score = 0;
     if (presetId === state?.slides?.[currentSlideIndex]?.layoutId) score += 16;
-    if (getPresetRecentList().includes(presetId)) score += 8;
+    if (recent.includes(presetId)) score += 8;
     signals.keywords.forEach(keyword => {
         if ((meta.keywords || []).some(item => item.includes(keyword) || keyword.includes(item))) score += 12;
         if ((meta.contentTypes || []).includes(keyword)) score += 10;
@@ -387,12 +393,13 @@ function scorePresetForContext(presetId, preset, signals = getSlideContentSignal
 
 function recommendSlidePresets(context = {}) {
     const signals = context.signals || getSlideContentSignals();
+    const recent = getPresetRecentList();
     return Object.entries(SLIDE_PRESETS)
         .filter(([, preset]) => !preset.hiddenInPalette)
         .map(([id, preset]) => ({
             id,
             preset,
-            score: scorePresetForContext(id, preset, signals),
+            score: scorePresetForContext(id, preset, signals, recent),
             reason: preset.metadata?.aiHint || "Matches current slide context.",
         }))
         .sort((a, b) => b.score - a.score)

@@ -291,6 +291,13 @@ function _scaleElementFrameResponsivelyForPageSetup(element, scaleX, scaleY) {
     if (Number.isFinite(height) && !(typeof next.height === "string" && next.height.trim() === "auto")) {
         next.height = `${Math.max(1, _layoutNumber(height * scaleY))}px`;
     }
+    // A circle stays round, centred where it was, instead of being stretched into a pill on a wider slide.
+    if (next.type === "shape" && width === height && _pxNumber(next.styles?.borderRadius) >= width / 2) {
+        const size = _layoutNumber(width * Math.min(scaleX, scaleY));
+        next.x = _layoutNumber((x + width / 2) * scaleX - size / 2);
+        next.y = _layoutNumber((y + height / 2) * scaleY - size / 2);
+        next.width = next.height = `${size}px`;
+    }
     return next;
 }
 

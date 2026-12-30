@@ -371,7 +371,11 @@ function _buildStartScreen() {
         const tile = _startEl("button", "sf-theme");
         tile.type = "button";
         tile.title = `New presentation in the ${PRESENTATION_THEMES[id].label} theme`;
-        tile.append(_startCover(id, "Title"), _startEl("span", "", PRESENTATION_THEMES[id].label));
+        const theme = PRESENTATION_THEMES[id];
+        const cover = _startCover(id, "Aa");
+        cover.setAttribute("aria-hidden", "true");
+        cover.style.setProperty("--cover-secondary", theme.cssVars["--slide-accent-2"]);
+        tile.append(cover, _startEl("span", "", theme.label));
         tile.addEventListener("click", () => _startRun(null, _startNewPresentation(id)));
         themes.append(tile);
     };

@@ -57,6 +57,8 @@ function buildFontOptions(selectedFont = "") {
     }).join("");
 }
 
+// previousMutedColor: the secondary text colour of decks saved before it was changed. A theme switch still has to
+// recognise it.
 const PRESENTATION_THEMES = {
     // The default for new decks: a plain white page in Arial, like a blank PowerPoint or Google Slides deck.
     blank: {
@@ -67,6 +69,7 @@ const PRESENTATION_THEMES = {
         bodyFont: "Arial, sans-serif",
         defaultTextColor: "#111827",
         defaultMutedColor: "#6b7280",
+        previousMutedColor: "#4b5563",
         defaultShapeColor: "#d1d5db",
         accentStrong: "#2563eb",
         accentSoft: "rgba(37, 99, 235, 0.12)",
@@ -89,7 +92,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Newsreader", serif',
         bodyFont: '"Manrope", sans-serif',
         defaultTextColor: "#2E2E2E",
-        defaultMutedColor: "#6B7280",
+        defaultMutedColor: "#606774",
+        previousMutedColor: "#6b7280",
         defaultShapeColor: "#A7C7E7",
         accentStrong: "#3B82F6",
         accentSoft: "rgba(59, 130, 246, 0.12)",
@@ -99,7 +103,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(70% 60% at 0% 0%, rgba(59,130,246,0.09), transparent 70%), radial-gradient(60% 50% at 100% 100%, rgba(167,199,231,0.20), transparent 70%), linear-gradient(180deg, #FFFFFF 0%, #F6F8FB 56%, #EEF2F7 100%)",
             "--slide-fg": "#2E2E2E",
-            "--slide-muted": "#6B7280",
+            "--slide-muted": "#606774",
             "--slide-accent": "#3B82F6",
             "--slide-accent-2": "#A7C7E7",
             "--slide-grid": "rgba(46,46,46,0.03)",
@@ -113,7 +117,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Space Grotesk", sans-serif',
         bodyFont: '"DM Sans", sans-serif',
         defaultTextColor: "#10233b",
-        defaultMutedColor: "#5f7287",
+        defaultMutedColor: "#53677e",
+        previousMutedColor: "#5f7287",
         defaultShapeColor: "#1d4ed8",
         accentStrong: "#2563eb",
         accentSoft: "rgba(37, 99, 235, 0.12)",
@@ -123,7 +128,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "repeating-linear-gradient(90deg, rgba(37,99,235,0.05) 0 1px, transparent 1px 64px), repeating-linear-gradient(0deg, rgba(37,99,235,0.045) 0 1px, transparent 1px 64px), radial-gradient(70% 60% at 100% 0%, rgba(37,99,235,0.08), transparent 70%), linear-gradient(180deg, #fcfeff 0%, #f1f7fd 100%)",
             "--slide-fg": "#10233b",
-            "--slide-muted": "#5f7287",
+            "--slide-muted": "#53677e",
             "--slide-accent": "#2563eb",
             "--slide-accent-2": "#0f766e",
             "--slide-grid": "rgba(37,99,235,0.08)",
@@ -137,7 +142,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Fraunces", serif',
         bodyFont: '"Work Sans", sans-serif',
         defaultTextColor: "#2f261d",
-        defaultMutedColor: "#6f6559",
+        defaultMutedColor: "#665c50",
+        previousMutedColor: "#6f6559",
         defaultShapeColor: "#5f7f52",
         accentStrong: "#7a8f47",
         accentSoft: "rgba(122, 143, 71, 0.12)",
@@ -147,7 +153,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "repeating-linear-gradient(0deg, rgba(47,38,29,0.035) 0 1px, transparent 1px 34px), radial-gradient(70% 60% at 0% 0%, rgba(122,143,71,0.15), transparent 70%), linear-gradient(180deg, #fbf6ea 0%, #efe4d0 100%)",
             "--slide-fg": "#2f261d",
-            "--slide-muted": "#6f6559",
+            "--slide-muted": "#665c50",
             "--slide-accent": "#7a8f47",
             "--slide-accent-2": "#b48a4a",
             "--slide-grid": "rgba(47,38,29,0.06)",
@@ -161,7 +167,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Fraunces", serif',
         bodyFont: '"DM Sans", sans-serif',
         defaultTextColor: "#171717",
-        defaultMutedColor: "#6b7280",
+        defaultMutedColor: "#5e6470",
+        previousMutedColor: "#6b7280",
         defaultShapeColor: "#374151",
         accentStrong: "#1f2937",
         accentSoft: "rgba(31, 41, 55, 0.08)",
@@ -171,7 +178,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "linear-gradient(90deg, rgba(23,23,23,0.055) 0 1px, transparent 1px 100%), linear-gradient(180deg, #FFFFFF 0%, #F8F8F7 48%, #ECEFF3 100%)",
             "--slide-fg": "#171717",
-            "--slide-muted": "#6b7280",
+            "--slide-muted": "#5e6470",
             "--slide-accent": "#1f2937",
             "--slide-accent-2": "#9ca3af",
             "--slide-grid": "rgba(17,24,39,0.06)",
@@ -185,7 +192,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Manrope", sans-serif',
         bodyFont: '"Manrope", sans-serif',
         defaultTextColor: "#f5f7fb",
-        defaultMutedColor: "#94a3b8",
+        defaultMutedColor: "#a8b7ca",
+        previousMutedColor: "#94a3b8",
         defaultShapeColor: "#38bdf8",
         accentStrong: "#22d3ee",
         accentSoft: "rgba(34, 211, 238, 0.14)",
@@ -195,7 +203,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(70% 60% at 100% 0%, rgba(34,211,238,0.10), transparent 70%), repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 72px), linear-gradient(155deg, #090E1A 0%, #111827 52%, #202938 100%)",
             "--slide-fg": "#f5f7fb",
-            "--slide-muted": "#94a3b8",
+            "--slide-muted": "#a8b7ca",
             "--slide-accent": "#22d3ee",
             "--slide-accent-2": "#38bdf8",
             "--slide-grid": "rgba(255,255,255,0.05)",
@@ -305,7 +313,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Lora", serif',
         bodyFont: '"Nunito", sans-serif',
         defaultTextColor: "#25342d",
-        defaultMutedColor: "#68786e",
+        defaultMutedColor: "#55675c",
+        previousMutedColor: "#68786e",
         defaultShapeColor: "#9bb89c",
         accentStrong: "#4f7d5a",
         accentSoft: "rgba(79, 125, 90, 0.14)",
@@ -315,7 +324,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "repeating-linear-gradient(0deg, rgba(79,125,90,0.03) 0 1px, transparent 1px 42px), radial-gradient(70% 60% at 0% 0%, rgba(155,184,156,0.28), transparent 70%), linear-gradient(180deg, #FCFCF4 0%, #EDF4E8 100%)",
             "--slide-fg": "#25342d",
-            "--slide-muted": "#68786e",
+            "--slide-muted": "#55675c",
             "--slide-accent": "#4f7d5a",
             "--slide-accent-2": "#b7a66c",
             "--slide-grid": "rgba(79,125,90,0.06)",
@@ -329,7 +338,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Playfair Display", serif',
         bodyFont: '"Poppins", sans-serif',
         defaultTextColor: "#233047",
-        defaultMutedColor: "#6c7890",
+        defaultMutedColor: "#586681",
+        previousMutedColor: "#6c7890",
         defaultShapeColor: "#b8d9e8",
         accentStrong: "#477ca4",
         accentSoft: "rgba(71, 124, 164, 0.13)",
@@ -339,7 +349,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(65% 60% at 0% 0%, rgba(184,217,232,0.40), transparent 70%), radial-gradient(55% 50% at 100% 100%, rgba(192,131,147,0.16), transparent 70%), linear-gradient(180deg, #FFFFFF 0%, #EEF7F9 100%)",
             "--slide-fg": "#233047",
-            "--slide-muted": "#6c7890",
+            "--slide-muted": "#586681",
             "--slide-accent": "#477ca4",
             "--slide-accent-2": "#c08393",
             "--slide-grid": "rgba(71,124,164,0.05)",
@@ -353,7 +363,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Playfair Display", serif',
         bodyFont: '"Manrope", sans-serif',
         defaultTextColor: "#3a2b32",
-        defaultMutedColor: "#7f6b72",
+        defaultMutedColor: "#705a61",
+        previousMutedColor: "#7f6b72",
         defaultShapeColor: "#e8bdc3",
         accentStrong: "#b76e79",
         accentSoft: "rgba(183, 110, 121, 0.13)",
@@ -363,7 +374,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(65% 60% at 0% 0%, rgba(183,110,121,0.14), transparent 70%), radial-gradient(55% 50% at 100% 100%, rgba(170,134,80,0.14), transparent 70%), linear-gradient(180deg, #FFFDFC 0%, #F7E7E4 100%)",
             "--slide-fg": "#3a2b32",
-            "--slide-muted": "#7f6b72",
+            "--slide-muted": "#705a61",
             "--slide-accent": "#b76e79",
             "--slide-accent-2": "#aa8650",
             "--slide-grid": "rgba(183,110,121,0.05)",
@@ -377,7 +388,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Fredoka", sans-serif',
         bodyFont: '"Nunito", sans-serif',
         defaultTextColor: "#332b15",
-        defaultMutedColor: "#756c4c",
+        defaultMutedColor: "#675e3f",
+        previousMutedColor: "#756c4c",
         defaultShapeColor: "#f6d56f",
         accentStrong: "#d59d20",
         accentSoft: "rgba(213, 157, 32, 0.15)",
@@ -387,7 +399,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(70% 60% at 0% 0%, rgba(246,213,111,0.36), transparent 70%), repeating-linear-gradient(90deg, rgba(213,157,32,0.03) 0 1px, transparent 1px 58px), linear-gradient(180deg, #FFFCF0 0%, #F5EBC5 100%)",
             "--slide-fg": "#332b15",
-            "--slide-muted": "#756c4c",
+            "--slide-muted": "#675e3f",
             "--slide-accent": "#d59d20",
             "--slide-accent-2": "#5f9f76",
             "--slide-grid": "rgba(213,157,32,0.06)",
@@ -401,7 +413,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Space Grotesk", sans-serif',
         bodyFont: '"DM Sans", sans-serif',
         defaultTextColor: "#17323a",
-        defaultMutedColor: "#5f7880",
+        defaultMutedColor: "#526872",
+        previousMutedColor: "#5f7880",
         defaultShapeColor: "#79c8c5",
         accentStrong: "#168b8b",
         accentSoft: "rgba(22, 139, 139, 0.14)",
@@ -411,7 +424,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(70% 60% at 0% 0%, rgba(121,200,197,0.30), transparent 70%), repeating-linear-gradient(0deg, rgba(22,139,139,0.03) 0 1px, transparent 1px 46px), linear-gradient(180deg, #F7FCFC 0%, #E4F4F3 100%)",
             "--slide-fg": "#17323a",
-            "--slide-muted": "#5f7880",
+            "--slide-muted": "#526872",
             "--slide-accent": "#168b8b",
             "--slide-accent-2": "#4b8fc5",
             "--slide-grid": "rgba(22,139,139,0.06)",
@@ -425,7 +438,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Merriweather", serif',
         bodyFont: '"Poppins", sans-serif',
         defaultTextColor: "#302c45",
-        defaultMutedColor: "#756f8d",
+        defaultMutedColor: "#655f7b",
+        previousMutedColor: "#756f8d",
         defaultShapeColor: "#c9bee8",
         accentStrong: "#7d6bb3",
         accentSoft: "rgba(125, 107, 179, 0.14)",
@@ -435,7 +449,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "radial-gradient(65% 60% at 0% 0%, rgba(201,190,232,0.38), transparent 70%), radial-gradient(55% 50% at 100% 100%, rgba(207,138,114,0.14), transparent 70%), linear-gradient(180deg, #FCFBFF 0%, #EFEAF8 100%)",
             "--slide-fg": "#302c45",
-            "--slide-muted": "#756f8d",
+            "--slide-muted": "#655f7b",
             "--slide-accent": "#7d6bb3",
             "--slide-accent-2": "#cf8a72",
             "--slide-grid": "rgba(125,107,179,0.05)",
@@ -473,7 +487,8 @@ const PRESENTATION_THEMES = {
         headingFont: '"Bangers", cursive',
         bodyFont: '"Comic Neue", cursive',
         defaultTextColor: "#28212a",
-        defaultMutedColor: "#745f76",
+        defaultMutedColor: "#68526b",
+        previousMutedColor: "#745f76",
         defaultShapeColor: "#ffcf5a",
         accentStrong: "#ef476f",
         accentSoft: "rgba(239, 71, 111, 0.14)",
@@ -483,7 +498,7 @@ const PRESENTATION_THEMES = {
             "--slide-bg":
                 "repeating-linear-gradient(-8deg, rgba(239,71,111,0.05) 0 2px, transparent 2px 28px), linear-gradient(135deg, rgba(255,207,90,0.34) 0 28%, transparent 28% 100%), linear-gradient(180deg, #FFF9EA 0%, #FFE7DF 100%)",
             "--slide-fg": "#28212a",
-            "--slide-muted": "#745f76",
+            "--slide-muted": "#68526b",
             "--slide-accent": "#ef476f",
             "--slide-accent-2": "#06d6a0",
             "--slide-grid": "rgba(239,71,111,0.06)",
@@ -817,10 +832,9 @@ function classifyThemeColor(color, theme, target = "text") {
         ...(target === "shape" ? [["shape", theme.defaultShapeColor]] : []),
         ["text", theme.defaultTextColor],
         ["text", theme.cssVars?.["--slide-fg"]],
-        // The first Blank subtitle used this fixed colour. Migrate its theme role too.
-        ["muted", theme === PRESENTATION_THEMES.blank ? "#4b5563" : null],
         ["muted", theme.defaultMutedColor],
         ["muted", theme.cssVars?.["--slide-muted"]],
+        ["muted", theme.previousMutedColor],
         ["accent", theme.accentStrong],
         ["accent", theme.cssVars?.["--slide-accent"]],
         ["accent2", theme.cssVars?.["--slide-accent-2"]],
@@ -871,15 +885,75 @@ function _mergeTableTextIntoThemeTable(nextTableData, previousTableData) {
     return merged;
 }
 
-function _applyPresetThemeStylesToSlide(slide, nextTheme) {
+// The layouts' colours in one theme, each with its counterpart in the next.
+function _presetColorPairs(previousTheme, nextTheme) {
+    const pairs = new Map();
+    const next = _professionalPalette(nextTheme);
+    const add = (from, to) => {
+        const key = _styleKey(from);
+        if (typeof from === "string" && !pairs.has(key)) pairs.set(key, to);
+    };
+    const before = [previousTheme];
+    if (previousTheme.previousMutedColor) before.push({ ...previousTheme, defaultMutedColor: previousTheme.previousMutedColor });
+    for (const theme of before) {
+        const palette = _professionalPalette(theme);
+        for (const key of ["ink", "muted", "mu", "a", "a2", "aText", "a2Text", "line", "subtle", "surface", "raised", "raisedPanel", "panel", "sb", "shadow", "softShadow"]) {
+            add(palette[key], next[key]);
+        }
+        for (const key of ["accents", "pastels"]) palette[key].forEach((color, index) => add(color, next[key][index]));
+        palette.accents.forEach((color, index) => add(_readableTextAccent(color, palette.isLight), next.accents[index]));
+    }
+    return { pairs, next };
+}
+
+function _styleKey(value) {
+    return String(value ?? "").replace(/\s+/g, "").toLowerCase();
+}
+
+// What still matches the layout as built for the old theme takes the new theme's value. Anything else was set by
+// the user or comes from an earlier design of the layout. Its colours follow the theme one by one; its sizes and
+// corners stay, as they belong to where the element is on the slide.
+function _restylePresetElement(element, before, after, colors, previousTheme, nextTheme) {
+    if (!after) return element.styles;
+    const styles = { ...element.styles };
+    const isText = element.type === "text";
+    for (const key of new Set([...Object.keys(styles), ...Object.keys(before || {}), ...Object.keys(after)])) {
+        const value = styles[key];
+        if (before && _styleKey(value) === _styleKey(before[key])) {
+            if (after[key] === undefined) delete styles[key];
+            else styles[key] = after[key];
+            continue;
+        }
+        if (typeof value !== "string") continue;
+        if (key === "fontFamily") {
+            styles[key] = after[key] || value;
+            continue;
+        }
+        const [, line = "", color] = value.match(/^(\S+ (?:solid|dashed|dotted) )?(.+)$/) || [null, "", value];
+        let next = colors.pairs.get(_styleKey(color));
+        if (!next && (key === "color" || key === "backgroundColor")) {
+            const kind = classifyThemeColor(color, previousTheme, isText ? "text" : "shape");
+            next = resolveThemeColorRole(kind.role, nextTheme, kind.alpha, isText ? "text" : "shape");
+        }
+        if (!next) continue;
+        if (isText && key === "color") {
+            next = next === colors.next.a ? colors.next.aText : next === colors.next.a2 ? colors.next.a2Text
+                : _readableTextAccent(next, colors.next.isLight);
+        }
+        styles[key] = line + next;
+    }
+    return styles;
+}
+
+function _applyPresetThemeStylesToSlide(slide, previousTheme, nextTheme) {
     if (!_canRefreshPresetThemeStyles(slide) || typeof buildPresetSlideState !== "function") return false;
-    const themedSlide = buildPresetSlideState(slide.layoutId, nextTheme, {
+    const build = theme => buildPresetSlideState(slide.layoutId, theme, {
         slideId: slide.id,
         notes: slide.notes || "",
         background: slide.background || "",
         masterId: slide.masterId || null,
-    });
-    const themedElements = Array.isArray(themedSlide?.elements) ? themedSlide.elements : [];
+    })?.elements || [];
+    const themedElements = build(nextTheme), builtElements = build(previousTheme);
     // The slide's footer (added to every slide, not part of the preset) is retinted on its own: counting it made
     // every preset slide look edited, so its background kept the old theme and its text vanished.
     const allElements = Array.isArray(slide.elements) ? slide.elements : [];
@@ -887,11 +961,12 @@ function _applyPresetThemeStylesToSlide(slide, nextTheme) {
     if (!themedElements.length || themedElements.length !== currentElements.length) return false;
     if (currentElements.some((element, index) => themedElements[index]?.type !== element?.type)) return false;
 
+    const colors = _presetColorPairs(previousTheme, nextTheme);
     const restyled = new Map(currentElements.map((element, index) => {
         const themed = themedElements[index];
         const next = {
             ...element,
-            styles: themed.styles ? { ...themed.styles } : element.styles,
+            styles: _restylePresetElement(element, builtElements[index]?.styles, themed.styles, colors, previousTheme, nextTheme),
             themeManaged: element.themeManaged ?? true,
         };
         if (themed.shapeType) next.shapeType = themed.shapeType;
@@ -1213,7 +1288,7 @@ function retintPresentationTheme(previousThemeId, nextThemeId) {
     const nextTheme = getPresentationTheme(nextThemeId);
 
     state.slides.forEach((slide, slideIndex) => {
-        const restyledAsPreset = _applyPresetThemeStylesToSlide(slide, nextTheme);
+        const restyledAsPreset = _applyPresetThemeStylesToSlide(slide, previousTheme, nextTheme);
         const restyledFooter = _restyleFooterForTheme(slide, slideIndex, nextTheme);
         (slide.elements || []).forEach(el => {
             // A restyled preset slide is done, except for its footer; a restyled footer element is done too.

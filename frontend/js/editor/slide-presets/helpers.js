@@ -92,12 +92,12 @@ function _readableOn(color) {
 }
 
 // The accent as a text colour: darkened (light themes) or lightened (dark themes) just enough to read at 4.5:1 on the
-// greyest light surface a preset uses (its tinted panels and the foot of the slide gradient) or the dark canvas.
+// greyest light surface a preset uses (its tinted panels and the foot of the slide gradient) or a raised card on a dark slide.
 // Accent labels such as "ANSWER" or "Evidence" were 2-3:1 on most light themes (Buttercup's yellow 1.97:1).
 function _readableTextAccent(hex, isLight) {
     const rgb = _presetHexToRgb(hex);
     if (!rgb) return hex;
-    const reference = _relativeLuminance(isLight ? "#DCE1E8" : "#0B1020");
+    const reference = _relativeLuminance(isLight ? "#DCE1E8" : "#29425E");
     const target = isLight ? [0, 0, 0] : [255, 255, 255];
     const contrast = lum => (Math.max(lum, reference) + 0.05) / (Math.min(lum, reference) + 0.05);
     for (let step = 0; step <= 20; step += 1) {

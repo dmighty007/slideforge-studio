@@ -13,8 +13,7 @@ function _professionalPalette(theme) {
         line,
         subtle,
         shadow: p.isLight ? "0 18px 42px rgba(15,23,42,0.075)" : "0 18px 42px rgba(0,0,0,0.26)",
-        titleSize: "34px",
-        bodySize: "18px",
+        titleSize: "38px",
     };
 }
 
@@ -29,19 +28,19 @@ function _proHeader(theme, title, subtitle = "", label = "") {
     const p = _professionalPalette(theme);
     return [
         ..._proBase(theme),
-        _bar(64, 58, 72, 4, p.a, undefined, "999px", 1),
+        _bar(64, 48, 64, 5, p.a, undefined, "999px", 1),
         ...(label
             ? [
-                  _text(64, 78, 360, label.toUpperCase(), {
-                      color: p.muted,
-                      fontSize: "13px",
+                  _text(64, 68, 360, label.toUpperCase(), {
+                      color: p.aText,
+                      fontSize: "14px",
                       fontFamily: p.bf,
                       fontWeight: "800",
                       letterSpacing: "0.14em",
                   }),
               ]
             : []),
-        _text(64, label ? 102 : 82, 760, title, {
+        _text(64, label ? 96 : 82, 896, title, {
             color: p.ink,
             fontSize: p.titleSize,
             fontFamily: p.hf,
@@ -50,9 +49,9 @@ function _proHeader(theme, title, subtitle = "", label = "") {
         }),
         ...(subtitle
             ? [
-                  _text(66, label ? 150 : 130, 720, subtitle, {
+                  _text(66, label ? 152 : 136, 896, subtitle, {
                       color: p.muted,
-                      fontSize: "16px",
+                      fontSize: "18px",
                       fontFamily: p.bf,
                       fontWeight: "500",
                       lineHeight: "1.42",
@@ -68,18 +67,18 @@ function _proCard(theme, x, y, w, h, title, body = "", accentIndex = 0) {
     return [
         _mBox(x, y, w, h, p.raised, `1px solid ${p.line}`, "10px", { boxShadow: p.shadow }),
         _bar(x, y, 4, h, accent, undefined, "10px 0 0 10px", 2),
-        _text(x + 24, y + 22, w - 48, title, {
+        _text(x + 24, y + (body ? 20 : (h - 25) / 2), w - 48, title, {
             color: p.ink,
-            fontSize: "20px",
+            fontSize: h >= 180 ? "24px" : "21px",
             fontFamily: p.hf,
             fontWeight: "800",
             lineHeight: "1.16",
         }),
         ...(body
             ? [
-                  _text(x + 24, y + 62, w - 48, body, {
+                  _text(x + 24, y + (h >= 180 ? 70 : 54), w - 48, body, {
                       color: p.muted,
-                      fontSize: "14px",
+                      fontSize: h >= 180 ? "19px" : "16px",
                       fontFamily: p.bf,
                       lineHeight: "1.45",
                   }),
@@ -95,21 +94,21 @@ function _proMetric(theme, x, y, w, h, label, value, note, accentIndex = 0) {
         _mBox(x, y, w, h, p.raised, `1px solid ${p.line}`, "10px", { boxShadow: p.shadow }),
         _text(x + 22, y + 20, w - 44, label.toUpperCase(), {
             color: p.muted,
-            fontSize: "12px",
+            fontSize: "14px",
             fontFamily: p.bf,
             fontWeight: "800",
             letterSpacing: "0.12em",
         }),
         _text(x + 22, y + 46, w - 44, value, {
             color: _readableTextAccent(accent, p.isLight),
-            fontSize: "34px",
+            fontSize: "44px",
             fontFamily: p.hf,
             fontWeight: "850",
             lineHeight: "1",
         }),
-        _text(x + 22, y + 92, w - 44, note, {
+        _text(x + 22, y + 106, w - 44, note, {
             color: p.ink,
-            fontSize: "15px",
+            fontSize: "16px",
             fontFamily: p.bf,
             lineHeight: "1.35",
         }),
@@ -122,26 +121,27 @@ function _installProfessionalPresetBuilders() {
             const p = _professionalPalette(theme);
             return [
                 ..._proBase(theme),
-                _bar(72, 96, 92, 5, p.a, undefined, "999px", 1),
-                _text(72, 140, 660, "Presentation Title", {
+                _bar(72, 156, 92, 6, p.a, undefined, "999px", 1),
+                _text(72, 200, 568, "Presentation Title", {
                     color: p.ink,
                     fontSize: "60px",
                     fontFamily: p.hf,
                     fontWeight: "850",
                     lineHeight: "1.04",
                 }),
-                _text(76, 304, 560, "A concise subtitle that states the purpose, audience, or decision.", {
+                _text(76, 364, 540, "What the audience will learn and why it matters", {
                     color: p.muted,
                     fontSize: "20px",
                     fontFamily: p.bf,
                     lineHeight: "1.45",
                 }),
-                _mBox(690, 128, 232, 326, p.raised, `1px solid ${p.line}`, "12px", { boxShadow: p.shadow }),
-                _bar(722, 170, 80, 6, p.a, undefined, "999px", 2),
-                _bar(722, 204, 150, 6, p.line, undefined, "999px", 2),
-                _bar(722, 236, 112, 6, p.line, undefined, "999px", 2),
-                _bar(722, 300, 168, 118, p.subtle, undefined, "10px", 2),
-                _text(76, 604, 560, "Author / Team - Date", {
+                // Five editable shapes make a cover motif in the theme's two accents.
+                _bar(674, 152, 278, 432, _alpha(p.a, 0.12), undefined, "16px", 1),
+                _bar(698, 180, 230, 112, p.a, undefined, "120px 120px 8px 8px", 2),
+                _bar(698, 304, 109, 109, p.a2, undefined, "999px", 2),
+                _bar(819, 304, 109, 109, p.ink, undefined, "8px 8px 108px 8px", 2),
+                _bar(698, 425, 230, 130, _alpha(p.a, 0.58), undefined, "8px 8px 8px 128px", 2),
+                _text(76, 566, 560, "Name · Organization · Date", {
                     color: p.ink,
                     fontSize: "15px",
                     fontFamily: p.bf,
@@ -178,11 +178,11 @@ function _installProfessionalPresetBuilders() {
         },
         "content-slide": theme => [
             ..._proHeader(theme, "One clear idea", "Use the body area for evidence, context, and a short takeaway.", "Content"),
-            ..._proCard(theme, 70, 230, 410, 280, "Key point", "State the claim in one sentence, then support it with two or three lines.", 0),
-            _bullets(542, 238, 360, [
-                { text: "Support with a concrete detail" },
-                { text: "Keep each line short" },
-                { text: "End with a useful implication" },
+            ..._proCard(theme, 64, 232, 418, 326, "Key point", "State the claim in one sentence, then support it with two or three lines.", 0),
+            _bullets(536, 250, 414, [
+                { text: "What did you observe?" },
+                { text: "What evidence supports the claim?" },
+                { text: "What changes as a result?" },
             ], {
                 color: _professionalPalette(theme).ink,
                 fontSize: "20px",
@@ -192,8 +192,8 @@ function _installProfessionalPresetBuilders() {
         ],
         "two-column": theme => [
             ..._proHeader(theme, "Compare two paths", "Use equal columns when both options deserve equal weight.", "Comparison"),
-            ..._proCard(theme, 72, 228, 400, 300, "Option A", "Strengths, constraints, and evidence for the first path.", 0),
-            ..._proCard(theme, 552, 228, 400, 300, "Option B", "Strengths, constraints, and evidence for the second path.", 1),
+            ..._proCard(theme, 64, 228, 432, 326, "Option A", "Strengths, constraints, and evidence for the first path.", 0),
+            ..._proCard(theme, 528, 228, 432, 326, "Option B", "Strengths, constraints, and evidence for the second path.", 1),
         ],
         "figure-caption": theme => {
             const p = _professionalPalette(theme);
@@ -220,9 +220,9 @@ function _installProfessionalPresetBuilders() {
             const steps = ["Plan", "Collect", "Analyse", "Validate"];
             return [
                 ..._proHeader(theme, "Method at a glance", "Show the process as a sequence of accountable steps.", "Method"),
-                _bar(132, 364, 760, 3, p.line, undefined, "999px", 1),
+                _bar(176, 364, 672, 3, p.line, undefined, "999px", 1),
                 ...steps.flatMap((step, index) => {
-                    const x = 90 + index * 224;
+                    const x = 153 + index * 224;
                     return [
                         _bar(x, 342, 46, 46, p.accents[index], undefined, "999px", 2),
                         _text(x, 354, 46, String(index + 1), {
@@ -232,7 +232,7 @@ function _installProfessionalPresetBuilders() {
                             fontWeight: "850",
                             textAlign: "center",
                         }),
-                        _text(x - 28, 420, 106, step, {
+                        _text(x - 67, 420, 180, step, {
                             color: p.ink,
                             fontSize: "20px",
                             fontFamily: p.hf,
@@ -245,16 +245,18 @@ function _installProfessionalPresetBuilders() {
         },
         "results-data": theme => [
             ..._proHeader(theme, "Results summary", "Put the headline result first, then show the supporting metrics.", "Data"),
-            ..._proMetric(theme, 72, 230, 260, 140, "Sample", "1,024", "Records included after quality checks.", 0),
-            ..._proMetric(theme, 382, 230, 260, 140, "Lift", "+18%", "Improvement compared with baseline.", 1),
-            ..._proMetric(theme, 692, 230, 260, 140, "Confidence", "94%", "Validated on the holdout set.", 2),
-            ..._proCard(theme, 72, 430, 880, 116, "Takeaway", "Write the single result interpretation that the audience should remember.", 0),
+            ..._proMetric(theme, 64, 230, 282, 176, "Sample", "1,024", "Records included after quality checks.", 0),
+            ..._proMetric(theme, 371, 230, 282, 176, "Lift", "+18%", "Improvement compared with baseline.", 1),
+            ..._proMetric(theme, 678, 230, 282, 176, "Confidence", "94%", "Validated on the holdout set.", 2),
+            ..._proCard(theme, 64, 438, 896, 126, "Takeaway", "Write the single result interpretation that the audience should remember.", 0),
         ],
         conclusion: theme => [
             ..._proHeader(theme, "Takeaways", "Close with decisions, implications, and next steps.", "Close"),
-            ...["Primary conclusion", "Implication", "Next action"].flatMap((title, index) =>
-                _proCard(theme, 92 + index * 292, 250, 250, 210, title, "Short supporting statement.", index),
-            ),
+            ...[
+                ["Main finding", "Summarize the result."],
+                ["Implication", "Describe its effect."],
+                ["Next action", "Name the owner and deadline."],
+            ].flatMap(([title, body], i) => _proCard(theme, 64 + i * 307, 242, 282, 252, title, body, i)),
         ],
         bibliography: theme => {
             const p = _professionalPalette(theme);
@@ -300,7 +302,7 @@ function _installProfessionalPresetBuilders() {
             const p = _professionalPalette(theme);
             return [
                 ..._proHeader(theme, "Roadmap", "A minimal sequence for milestones or phases.", "Timeline"),
-                _bar(122, 356, 780, 3, p.line, undefined, "999px", 1),
+                _bar(132, 356, 762, 3, p.line, undefined, "999px", 1),
                 ...["Q1", "Q2", "Q3", "Q4"].flatMap((label, index) => {
                     const x = 112 + index * 254;
                     return [
@@ -325,7 +327,7 @@ function _installProfessionalPresetBuilders() {
         agenda: theme => [
             ..._proHeader(theme, "Agenda", "Set expectations with a simple ordered structure.", "Open"),
             ...["Context", "Approach", "Evidence", "Decision"].flatMap((item, index) =>
-                _proCard(theme, 120, 230 + index * 82, 720, 58, `0${index + 1}  ${item}`, "", index),
+                _proCard(theme, 64, 222 + index * 94, 896, 74, `0${index + 1}  ${item}`, "", index),
             ),
         ],
         "big-number": theme => {
@@ -351,11 +353,15 @@ function _installProfessionalPresetBuilders() {
         },
         "cards-grid": theme => [
             ..._proHeader(theme, "Six-part framework", "Use compact cards for parallel concepts.", "Framework"),
-            ...["Discover", "Design", "Build", "Measure", "Learn", "Scale"].flatMap((label, index) => {
-                const x = 78 + (index % 3) * 292;
-                const y = 230 + Math.floor(index / 3) * 146;
-                return _proCard(theme, x, y, 244, 104, label, "Short supporting point.", index);
-            }),
+            ...[
+                ["Discover", "Identify the need."],
+                ["Design", "Sketch a solution."],
+                ["Build", "Test a small prototype."],
+                ["Measure", "Compare with the baseline."],
+                ["Learn", "Explain what changed."],
+                ["Scale", "Plan the next rollout."],
+            ].flatMap(([title, body], i) =>
+                _proCard(theme, 64 + (i % 3) * 307, 222 + Math.floor(i / 3) * 184, 282, 156, title, body, i)),
         ],
         "problem-solution": theme => [
             ..._proHeader(theme, "Problem to solution", "Frame the shift from current pain to proposed path.", "Strategy"),
@@ -386,24 +392,21 @@ function _installProfessionalPresetBuilders() {
             ];
         },
         dashboard: theme => [
-            ..._proHeader(theme, "Executive snapshot", "A calm operating view for repeated review.", "Dashboard"),
-            ..._proMetric(theme, 72, 220, 250, 130, "Velocity", "32", "Completed items this cycle.", 0),
-            ..._proMetric(theme, 386, 220, 250, 130, "Open", "18", "Items still requiring action.", 1),
-            ..._proMetric(theme, 700, 220, 250, 130, "On track", "86%", "Delivery confidence.", 2),
-            ..._proCard(theme, 72, 414, 878, 112, "Management note", "Add the action, owner, and due date that should drive the next meeting.", 0),
+            ..._proHeader(theme, "Executive snapshot", "Track delivery, outstanding work and the next decision.", "Dashboard"),
+            ..._proMetric(theme, 64, 226, 282, 176, "Velocity", "32", "Completed items this cycle.", 0),
+            ..._proMetric(theme, 371, 226, 282, 176, "Open", "18", "Items still requiring action.", 1),
+            ..._proMetric(theme, 678, 226, 282, 176, "On track", "86%", "Delivery confidence.", 2),
+            ..._proCard(theme, 64, 434, 896, 126, "Management note", "Add the action, owner, and due date that should drive the next meeting.", 0),
         ],
         swot: theme => [
-            ..._proHeader(theme, "SWOT analysis", "Four lenses, consistent hierarchy, no visual noise.", "Strategy"),
+            ..._proHeader(theme, "SWOT analysis", "Compare internal capabilities with external conditions.", "Strategy"),
             ...[
-                ["S", "Strengths"],
-                ["W", "Weaknesses"],
-                ["O", "Opportunities"],
-                ["T", "Threats"],
-            ].flatMap((item, index) => {
-                const x = 78 + (index % 2) * 438;
-                const y = 230 + Math.floor(index / 2) * 146;
-                return _proCard(theme, x, y, 388, 108, `${item[0]}  ${item[1]}`, "Key observation or evidence point.", index);
-            }),
+                ["Strengths", "What gives us an advantage?"],
+                ["Weaknesses", "Where do we fall short?"],
+                ["Opportunities", "Which changes could help us?"],
+                ["Threats", "What could put the plan at risk?"],
+            ].flatMap(([title, body], i) =>
+                _proCard(theme, 64 + (i % 2) * 460, 222 + Math.floor(i / 2) * 184, 436, 156, title, body, i)),
         ],
         "comparison-table": theme => {
             const p = _professionalPalette(theme);
@@ -463,7 +466,20 @@ function _installProfessionalPresetBuilders() {
             ];
         },
     };
+    // Keep the identifiers of the original science layouts for existing decks.
+    const names = {
+        "title-page": "Title Page", "content-slide": "Claim and Evidence", "two-column": "Two Columns",
+        "figure-caption": "Figure and Caption", "results-data": "Results Summary", "quote-slide": "Quotation",
+        "timeline-slide": "Timeline", agenda: "Agenda", "cards-grid": "Six Cards", "problem-solution": "Problem and Solution",
+        "image-grid": "Image Gallery", dashboard: "Dashboard", swot: "SWOT Analysis", "comparison-table": "Comparison Table",
+    };
     Object.entries(professional).forEach(([id, build]) => {
-        if (SLIDE_PRESETS[id]) SLIDE_PRESETS[id].build = build;
+        const preset = SLIDE_PRESETS[id];
+        if (!preset) return;
+        if (names[id]) {
+            preset.previousName = preset.name;
+            preset.name = names[id];
+        }
+        preset.build = build;
     });
 }
