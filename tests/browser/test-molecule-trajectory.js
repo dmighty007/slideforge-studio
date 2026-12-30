@@ -191,7 +191,8 @@ function createFixture(directory) {
                 return Math.abs(sfMoleculeViewer.component().structure.atomStore.y[0] - t.frameCache[t.currentFrame][1]) > 0.001;
             });
             await click("Play or pause trajectory");
-            await settled(9);
+            // A slow machine may be a frame further by now: whichever it is, the pause returns to its exact coordinates.
+            await settled(await viewer.evaluate(() => sfMoleculeViewer.trajectory().currentFrame));
             await update({ fps: 60, startFrame: 10, fitSelection: "chain A and resid 1-3", align: true });
             await viewer.waitForFunction(() => sfMoleculeViewer.trajectory().selectionIndices.length === 3);
             assert.equal(await viewer.locator("#traj-speed-label").textContent(), "60 FPS");
@@ -247,6 +248,8 @@ function createFixture(directory) {
             await viewer.locator("#inspect-name").fill("View ten");
             await click("Save view");
             const pick = async index => {
+                // A click makes the view glide to the atom: read the next atom's place once the view is still.
+                await viewer.waitForFunction(() => sfMoleculeViewer.stage().animationControls.paused);
                 const position = await viewer.evaluate(i => {
                     const atom = sfMoleculeViewer.component().structure.getAtomProxy(i);
                     const stage = sfMoleculeViewer.stage();

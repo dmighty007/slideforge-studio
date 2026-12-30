@@ -342,8 +342,6 @@ function _bindGeometryFields() {
   });
 }
 
-let _propertiesPanelBuildGeneration = 0;
-
 // A choice in a panel dropdown rebuilds the panel; the control that had focus keeps it (same id in the new panel),
 // so the arrow keys and Tab carry on from it. Focus fell to the page, and the dropdown seemed to reset.
 let _propertiesPanelHadSelection = null; // whether the last build showed a selection (null before the first)
@@ -672,212 +670,206 @@ function _buildPropertiesPanelNow() {
   }
 
   organizePropertiesPanelTabs(panel);
-  // A viewer update can immediately rebuild this panel. Keep the next input live during that turn.
+  // Listeners, bound with the controls: bound a moment later, a key pressed in between changed a switch and not
+  // the object. Each build binds the controls it made, once.
   if (data?.type === "molecule") bindMoleculePanel(data, onCommit);
+  const btnGroup = document.getElementById("prop-group");
+  const btnUngroup = document.getElementById("prop-ungroup");
+  if (btnGroup) btnGroup.onclick = groupSelected;
+  if (btnUngroup) btnUngroup.onclick = ungroupSelected;
+  _bindGeometryFields();
 
-  // Listeners. Only the latest build binds: several builds in a row each queued a bind on the same final DOM,
-  // so addEventListener handlers ran once per build (one "Add row" click added three rows).
-  const buildGeneration = ++_propertiesPanelBuildGeneration;
-  setTimeout(() => {
-    if (buildGeneration !== _propertiesPanelBuildGeneration) return;
-    const btnGroup = document.getElementById("prop-group");
-    const btnUngroup = document.getElementById("prop-ungroup");
-    if (btnGroup) btnGroup.onclick = groupSelected;
-    if (btnUngroup) btnUngroup.onclick = ungroupSelected;
-    _bindGeometryFields();
-
-    const sharedColor = document.getElementById("prop-shared-color");
-    if (sharedColor) {
-      bindUndoableContinuousInput(sharedColor, (e) => {
-        state.selectedIds.forEach((id) => {
-          updateElementStyleState(id, { backgroundColor: e.target.value });
-          document.getElementById(id).style.backgroundColor = e.target.value;
-        });
+  const sharedColor = document.getElementById("prop-shared-color");
+  if (sharedColor) {
+    bindUndoableContinuousInput(sharedColor, (e) => {
+      state.selectedIds.forEach((id) => {
+        updateElementStyleState(id, { backgroundColor: e.target.value });
+        document.getElementById(id).style.backgroundColor = e.target.value;
       });
-    }
+    });
+  }
 
-    document
-      .querySelectorAll("#prop-shared-text-align [data-align]")
-      .forEach((button) => {
-        button.onclick = () =>
-          applyTextAlignmentToSelection(button.dataset.align);
-      });
+  document
+    .querySelectorAll("#prop-shared-text-align [data-align]")
+    .forEach((button) => {
+      button.onclick = () =>
+        applyTextAlignmentToSelection(button.dataset.align);
+    });
 
-    const sharedTextFont = document.getElementById("prop-shared-text-font");
-    if (sharedTextFont) {
-      sharedTextFont.onchange = (e) => {
-        if (!e.target.value) return;
-        applyStyleAndRefresh("fontFamily", e.target.value);
-      };
-    }
+  const sharedTextFont = document.getElementById("prop-shared-text-font");
+  if (sharedTextFont) {
+    sharedTextFont.onchange = (e) => {
+      if (!e.target.value) return;
+      applyStyleAndRefresh("fontFamily", e.target.value);
+    };
+  }
 
-    const sharedTextSize = document.getElementById("prop-shared-text-size");
-    if (sharedTextSize) {
-      const commitSharedTextSize = () => {
-        const raw = String(sharedTextSize.value || "").trim();
-        if (!raw) return;
-        const next = _normalizePx(raw, "32px");
-        applyStyleAndRefresh("fontSize", next);
-      };
-      sharedTextSize.onchange = commitSharedTextSize;
-      sharedTextSize.onblur = commitSharedTextSize;
-    }
+  const sharedTextSize = document.getElementById("prop-shared-text-size");
+  if (sharedTextSize) {
+    const commitSharedTextSize = () => {
+      const raw = String(sharedTextSize.value || "").trim();
+      if (!raw) return;
+      const next = _normalizePx(raw, "32px");
+      applyStyleAndRefresh("fontSize", next);
+    };
+    sharedTextSize.onchange = commitSharedTextSize;
+    sharedTextSize.onblur = commitSharedTextSize;
+  }
 
-    const sharedTextColor = document.getElementById("prop-shared-text-color");
-    if (sharedTextColor) {
-      sharedTextColor.oninput = (e) => applyStyle("color", e.target.value);
-      sharedTextColor.onchange = () => buildPropertiesPanel();
-    }
+  const sharedTextColor = document.getElementById("prop-shared-text-color");
+  if (sharedTextColor) {
+    sharedTextColor.oninput = (e) => applyStyle("color", e.target.value);
+    sharedTextColor.onchange = () => buildPropertiesPanel();
+  }
 
-    document
-      .querySelectorAll("#prop-shared-text-style [data-prop]")
-      .forEach((button) => {
-        button.onclick = () => {
-          const prop = button.dataset.prop;
-          const active = button.dataset.active === "true";
-          const value =
-            prop === "fontWeight"
+  document
+    .querySelectorAll("#prop-shared-text-style [data-prop]")
+    .forEach((button) => {
+      button.onclick = () => {
+        const prop = button.dataset.prop;
+        const active = button.dataset.active === "true";
+        const value =
+          prop === "fontWeight"
+            ? active
+              ? "400"
+              : "700"
+            : prop === "fontStyle"
               ? active
-                ? "400"
-                : "700"
-              : prop === "fontStyle"
-                ? active
-                  ? "normal"
-                  : "italic"
-                : active
-                  ? "none"
-                  : "underline";
-          applyStyleAndRefresh(prop, value);
-        };
-      });
-
-    const slideNotes = document.getElementById("prop-slide-notes");
-    if (slideNotes) {
-      let lastNotesValue = slideNotes.value;
-      slideNotes.oninput = (e) => {
-        updateCurrentSlideNotes(e.target.value);
+                ? "normal"
+                : "italic"
+              : active
+                ? "none"
+                : "underline";
+        applyStyleAndRefresh(prop, value);
       };
-      slideNotes.onchange = (e) => {
-        if (e.target.value === lastNotesValue) return;
-        saveStateToUndo();
-        updateCurrentSlideNotes(e.target.value);
-        lastNotesValue = e.target.value;
+    });
+
+  const slideNotes = document.getElementById("prop-slide-notes");
+  if (slideNotes) {
+    let lastNotesValue = slideNotes.value;
+    slideNotes.oninput = (e) => {
+      updateCurrentSlideNotes(e.target.value);
+    };
+    slideNotes.onchange = (e) => {
+      if (e.target.value === lastNotesValue) return;
+      saveStateToUndo();
+      updateCurrentSlideNotes(e.target.value);
+      lastNotesValue = e.target.value;
+    };
+  }
+
+  if (data) {
+    const bg = document.getElementById("prop-bg");
+    if (bg) bg.oninput = (e) => applyStyle("backgroundColor", e.target.value);
+
+    const op = document.getElementById("prop-op");
+    const opLabel = document.getElementById("prop-op-label");
+    if (op) {
+      op.oninput = (e) => {
+        const pct = Number(e.target.value);
+        const val = Math.max(0, Math.min(100, pct)) / 100;
+        if (opLabel) opLabel.textContent = `${Math.round(pct)}%`;
+        applyStyle("opacity", String(val));
       };
     }
 
-    if (data) {
-      const bg = document.getElementById("prop-bg");
-      if (bg) bg.oninput = (e) => applyStyle("backgroundColor", e.target.value);
-
-      const op = document.getElementById("prop-op");
-      const opLabel = document.getElementById("prop-op-label");
-      if (op) {
-        op.oninput = (e) => {
-          const pct = Number(e.target.value);
-          const val = Math.max(0, Math.min(100, pct)) / 100;
-          if (opLabel) opLabel.textContent = `${Math.round(pct)}%`;
-          applyStyle("opacity", String(val));
-        };
-      }
-
-      const zIndexInput = document.getElementById("prop-zindex");
-      if (zIndexInput) {
-        const applyZIndex = () => {
-          const val = parseInt(zIndexInput.value) || 0;
-          applyStyle("zIndex", String(val));
-          const dom = document.getElementById(data.id);
-          if (dom) dom.style.zIndex = val;
-        };
-        zIndexInput.onchange = applyZIndex;
-        zIndexInput.onblur = applyZIndex;
-      }
-
-      const frontBtn = document.getElementById("prop-zindex-front");
-      if (frontBtn) {
-        frontBtn.onclick = () => {
-          // Find max zIndex on this slide and go one above
-          const els = state.slides[currentSlideIndex]?.elements || [];
-          const maxZ = els.reduce(
-            (m, e) => Math.max(m, e.styles?.zIndex || 0),
-            0,
-          );
-          const newZ = maxZ + 1;
-          applyStyle("zIndex", String(newZ));
-          const dom = document.getElementById(data.id);
-          if (dom) dom.style.zIndex = newZ;
-          if (zIndexInput) zIndexInput.value = newZ;
-        };
-      }
-
-      const backBtn = document.getElementById("prop-zindex-back");
-      if (backBtn) {
-        backBtn.onclick = () => {
-          applyStyle("zIndex", "0");
-          const dom = document.getElementById(data.id);
-          if (dom) dom.style.zIndex = 0;
-          if (zIndexInput) zIndexInput.value = 0;
-        };
-      }
-
-      bindElementOutlineControls(data);
-
-      if (data.type === "text") {
-        // Listeners are now handled within buildTextPanel(panel, data)
-        // in js/properties/panels/text.js
-      }
-
-      if (data.type === "shape") {
-        bindShapePanel(data, onCommit);
-      }
-
-      if (data.type === "table") {
-        bindTablePanel(data);
-      }
-
-      if (data.type === "connector") {
-        bindConnectorPanel(data, onCommit);
-      }
-
-      if (data.type === "image") {
-        bindImagePanel(data, onCommit);
-      }
-
-      if (data.type === "html") {
-        bindHtmlPanel(data, onCommit);
-      }
-
-      if (data.type === "mermaid") {
-        bindMermaidPanel(data, onCommit);
-      }
-
-      if (data.type === "equation") {
-        bindEquationPanel(data, onCommit);
-      }
-
-      if (data.type === "plugin") {
-        bindPluginPanel(data);
-      }
-
-      if (data.type === "sketch") {
-        bindSketchPanel(data);
-      }
-
-      if (data.type === "pdf") {
-        bindPdfPanel(data, onCommit);
-      }
-
-      if (typeof bindAnimationPanelListeners === "function") {
-        bindAnimationPanelListeners(data);
-      }
-
-      if (data.type === "video") {
-        bindVideoPanel(data, onCommit);
-      }
-      if (data.type === "audio") {
-        bindAudioPanel(data, onCommit);
-      }
+    const zIndexInput = document.getElementById("prop-zindex");
+    if (zIndexInput) {
+      const applyZIndex = () => {
+        const val = parseInt(zIndexInput.value) || 0;
+        applyStyle("zIndex", String(val));
+        const dom = document.getElementById(data.id);
+        if (dom) dom.style.zIndex = val;
+      };
+      zIndexInput.onchange = applyZIndex;
+      zIndexInput.onblur = applyZIndex;
     }
-  }, 0);
+
+    const frontBtn = document.getElementById("prop-zindex-front");
+    if (frontBtn) {
+      frontBtn.onclick = () => {
+        // Find max zIndex on this slide and go one above
+        const els = state.slides[currentSlideIndex]?.elements || [];
+        const maxZ = els.reduce(
+          (m, e) => Math.max(m, e.styles?.zIndex || 0),
+          0,
+        );
+        const newZ = maxZ + 1;
+        applyStyle("zIndex", String(newZ));
+        const dom = document.getElementById(data.id);
+        if (dom) dom.style.zIndex = newZ;
+        if (zIndexInput) zIndexInput.value = newZ;
+      };
+    }
+
+    const backBtn = document.getElementById("prop-zindex-back");
+    if (backBtn) {
+      backBtn.onclick = () => {
+        applyStyle("zIndex", "0");
+        const dom = document.getElementById(data.id);
+        if (dom) dom.style.zIndex = 0;
+        if (zIndexInput) zIndexInput.value = 0;
+      };
+    }
+
+    bindElementOutlineControls(data);
+
+    if (data.type === "text") {
+      // Listeners are now handled within buildTextPanel(panel, data)
+      // in js/properties/panels/text.js
+    }
+
+    if (data.type === "shape") {
+      bindShapePanel(data, onCommit);
+    }
+
+    if (data.type === "table") {
+      bindTablePanel(data);
+    }
+
+    if (data.type === "connector") {
+      bindConnectorPanel(data, onCommit);
+    }
+
+    if (data.type === "image") {
+      bindImagePanel(data, onCommit);
+    }
+
+    if (data.type === "html") {
+      bindHtmlPanel(data, onCommit);
+    }
+
+    if (data.type === "mermaid") {
+      bindMermaidPanel(data, onCommit);
+    }
+
+    if (data.type === "equation") {
+      bindEquationPanel(data, onCommit);
+    }
+
+    if (data.type === "plugin") {
+      bindPluginPanel(data);
+    }
+
+    if (data.type === "sketch") {
+      bindSketchPanel(data);
+    }
+
+    if (data.type === "pdf") {
+      bindPdfPanel(data, onCommit);
+    }
+
+    if (typeof bindAnimationPanelListeners === "function") {
+      bindAnimationPanelListeners(data);
+    }
+
+    if (data.type === "video") {
+      bindVideoPanel(data, onCommit);
+    }
+    if (data.type === "audio") {
+      bindAudioPanel(data, onCommit);
+    }
+  }
 
   restorePropertiesScroll();
   requestAnimationFrame(updateFloatingToolbars);
