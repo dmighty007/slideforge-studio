@@ -25,7 +25,7 @@ Choose **Plugins → Physics & maths → Landscape f(x, y)** and type an equatio
 
 | Destination | Molecules | Landscapes | Plots |
 | --- | --- | --- | --- |
-| SlideForge, editing and presenting | Live | Live | Live |
+| SlideHelix, editing and presenting | Live | Live | Live |
 | Web (ZIP) and share links | Live, trajectories included | A still of the saved view | A still |
 | PowerPoint | A still, or a movie if you ask for one | A still | A still |
 | PDF and PNG | A still | A still | A still |

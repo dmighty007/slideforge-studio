@@ -82,7 +82,7 @@ function baseNode(element = {}) {
 }
 
 // CSS text-transform (the footer brand is stored in lower case and drawn in capitals) applied to the words
-// themselves: the SVG export wrote "SlideForge" for "SLIDEFORGE".
+// themselves: the SVG export wrote "SlideHelix" for "SLIDEHELIX".
 function applyTextTransform(textDocument, transform) {
     const change =
         transform === "uppercase"

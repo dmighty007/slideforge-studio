@@ -3,7 +3,7 @@
 A second local server answers only /s/<token>/... (shared presentations, see studio/sharing.py) and a Cloudflare
 quick tunnel (https://<random>.trycloudflare.com, no account) points at it. The tunnel never reaches the editor:
 every other path gets 404 without touching the app. The tunnel's address changes each time it starts, and links
-work only while SlideForge runs.
+work only while SlideHelix runs.
 """
 
 import atexit
@@ -107,7 +107,7 @@ class ShareTunnel:
         if self._server is None:
             from waitress.server import create_server
 
-            self._server = create_server(share_only_app, host="127.0.0.1", port=0, threads=4, ident="SlideForge share")
+            self._server = create_server(share_only_app, host="127.0.0.1", port=0, threads=4, ident="SlideHelix share")
             threading.Thread(target=self._server.run, name="slideforge-share-server", daemon=True).start()
         return self._server.effective_port
 
@@ -124,7 +124,7 @@ class ShareTunnel:
             config = self.data_dir / "bin" / "quick-tunnel.yml"  # an empty config: a user's own config would block quick tunnels
             config.parent.mkdir(parents=True, exist_ok=True)
             if not config.exists():
-                config.write_text("# Used by SlideForge for quick tunnels.\n", encoding="utf-8")
+                config.write_text("# Used by SlideHelix for quick tunnels.\n", encoding="utf-8")
             self.url = None
             self.error = None
             self.starting = True

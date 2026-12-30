@@ -4,5 +4,5 @@
     "version": "1.0.0",
     "description": "Compare numeric columns with Pearson or Spearman correlations and inspect pair counts.",
     "icon": "fa-solid fa-table-cells",
-    "author": "SlideForge"
+    "author": "SlideHelix"
 }

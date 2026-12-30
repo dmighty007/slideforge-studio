@@ -1,14 +1,14 @@
 #!/bin/sh
-# SlideForge installer for Linux and macOS.
+# SlideHelix installer for Linux and macOS.
 #
 #   curl -fsSL https://raw.githubusercontent.com/dmighty007/slideforge-studio/main/install.sh | sh
 #
-# Installs SlideForge for the current user only (no sudo): uv (a small Python installer, if it is missing), then
-# SlideForge in its own environment, then a menu entry and a desktop icon. Running it again updates SlideForge to
+# Installs SlideHelix for the current user only (no sudo): uv (a small Python installer, if it is missing), then
+# SlideHelix in its own environment, then a menu entry and a desktop icon. Running it again updates SlideHelix to
 # the latest version on GitHub (the main branch, downloaded as a zip: no git needed).
 #
 #   ... | sh -s -- --no-desktop-icon     menu entry only
-#   ... | sh -s -- --uninstall           remove SlideForge and its icons (your presentations are kept)
+#   ... | sh -s -- --uninstall           remove SlideHelix and its icons (your presentations are kept)
 #   SLIDEFORGE_SOURCE=pypi ... | sh       the latest release on PyPI instead
 #   SLIDEFORGE_SOURCE=<URL or folder> ... | sh
 #                                         another source (a branch's zip, a git URL, a local checkout)
@@ -44,15 +44,15 @@ esac
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
 if [ "$UNINSTALL" = 1 ]; then
-    say "Removing SlideForge"
+    say "Removing SlideHelix"
     if command -v slideforge >/dev/null 2>&1; then slideforge --remove-shortcut || true; fi
     if command -v uv >/dev/null 2>&1; then uv tool uninstall "$PACKAGE" || true; fi
-    say "Done. Your presentations are still in your SlideForge data folder."
+    say "Done. Your presentations are still in your SlideHelix data folder."
     exit 0
 fi
 
 if ! command -v uv >/dev/null 2>&1; then
-    say "Installing uv (it fetches Python and SlideForge's libraries)"
+    say "Installing uv (it fetches Python and SlideHelix's libraries)"
     if command -v curl >/dev/null 2>&1; then
         curl -LsSf https://astral.sh/uv/install.sh | sh
     else
@@ -60,14 +60,14 @@ if ! command -v uv >/dev/null 2>&1; then
     fi
 fi
 
-say "Installing SlideForge (a few minutes the first time)"
+say "Installing SlideHelix (a few minutes the first time)"
 SOURCE="${SLIDEFORGE_SOURCE:-$LATEST}"
 SPEC="${PACKAGE}${EXTRA}"
 if [ "$SOURCE" != "pypi" ]; then SPEC="$SPEC @ $SOURCE"; fi
 # --refresh-package: download it again (the zip's address stays the same from one version to the next).
 uv tool install --upgrade --reinstall-package "$PACKAGE" --refresh-package "$PACKAGE" --python "$PYTHON_VERSION" "$SPEC"
 
-say "Adding SlideForge to your applications"
+say "Adding SlideHelix to your applications"
 if [ "$DESKTOP_ICON" = 1 ]; then
     slideforge --install-shortcut
 else
@@ -84,9 +84,11 @@ if [ "$OS" = Linux ] && command -v ldconfig >/dev/null 2>&1 && ! ldconfig -p 2>/
     warn "if the window does not open, install the Qt helper library: sudo apt install libxcb-cursor0 (Debian/Ubuntu)."
 fi
 
-say "SlideForge $(slideforge --version 2>/dev/null | awk '{print $2}') is installed."
-echo "    Open it from your applications menu or the desktop icon, or run: slideforge"
+say "SlideHelix $(slideforge --version 2>/dev/null | awk '{print $2}') is installed."
+# A release from before the rename (SLIDEFORGE_SOURCE=pypi) has the old command only.
+COMMAND=slidehelix; command -v slidehelix >/dev/null 2>&1 || COMMAND=slideforge
+echo "    Open it from your applications menu or the desktop icon, or run: $COMMAND"
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
-    *) echo "    (open a new terminal for the slideforge command to be found)" ;;
+    *) echo "    (open a new terminal for the $COMMAND command to be found)" ;;
 esac

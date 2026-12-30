@@ -1573,7 +1573,7 @@ async function showPluginPicturesForCapture(slideNode) {
 
 // Plugin objects in an export copy of the state become pictures (PowerPoint and the standalone viewer).
 // text: true (PowerPoint) writes plugins that are only text (a citation) as text boxes, which a co-author can edit;
-// as pictures, even a typo needed SlideForge.
+// as pictures, even a typo needed SlideHelix.
 async function replacePluginElementsWithPictures(exportState, { text = false } = {}) {
     for (const slide of exportState?.slides || []) {
         for (const [index, el] of (slide.elements || []).entries()) {

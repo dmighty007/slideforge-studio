@@ -1,8 +1,8 @@
 // Builds the capability showcase decks for the documentation site (mkdocs.yml) with the real editor, and exports
-// each one with SlideForge's own offline web export: docs/showcase/decks/<name>/index.html plays in a browser.
+// each one with SlideHelix's own offline web export: docs/showcase/decks/<name>/index.html plays in a browser.
 // A screenshot of every slide goes to docs/showcase/decks/<name>/slides/NN.png for the pages around them.
 //
-// Needs a running SlideForge server (the same one the browser tests use):
+// Needs a running SlideHelix server (the same one the browser tests use):
 //   SLIDEFORGE_ACCOUNTS_ENABLED=0 python backend/manage.py runserver 127.0.0.1:8076
 //   node tools/build-showcase.cjs [--url=http://127.0.0.1:8076/] [--only=capabilities]
 const fs = require("fs");
@@ -114,7 +114,7 @@ async function buildCapabilities(page) {
         const theme = getPresentationTheme();
         const [title, ...rest] = slide.elements.filter(e => e.type === "text");
         if (title) {
-            window.__sf.setText(title, "<strong>SlideForge</strong>");
+            window.__sf.setText(title, "<strong>SlideHelix</strong>");
             title.styles = { ...title.styles, fontSize: "88px", fontWeight: "700" };
         }
         if (rest[0]) {
@@ -308,7 +308,7 @@ async function exportWeb(page, dir) {
 }
 
 const DECKS = {
-    capabilities: { title: "SlideForge capabilities", build: buildCapabilities },
+    capabilities: { title: "SlideHelix capabilities", build: buildCapabilities },
     animations: { title: "Animation showcase", build: page => loadJsonDeck(page, path.join(ROOT, "docs", "examples", "animation-showcase.json")) },
 };
 

@@ -21,7 +21,7 @@ function _slideLabelForLinkOption(slide, idx) {
   for (const el of slide?.elements || []) {
     if (el?.type === "text" && typeof el.content === "string") {
       const plain = el.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-      if (plain && !/^SLIDEFORGE$/i.test(plain) && !/^\d+\s*\/\s*\d+$/.test(plain) && !/^BACKUP$/i.test(plain)) {
+      if (plain && !/^(SLIDEFORGE|SLIDEHELIX)$/i.test(plain) && !/^\d+\s*\/\s*\d+$/.test(plain) && !/^BACKUP$/i.test(plain)) {
         heading = plain;
         break;
       }

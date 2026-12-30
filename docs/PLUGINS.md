@@ -1,6 +1,6 @@
 # Plugins: new kinds of slide objects
 
-A plugin adds a new kind of object to slides without touching the editor's code. It draws a picture (SVG) from a few settings, and SlideForge handles the rest: inserting the object, moving and resizing it, undo, saving, the Properties panel, themes, and every export (PowerPoint, PDF, PNG, the HTML viewer and share links).
+A plugin adds a new kind of object to slides without touching the editor's code. It draws a picture (SVG) from a few settings, and SlideHelix handles the rest: inserting the object, moving and resizing it, undo, saving, the Properties panel, themes, and every export (PowerPoint, PDF, PNG, the HTML viewer and share links).
 
 ## Built-in plugins
 
@@ -192,7 +192,7 @@ Open the puzzle-piece **Plugins** menu at the end of the insert toolbar and choo
 Use the **Search plugins** box to filter the list by plugin name, id, description, or author. This also searches plugins that are missing from the installation but still used by the open presentation.
 
 - **On/off switch**: takes effect at once, without a reload, and is remembered. A plugin switched off leaves the Plugins menu and the commands. Objects already on slides keep their last picture and can be moved, resized and exported; they are editable again when the plugin is switched back on.
-- **Install from .zip…**: adds a plugin to your plugins folder and switches it on. Installing a newer zip of the same plugin replaces it (reload SlideForge to run the new version).
+- **Install from .zip…**: adds a plugin to your plugins folder and switches it on. Installing a newer zip of the same plugin replaces it (reload SlideHelix to run the new version).
 - **Remove** (your plugins only): deletes the plugin's folder. Click it twice to confirm.
 - **Look again**: rereads the plugins folder after you add or change files there by hand.
 - Plugins a presentation uses but this installation lacks are listed as "Not installed".
@@ -288,7 +288,7 @@ SlideForgePlugins.register({
   - `baseUrl`: the plugin folder's URL.
   - `parseTable(text)`: rows of cells from a table field.
   - `width`, `height`: the box, for `sizeAware` plugins.
-  - `measureText(text, { size, weight, italic, family })`: a line's width in px, to lay out labels. Text written and measured in `Arial, Helvetica, sans-serif` (the default) is drawn in the theme's body font: SlideForge measures with that font and puts its faces inside the picture where it is shown and exported (the saved drawing stays small). Name another font to keep it (the Feynman diagram's serif, the sequence's monospace).
+  - `measureText(text, { size, weight, italic, family })`: a line's width in px, to lay out labels. Text written and measured in `Arial, Helvetica, sans-serif` (the default) is drawn in the theme's body font: SlideHelix measures with that font and puts its faces inside the picture where it is shown and exported (the saved drawing stays small). Name another font to keep it (the Feynman diagram's serif, the sequence's monospace).
   - `niceTicks(min, max, count)`: round axis ticks (`{ min, max, step, ticks }`).
   - `escapeXml(text)`: text made safe to put in SVG markup.
   - `fetchJson(url)`: JSON from a web service, with a readable error when it cannot be reached (`error.status` holds the HTTP status). Only hosts the page's Content-Security-Policy allows can be reached: `connect-src` in the desktop and web settings lists PubChem and Crossref. A plugin that needs another service needs that host added there.

@@ -1,5 +1,5 @@
 {
-  "title": "SlideForge Animation Showcase",
+  "title": "SlideHelix Animation Showcase",
   "schemaVersion": 1,
   "presentationTheme": "graphite",
   "presentationTransition": "none",
@@ -229,7 +229,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "Entrances, emphasis, exits, motion paths, drawing, bullet builds and flowcharts that reveal themselves, all made in SlideForge.",
+          "content": "Entrances, emphasis, exits, motion paths, drawing, bullet builds and flowcharts that reveal themselves, all made in SlideHelix.",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -274,7 +274,7 @@
           "fragmentIndex": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "Entrances, emphasis, exits, motion paths, drawing, bullet builds and flowcharts that reveal themselves, all made in SlideForge.",
+          "_textDocumentSourceContent": "Entrances, emphasis, exits, motion paths, drawing, bullet builds and flowcharts that reveal themselves, all made in SlideHelix.",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -287,7 +287,7 @@
                   {
                     "id": "run_p3woae3",
                     "type": "text",
-                    "text": "Entrances, emphasis, exits, motion paths, drawing, bullet builds and flowcharts that reveal themselves, all made in SlideForge.",
+                    "text": "Entrances, emphasis, exits, motion paths, drawing, bullet builds and flowcharts that reveal themselves, all made in SlideHelix.",
                     "marks": []
                   }
                 ]
@@ -429,7 +429,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -447,7 +447,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -460,7 +460,7 @@
                   {
                     "id": "run_19tb91x",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -1472,7 +1472,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -1490,7 +1490,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -1503,7 +1503,7 @@
                   {
                     "id": "run_78x27b7",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -2496,7 +2496,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -2514,7 +2514,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -2527,7 +2527,7 @@
                   {
                     "id": "run_umyn0hr",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -3524,7 +3524,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -3542,7 +3542,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -3555,7 +3555,7 @@
                   {
                     "id": "run_b0rb877",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -4315,7 +4315,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -4333,7 +4333,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -4346,7 +4346,7 @@
                   {
                     "id": "run_bs6q7za",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -4801,7 +4801,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -4819,7 +4819,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -4832,7 +4832,7 @@
                   {
                     "id": "run_uz0gxj8",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -5249,7 +5249,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -5267,7 +5267,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -5280,7 +5280,7 @@
                   {
                     "id": "run_v0b16q7",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -6346,7 +6346,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -6364,7 +6364,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -6377,7 +6377,7 @@
                   {
                     "id": "run_f11jk5d",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]
@@ -6700,7 +6700,7 @@
           "height": "auto",
           "autoHeight": true,
           "textFitMode": "autoHeight",
-          "content": "SlideForge",
+          "content": "SlideHelix",
           "styles": {
             "zIndex": 2,
             "borderRadius": "0px",
@@ -6718,7 +6718,7 @@
           "animation": null,
           "iconMode": false,
           "bulletStyle": "default",
-          "_textDocumentSourceContent": "SlideForge",
+          "_textDocumentSourceContent": "SlideHelix",
           "textDocument": {
             "version": 1,
             "type": "document",
@@ -6731,7 +6731,7 @@
                   {
                     "id": "run_w59ere4",
                     "type": "text",
-                    "text": "SlideForge",
+                    "text": "SlideHelix",
                     "marks": []
                   }
                 ]

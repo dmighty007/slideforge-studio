@@ -21,7 +21,7 @@ def write_powerpoint(path: Path) -> None:
         box = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(11), Inches(1))
         run = box.text_frame.paragraphs[0].add_run()
         run.text = title
-        run.font.name = "SlideForge Fixture Font"
+        run.font.name = "SlideHelix Fixture Font"
     slide.shapes.add_picture(BytesIO(_png()), Inches(1), Inches(2), Inches(2))
     slide.shapes.add_shape(MSO_SHAPE.ARC, Inches(1), Inches(4), Inches(2), Inches(2))
     chart = CategoryChartData()

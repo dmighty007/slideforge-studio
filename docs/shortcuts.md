@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-description: Keys for editing, text, presenting, molecules and plots in SlideForge.
+description: Keys for editing, text, presenting, molecules and plots in SlideHelix.
 ---
 
 # Keyboard shortcuts

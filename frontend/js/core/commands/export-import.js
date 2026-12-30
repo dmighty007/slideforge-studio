@@ -257,7 +257,7 @@ function renderImportedEquations(deck) {
     );
 }
 
-// A SlideForge .json export (or a deck from the PDF bridge), imported into a project of its own: from the file
+// A SlideHelix .json export (or a deck from the PDF bridge), imported into a project of its own: from the file
 // picker, or a file given on the command line (open-requests.js).
 async function importPresentationJsonFile(file, { asExample = false } = {}) {
     try {

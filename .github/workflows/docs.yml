@@ -56,7 +56,7 @@ jobs:
           pip install -r requirements.lock -r requirements-docs.txt
           npm ci
           npx playwright install --with-deps chromium
-      - name: Start SlideForge
+      - name: Start SlideHelix
         run: |
           python backend/manage.py migrate --noinput
           python backend/manage.py runserver 127.0.0.1:8076 > /tmp/slideforge-docs-server.log 2>&1 &

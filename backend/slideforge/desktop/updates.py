@@ -81,7 +81,7 @@ class Origin:
 
 
 def _read_receipt(prefix: Path) -> Optional[dict]:
-    """uv's record of a `uv tool install`: {"url", "extras", "python"} for SlideForge, or None."""
+    """uv's record of a `uv tool install`: {"url", "extras", "python"} for SlideHelix, or None."""
     receipt = prefix / "uv-receipt.toml"
     try:
         text = receipt.read_text(encoding="utf-8")
@@ -166,7 +166,7 @@ def detect_origin(prefix: Optional[Path] = None) -> Origin:
 
 
 def _fetch(url: str) -> str:
-    request = urllib.request.Request(url, headers={"User-Agent": f"SlideForge/{__version__} (update check)"})
+    request = urllib.request.Request(url, headers={"User-Agent": f"SlideHelix/{__version__} (update check)"})
     with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310 - fixed https URLs
         return response.read(256 * 1024).decode("utf-8", "replace")
 
@@ -183,7 +183,7 @@ def latest_version(origin: Origin) -> str:
         text = (_local_folder(origin) / "backend" / "slideforge" / "__init__.py").read_text(encoding="utf-8")
         match = re.search(r'__version__\s*=\s*"([^"]+)"', text)
         if not match:
-            raise ValueError("No version found in the folder SlideForge was installed from")
+            raise ValueError("No version found in the folder SlideHelix was installed from")
         return match.group(1)
     if origin.kind == "pypi":
         return str(json.loads(_fetch(PYPI_URL))["info"]["version"])
@@ -226,12 +226,12 @@ def update_command(origin: Origin) -> Optional[list[str]]:
 
 
 def restart_command() -> list[str]:
-    """How to start SlideForge again: the launcher it was started with (slideforge or slideforge-gui), else the
+    """How to start SlideHelix again: the launcher it was started with (slidehelix, slideforge, or -gui), else the
     one on PATH, else this Python with the app module."""
     launcher = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
-    if launcher and launcher.name.startswith("slideforge") and launcher.exists():
+    if launcher and launcher.name.startswith(("slidehelix", "slideforge")) and launcher.exists():
         return [str(launcher), *sys.argv[1:]]
-    found = shutil.which("slideforge-gui") or shutil.which("slideforge")
+    found = shutil.which("slidehelix-gui") or shutil.which("slidehelix")
     if found:
         return [found]
     return [sys.executable, "-c", "import sys; from slideforge.desktop.app import main; sys.exit(main())"]
@@ -359,7 +359,7 @@ class Updater:
         return True
 
     def _run_update(self, command: list[str]) -> None:
-        log.info("Updating SlideForge: %s", " ".join(command))
+        log.info("Updating SlideHelix: %s", " ".join(command))
         try:
             process = subprocess.Popen(
                 command,
@@ -384,7 +384,7 @@ class Updater:
             self.installed_version = self._new_version() or self.latest
             with self.lock:
                 self.state = "updated"
-            log.info("SlideForge updated to %s", self.installed_version)
+            log.info("SlideHelix updated to %s", self.installed_version)
         except Exception as exc:
             log.warning("Update failed: %s", exc)
             self.output = (self.output + [str(exc)])[-LOG_LINES:]
@@ -424,11 +424,11 @@ class Updater:
 
 def _manual_hint(origin: Origin) -> str:
     if origin.kind == "editable":
-        return "This is a development copy of SlideForge: update it with git pull in its folder."
+        return "This is a development copy of SlideHelix: update it with git pull in its folder."
     if origin.method == "uv-tool" and not _uv():
-        return "Run the SlideForge installer again to update (uv, which it uses, was not found)."
+        return "Run the SlideHelix installer again to update (uv, which it uses, was not found)."
     if origin.kind == "unknown":
-        return "Update SlideForge the way it was installed."
+        return "Update SlideHelix the way it was installed."
     return ""
 
 

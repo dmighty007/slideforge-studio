@@ -70,7 +70,7 @@ with zipfile.ZipFile(filename) as source, zipfile.ZipFile(temporary, "w") as tar
                 xml = xml[:timing.start()] + ET.tostring(root, encoding="unicode") + xml[timing.end():]
             transition_name = native["slides"][index].get("presentationTransition", "fade")
             if "<p:transition" not in xml and transition_name != "none":
-                # The nearest PowerPoint transition for each of SlideForge's (importPptx.js reads them back the same way).
+                # The nearest PowerPoint transition for each of SlideHelix's (importPptx.js reads them back the same way).
                 # Convex and concave have only PowerPoint 2010 equivalents: Gallery and Doors, with a Fade for older viewers.
                 basic = {"fade": "<p:fade/>", "diffuse": "<p:dissolve/>", "slide": '<p:push dir="l"/>', "zoom": '<p:zoom dir="in"/>'}
                 p14 = {"convex": '<p14:gallery dir="l"/>', "concave": '<p14:doors dir="vert"/>'}

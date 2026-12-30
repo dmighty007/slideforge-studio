@@ -1,7 +1,7 @@
-// Presentations given on the command line (desktop app): `slideforge talk.pptx` puts the file in a queue
+// Presentations given on the command line (desktop app): `slidehelix talk.pptx` puts the file in a queue
 // (backend/slideforge/desktop/open_files.py), and this opens each one, as Import on the start screen would: a
-// PowerPoint, Keynote, PDF or SlideForge .json file, each into a new project. The queue is read once the editor has
-// started, then every few seconds, so a file given while SlideForge is already running opens in this window.
+// PowerPoint, Keynote, PDF or SlideHelix .json file, each into a new project. The queue is read once the editor has
+// started, then every few seconds, so a file given while SlideHelix is already running opens in this window.
 
 const SF_OPEN_REQUESTS_URL = "/api/desktop/open/";
 const SF_OPEN_REQUESTS_EVERY_MS = 2000;

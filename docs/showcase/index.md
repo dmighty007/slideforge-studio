@@ -1,13 +1,13 @@
 ---
 title: Showcase
-description: Play scientific and animation examples made with SlideForge's own editor and offline web export.
+description: Play scientific and animation examples made with SlideHelix's own editor and offline web export.
 hide:
   - toc
 ---
 
 # Showcase
 
-<p class="sf-page-lead">Two decks made in SlideForge and exported with <strong>Web (ZIP)</strong>. They play here as they would on any computer, offline.</p>
+<p class="sf-page-lead">Two decks made in SlideHelix and exported with <strong>Web (ZIP)</strong>. They play here as they would on any computer, offline.</p>
 
 <div class="sf-cards">
 <a class="sf-card" href="capabilities/"><img src="decks/capabilities/slides/03.png" alt="" width="1280" height="720"><strong>Capabilities deck</strong><span>Charts, fits, survival curves, maps, trees, chemistry, physics, and a protein you can turn.</span></a>
@@ -21,9 +21,9 @@ Click inside the presentation, then use **→** and **←** to move through buil
 The protein is ubiquitin, PDB 1UBQ. The values in the other figures are illustrative.
 
 !!! note "A viewer is not the source editor"
-    The native SlideForge deck keeps editable scientific inputs. PowerPoint and PDF can use still images for specialized objects. Standalone HTML retains supported viewer interactions, but Landscape Explorer is currently a saved still. See [format support](../guides/import-export.md).
+    The native SlideHelix deck keeps editable scientific inputs. PowerPoint and PDF can use still images for specialized objects. Standalone HTML retains supported viewer interactions, but Landscape Explorer is currently a saved still. See [format support](../guides/import-export.md).
 
-[Install SlideForge](../install.md){ .md-button .md-button--primary }
+[Install SlideHelix](../install.md){ .md-button .md-button--primary }
 [Make your first presentation](../getting-started.md){ .md-button }
 
 ??? info "How the playable examples are made"

@@ -1,4 +1,4 @@
-// The shapes SlideForge offers, in one place: the picker, the editor, the HTML viewer, SVG export and PowerPoint
+// The shapes SlideHelix offers, in one place: the picker, the editor, the HTML viewer, SVG export and PowerPoint
 // export/import all read this, so a shape looks the same everywhere.
 // points: the outline as [x, y] in percent of the box (0-100). pptx: the PowerPoint preset (prst) name.
 // Block arrows are drawn from their head and shaft sizes in shapes.js, so they have no fixed points here.

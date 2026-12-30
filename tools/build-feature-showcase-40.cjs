@@ -1,4 +1,4 @@
-// Builds the 40+ slide SlideForge showcase (the 30-slide deck, extended) with the actual editor and export pipeline.
+// Builds the 40+ slide SlideHelix showcase (the 30-slide deck, extended) with the actual editor and export pipeline.
 // Usage: SLIDEFORGE_TEST_URL=<disposable app> node tools/build-feature-showcase-40.cjs
 const fs = require("fs");
 const path = require("path");
@@ -7,7 +7,7 @@ const { execFileSync } = require("child_process");
 const { chromium } = require("playwright");
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, "output", "slideforge-feature-showcase-40");
-const STEM = "SlideForge Showcase 40 Slides";
+const STEM = "SlideHelix Showcase 40 Slides";
 const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
 (async () => {
     fs.mkdirSync(path.join(OUT, "previews"), { recursive: true });
@@ -65,7 +65,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
                     presentationTransition: transition, notes, elements: [], ...(hidden ? { hidden: true } : {}), ...(background ? { background } : {}) };
                 if (key) keys[key] = s.id;
                 if (!background) rect(s, 0, 0, 1280, 720, dark ? C.dark : C.paper, 0);
-                txt(s, "SLIDEFORGE", 56, 34, 200, 26, 15, dark ? "#85CABC" : C.mint, 800, { letterSpacing: "0.16em" });
+                txt(s, "SLIDEHELIX", 56, 34, 200, 26, 15, dark ? "#85CABC" : C.mint, 800, { letterSpacing: "0.16em" });
                 txt(s, chapter.toUpperCase(), 274, 37, 720, 24, 12, dark ? "#A0B6BD" : C.muted, 700, { letterSpacing: "0.13em" });
                 txt(s, hidden ? "BACKUP" : String(n).padStart(2, "0") + " / __TOTAL__", 1080, 35, 144, 24, 14, dark ? "#A0B6BD" : C.muted, 600, { textAlign: "right" });
                 reveal(txt(s, title, 56, 102, 1160, 118, 46, dark ? "#F0F5F3" : C.ink, 800));
@@ -152,7 +152,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             });
             reveal(txt(s, "Backup: " + link("backup", "where the data on these slides comes from") + " (a hidden slide).", 58, 640, 1100, 28, 17, C.muted, 600), 900);
 
-            s = slide("01 / Why it matters", "A research talk is more than a set of pictures.", "The opportunity is to reduce the gap between making a figure and explaining it.", { key: "why", notes: "Explain the workflow problem. SlideForge is useful when scientific objects need repeated editing or live inspection. Ordinary business slides may be served equally well by established tools." });
+            s = slide("01 / Why it matters", "A research talk is more than a set of pictures.", "The opportunity is to reduce the gap between making a figure and explaining it.", { key: "why", notes: "Explain the workflow problem. SlideHelix is useful when scientific objects need repeated editing or live inspection. Ordinary business slides may be served equally well by established tools." });
             card(s, 56, 324, 372, 293, "THE INPUT", "Data changes", "A new condition, fit or structure<br>should not require rebuilding<br>the entire slide.", { color: C.mint });
             card(s, 454, 324, 372, 293, "THE QUESTION", "The room asks why", "Rotate a structure or inspect<br>a surface while discussing<br>the underlying mechanism.", { delay: 430, color: C.blue });
             card(s, 852, 324, 372, 293, "THE HANDOFF", "Keep the source", "Share an accessible output<br>while retaining an editable<br>scientific master deck.", { delay: 610, color: C.gold });
@@ -170,7 +170,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             table(s, [["Condition", "Series A", "Series B"], ["Control", "100%", "100%"], ["1 µM", "92%", "98%"], ["5 µM", "71%", "94%"], ["10 µM", "48%", "87%"], ["50 µM", "22%", "70%"]], 56, 307, 790, 342, 20);
             aside(s, "Use a table when…", ["Exact values matter.", "Readers need a compact reference.", "Conditions and units must remain explicit."]);
 
-            s = slide("02 / LaTeX equations", "Keep the mathematical statement precise.", "LaTeX equations remain native editable elements in the SlideForge deck.", { notes: "Two illustrative mathematical expressions. PowerPoint/PDF represent the rendered equations visually; retain the native deck to edit LaTeX." });
+            s = slide("02 / LaTeX equations", "Keep the mathematical statement precise.", "LaTeX equations remain native editable elements in the SlideHelix deck.", { notes: "Two illustrative mathematical expressions. PowerPoint/PDF represent the rendered equations visually; retain the native deck to edit LaTeX." });
             rect(s, 56, 318, 1168, 273, C.white);
             equation(s, "R=\\frac{R_{\\max}[D]^n}{EC_{50}^{\\,n}+[D]^n}", 115, 355, 460, 145, 36);
             equation(s, "f(x,y)=(x^2-1)^2+y^2", 660, 365, 500, 115, 31, C.mint);
@@ -201,7 +201,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             fx(chart(s, "bar", ["Control", "Low", "Mid", "High"], [{ label: "Week 1", data: [12, 18, 25, 31] }, { label: "Week 4", data: [14, 26, 38, 52] }], { x: 56, y: 304, w: 568, h: 350, yTitle: "Signal (a.u.)" }), "chartBarsReveal", { group: "bars" });
             fx(chart(s, "line", ["0 h", "2 h", "4 h", "8 h", "24 h"], [{ label: "Treated", data: [5, 18, 34, 51, 62] }, { label: "Vehicle", data: [5, 7, 9, 12, 14] }], { x: 656, y: 304, w: 568, h: 350, yTitle: "Uptake (%)" }), "chartLinesDraw", { group: "lines" });
 
-            s = slide("03 / Landscapes in two dimensions", "Inspect the shape of a field.", "A heatmap and contours provide a complementary view of the same equation.", { key: "landscape2d", notes: "Illustrative equation, not measured energy or a probability-to-energy conversion. In SlideForge, hover over the live landscape to inspect values." });
+            s = slide("03 / Landscapes in two dimensions", "Inspect the shape of a field.", "A heatmap and contours provide a complementary view of the same equation.", { key: "landscape2d", notes: "Illustrative equation, not measured energy or a probability-to-energy conversion. In SlideHelix, hover over the live landscape to inspect values." });
             plot(s, "landscape", { view: "both", equation: "(x^2-1)^2+y^2", title: "", resolution: 41, fontSize: 15, xLabel: "x", yLabel: "y", valueLabel: "f(x,y)" });
             aside(s, "Keep the definition.", ["Equation or CSV grid.", "Contour levels and colour scale.", "Units and normalization stated explicitly."]);
 
@@ -363,15 +363,15 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             let binary = ""; new Uint8Array(wav).forEach(value => { binary += String.fromCharCode(value); });
             s.elements.push({ id: uid("audio"), type: "audio", x: 875, y: 550, width: "325px", height: "54px", content: "data:audio/wav;base64," + btoa(binary), audioName: "Quiet demo tone", autoplay: false, loop: false, muted: false, styles: { zIndex: layer++ } });
 
-            s = slide("07 / Existing decks", "Bring PowerPoint and Keynote into one workspace.", "Direct imports are useful; preservation quality still depends on the source deck.", { key: "imports", transition: "slide", notes: "SlideForge can import PPTX and KEY. This is not a claim that import fidelity is perfect or that SlideForge exports native Keynote files. Check complex layouts, missing fonts, media, and unsupported builds." });
+            s = slide("07 / Existing decks", "Bring PowerPoint and Keynote into one workspace.", "Direct imports are useful; preservation quality still depends on the source deck.", { key: "imports", transition: "slide", notes: "SlideHelix can import PPTX and KEY. This is not a claim that import fidelity is perfect or that SlideHelix exports native Keynote files. Check complex layouts, missing fonts, media, and unsupported builds." });
             tag(s, "PPTX", 118, 334, 222, C.blue, "#E2E9FF"); tag(s, "KEYNOTE", 118, 422, 222, C.mint);
             txt(s, "→", 385, 379, 100, 90, 60, C.muted, 500);
             rect(s, 534, 328, 690, 285, C.white);
             txt(s, "A common editing canvas", 565, 358, 620, 55, 31, C.ink, 800);
             txt(s, "Check layout, fonts, charts and media.<br><br>Retain the original file and compare the imported result.", 565, 441, 620, 140, 22, C.muted);
 
-            s = slide("07 / Export and portability", "Choose the format for the destination.", "The native deck is the editable master; exports carry supported representations.", { notes: "Native SlideForge preserves supported input objects and data. PPTX preserves supported editable text, shapes, tables and charts, while scientific objects may become images. PDF is static. Offline HTML preserves supported viewer interactions; Landscape is currently a saved still in standalone HTML." });
-            table(s, [["Format", "Best use", "Important boundary"], ["SlideForge", "Continue scientific editing", "Keep source data + objects"], ["PowerPoint", "Share a familiar deck", "Some science objects become images"], ["PDF", "Read, print, archive", "Static pages"], ["Offline HTML", "Present in a browser", "Live support varies by object"]], 56, 314, 1168, 325, 18);
+            s = slide("07 / Export and portability", "Choose the format for the destination.", "The native deck is the editable master; exports carry supported representations.", { notes: "Native SlideHelix preserves supported input objects and data. PPTX preserves supported editable text, shapes, tables and charts, while scientific objects may become images. PDF is static. Offline HTML preserves supported viewer interactions; Landscape is currently a saved still in standalone HTML." });
+            table(s, [["Format", "Best use", "Important boundary"], ["SlideHelix", "Continue scientific editing", "Keep source data + objects"], ["PowerPoint", "Share a familiar deck", "Some science objects become images"], ["PDF", "Read, print, archive", "Static pages"], ["Offline HTML", "Present in a browser", "Live support varies by object"]], 56, 314, 1168, 325, 18);
 
             s = slide("07 / Sharing", "Share a link the audience can open.", "A view-only link shows the deck in any browser, follows your saved changes, and stops when you stop sharing.", { transition: "concave", key: "sharing", notes: "Checked for this release: the link opens view-only, fits a phone, shows saved changes, stops working when sharing stops, and cannot reach the editing API. The desktop app can also make the link reachable beyond your network through a Cloudflare tunnel; that route has not been tested for this release." });
             card(s, 56, 329, 372, 292, "VIEW ONLY", "Nothing to install", "Any browser, phone or laptop.<br>Viewers cannot edit<br>or reach your other decks.", { color: C.mint });
@@ -406,11 +406,11 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
                 });
             }));
             if (slides.length < 40) throw Error("Expected at least 40 slides; found " + slides.length);
-            state = { ...buildDefaultPresentationState(), title: "SlideForge — Scientific Presentation Showcase", schemaVersion: 1,
+            state = { ...buildDefaultPresentationState(), title: "SlideHelix — Scientific Presentation Showcase", schemaVersion: 1,
                 presentationTheme: "blank", presentationTransition: "fade", pageSetup: "talk-16-9", showSettings: { targetMinutes: 40 }, slides };
             setCurrentSlideIndex(0);
             applyPresentationTheme("blank", { persist: false });
-            setCurrentPresentationTitle("SlideForge Showcase 40 Slides");
+            setCurrentPresentationTitle("SlideHelix Showcase 40 Slides");
             const at = Object.fromEntries(Object.entries(keys).map(([key, id]) => [key, slides.findIndex(item => item.id === id)]));
             window.__showcase40 = { jobs, at, notes: slides.map((s, i) => ({ slide: i + 1, hidden: Boolean(s.hidden), title: s.elements.find(e => e.type === "text" && parseFloat(e.styles.fontSize) === 46)?.content.replace(/<br>/g, " ") || "", notes: s.notes })) };
             return { jobs, at, count: slides.length, notes: window.__showcase40.notes };
@@ -522,7 +522,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
         validation.builds = builds; validation.browserErrors = errors;
         fs.writeFileSync(path.join(OUT, "validation.json"), JSON.stringify(validation, null, 2));
         const slideList = plan.notes.map(n => `${String(n.slide).padStart(2, "0")}. ${n.title.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()}${n.hidden ? " (hidden backup)" : ""}`).join("\n");
-        fs.writeFileSync(path.join(OUT, "README.md"), `# SlideForge: ${validation.shownSlides}-slide feature showcase\n\nOpen **${STEM}.json** in SlideForge for editable source objects, live exploration and every animation. The PowerPoint copy keeps supported builds and the nearest transitions (Convex as Gallery, Concave as Doors, with a Fade fallback). The PDF and numbered PNG previews are static. Extract the Web ZIP and open index.html for the offline viewer.\n\nThis extends the 30-slide showcase (../slideforge-feature-showcase-30/, unchanged) with an agenda of live links, animated charts, the landscape Top/Front/3D views, trajectory frame stepping, diagram branch reveal, bullet-by-bullet reveal, emphasis effects, entrances and exits, the show timer, recorder and presenter view, a 3D background, sharing, and a hidden backup slide. All seven slide transitions are used (${validation.transitions.join(", ")}); the deck has a ${validation.talkMinutes}-minute talk length for the show timer.\n\n## Slides\n\n${slideList}\n\nNotes are embedded in the deck and in speaker-notes.md.\n\nMost plot data is illustrative. Ubiquitin uses the bundled PDB 1UBQ structure. The trajectory slides use eight non-contiguous conformations sampled from the Sa1 V90T protein trajectory; 3 FPS is a presentation rate, not simulation time. No original simulation files were modified.\n\nLive scientific interaction is best in the native app. Landscape objects and the 3D background are saved stills in PPTX, PDF and standalone HTML. PowerPoint simplifies effects it lacks (emphasis, 3D flip, blur, explode, chart drawing, motion paths). Proposed roadmap features are labelled as such.\n`);
+        fs.writeFileSync(path.join(OUT, "README.md"), `# SlideHelix: ${validation.shownSlides}-slide feature showcase\n\nOpen **${STEM}.json** in SlideHelix for editable source objects, live exploration and every animation. The PowerPoint copy keeps supported builds and the nearest transitions (Convex as Gallery, Concave as Doors, with a Fade fallback). The PDF and numbered PNG previews are static. Extract the Web ZIP and open index.html for the offline viewer.\n\nThis extends the 30-slide showcase (../slideforge-feature-showcase-30/, unchanged) with an agenda of live links, animated charts, the landscape Top/Front/3D views, trajectory frame stepping, diagram branch reveal, bullet-by-bullet reveal, emphasis effects, entrances and exits, the show timer, recorder and presenter view, a 3D background, sharing, and a hidden backup slide. All seven slide transitions are used (${validation.transitions.join(", ")}); the deck has a ${validation.talkMinutes}-minute talk length for the show timer.\n\n## Slides\n\n${slideList}\n\nNotes are embedded in the deck and in speaker-notes.md.\n\nMost plot data is illustrative. Ubiquitin uses the bundled PDB 1UBQ structure. The trajectory slides use eight non-contiguous conformations sampled from the Sa1 V90T protein trajectory; 3 FPS is a presentation rate, not simulation time. No original simulation files were modified.\n\nLive scientific interaction is best in the native app. Landscape objects and the 3D background are saved stills in PPTX, PDF and standalone HTML. PowerPoint simplifies effects it lacks (emphasis, 3D flip, blur, explode, chart drawing, motion paths). Proposed roadmap features are labelled as such.\n`);
         assert(validation.slideCount >= 40, "slide count"); assert(validation.plugins.every(p => p.preview));
         assert.equal(validation.transitions.length, 7, "all seven transitions: " + validation.transitions);
         assert.deepEqual(errors, []);

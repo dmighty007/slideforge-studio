@@ -1,11 +1,11 @@
 ---
 title: Capabilities
-description: What SlideForge can build, present, import and export, and where its limits are.
+description: What SlideHelix can build, present, import and export, and where its limits are.
 ---
 
 # Capabilities
 
-<p class="sf-page-lead">What SlideForge can do, on one page, with the limits beside it.</p>
+<p class="sf-page-lead">What SlideHelix can do, on one page, with the limits beside it.</p>
 
 ## Data and figures
 

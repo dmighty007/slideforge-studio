@@ -1,6 +1,6 @@
 ---
 title: Molecules and trajectories
-description: Open a structure or a simulation in SlideForge, draw it as ribbons, measure it, save the views you want to stop at, and present it live.
+description: Open a structure or a simulation in SlideHelix, draw it as ribbons, measure it, save the views you want to stop at, and present it live.
 ---
 
 # Molecules and trajectories
@@ -64,15 +64,15 @@ If helix ends or short strands flicker, enable **Interpolate motion between fram
 2. Use XTC, TRR, DCD with all atoms in every frame, or classic AMBER NetCDF (`.nc` or `.ncdf`). NetCDF-4/HDF5 is unsupported.
 3. Check the frame count and test the first and last frames before the talk.
 
-The structure and every frame must have the **same atoms in the same order**. SlideForge checks the atom count. If a frame in a PDB, GRO, XYZ or XTC file is cut off or has other atoms, the frames before it are used and a message says what was left out. Binary coordinates alone cannot confirm atom identity or order. For example, a trajectory containing solvent needs the matching structure with solvent.
+The structure and every frame must have the **same atoms in the same order**. SlideHelix checks the atom count. If a frame in a PDB, GRO, XYZ or XTC file is cut off or has other atoms, the frames before it are used and a message says what was left out. Binary coordinates alone cannot confirm atom identity or order. For example, a trajectory containing solvent needs the matching structure with solvent.
 
-Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. An XTC with an unfinished last frame, as from a run still in progress, is accepted up to that frame. When you replace a structure and trajectory together, SlideForge parses the structure, checks the atom count and decodes the first selected frame before changing the slide. A failed check keeps your original files, marks and saved views. A successful **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
+Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. An XTC with an unfinished last frame, as from a run still in progress, is accepted up to that frame. When you replace a structure and trajectory together, SlideHelix parses the structure, checks the atom count and decodes the first selected frame before changing the slide. A failed check keeps your original files, marks and saved views. A successful **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
 
 ### Work with large files
 
 Binary files of 8 MiB or more open a frame picker automatically. For smaller files, select an existing structure and choose **Import with range and stride**. Choose the first and last source frames and a stride. For example, 10 through 50 with stride 5 gives nine playable frames. The player numbers these 1 through 9. The gold **File** number shows the corresponding source frame. TRR frames that hold only velocities or forces are skipped.
 
-SlideForge keeps the entire binary file and decodes coordinates on demand, caching up to eight frames. The memory estimate covers the read buffers and coordinate cache. Your browser may buffer the full file separately. Rendering, the structure, the index and offline export need additional memory. Choosing a stride leaves the original file and its size unchanged. **Cancel** stops a file check or upload without replacing the existing slide object.
+SlideHelix keeps the entire binary file and decodes coordinates on demand, caching up to eight frames. The memory estimate covers the read buffers and coordinate cache. Your browser may buffer the full file separately. Rendering, the structure, the index and offline export need additional memory. Choosing a stride leaves the original file and its size unchanged. **Cancel** stops a file check or upload without replacing the existing slide object.
 
 ## Play it
 
@@ -121,7 +121,7 @@ The first three plots show distances and sampled peaks in ångströms and use th
 
 ### Compare trajectories
 
-With two unlocked trajectories on a slide, choose the other viewer under **Compare with** and click **Side by side**. SlideForge resizes and aligns both viewers across the slide and enables synchronized seeking and playback. Undo restores both boxes. Other viewers with sync enabled on the slide stay linked.
+With two unlocked trajectories on a slide, choose the other viewer under **Compare with** and click **Side by side**. SlideHelix resizes and aligns both viewers across the slide and enables synchronized seeking and playback. Undo restores both boxes. Other viewers with sync enabled on the slide stay linked.
 
 ### Follow simulation time
 

@@ -29,10 +29,10 @@ log = logging.getLogger("slideforge")
 
 def _parse_args(argv):
     parser = argparse.ArgumentParser(
-        prog="slideforge",
-        description="SlideForge presentation editor.",
+        prog="slidehelix",
+        description="SlideHelix presentation editor.",
         epilog="Files given are opened in the editor, each as a new project (PowerPoint .pptx, Keynote .key, a PDF "
-        "(its pages as slides) or a SlideForge .json export). If SlideForge is already running, they open in its window.",
+        "(its pages as slides) or a SlideHelix .json export). If SlideHelix is already running, they open in its window.",
     )
     parser.add_argument("files", nargs="*", metavar="FILE", help="a presentation to open (.pptx, .key, .pdf or .json)")
     mode = parser.add_mutually_exclusive_group()
@@ -40,10 +40,10 @@ def _parse_args(argv):
     mode.add_argument("--no-open", action="store_true", help="only start the server and print its URL")
     parser.add_argument("--port", type=int, default=0, help="port to listen on (default: a free port)")
     parser.add_argument("--data-dir", help="where to keep the database, media and config (default: per-user data dir)")
-    parser.add_argument("--install-shortcut", action="store_true", help="add SlideForge to the application menu and put its icon on the desktop")
+    parser.add_argument("--install-shortcut", action="store_true", help="add SlideHelix to the application menu and put its icon on the desktop")
     parser.add_argument("--no-desktop-icon", action="store_true", help="with --install-shortcut: the application menu only")
     parser.add_argument("--remove-shortcut", action="store_true", help="remove the menu entry and desktop icon")
-    parser.add_argument("--version", action="version", version=f"SlideForge {__version__}")
+    parser.add_argument("--version", action="version", version=f"SlideHelix {__version__}")
     return parser.parse_args(argv)
 
 
@@ -93,7 +93,7 @@ def _start_server(port):
         port=port,
         threads=8,
         max_request_body_size=1024 * 1024 * 1024,
-        ident="SlideForge",
+        ident="SlideHelix",
     )
     threading.Thread(target=server.run, name="slideforge-server", daemon=True).start()
     return server
@@ -160,7 +160,7 @@ def _notify(message: str, *, gui: bool, error: bool = True) -> None:
 
         root = tkinter.Tk()
         root.withdraw()
-        (messagebox.showerror if error else messagebox.showinfo)("SlideForge", message)
+        (messagebox.showerror if error else messagebox.showinfo)("SlideHelix", message)
         root.destroy()
     except Exception:  # no Tk available: the message is still in the log
         pass
@@ -253,7 +253,7 @@ def _open_window(url, data_dir, *, gui: bool) -> bool:
         if use_qt:
             qt_support.check_platform()
         webview.settings["ALLOW_DOWNLOADS"] = True
-        window = webview.create_window("SlideForge", url, width=1440, height=900, min_size=(1024, 680))
+        window = webview.create_window("SlideHelix", url, width=1440, height=900, min_size=(1024, 680))
         _save_before_close(window)
         # Prefer Qt when installed: it has a built-in PDF viewer (WebKitGTK does not), and we configure it ourselves.
         backend = None
@@ -290,7 +290,7 @@ def _wait_forever(server):
 
 
 def _show_running_instance(data_dir, no_open, *, gui: bool, files=()) -> int:
-    """Another SlideForge already owns this data directory: point the user at it instead of starting a second one.
+    """Another SlideHelix already owns this data directory: point the user at it instead of starting a second one.
     Files to open go to its queue; its window picks them up (open_files.py), so no browser tab is opened for them."""
     for path in files:
         open_files.add(data_dir, path)
@@ -298,14 +298,14 @@ def _show_running_instance(data_dir, no_open, *, gui: bool, files=()) -> int:
         url = json.loads((data_dir / "instance.json").read_text(encoding="utf-8"))["url"]
     except (OSError, ValueError, KeyError):
         if files:
-            print("SlideForge is starting; the files will open once it has.", flush=True)
+            print("SlideHelix is starting; the files will open once it has.", flush=True)
             return 0
-        _notify("SlideForge is already running (it may still be starting up).", gui=gui)
+        _notify("SlideHelix is already running (it may still be starting up).", gui=gui)
         return 1
     if files:
-        print("Opening " + ", ".join(path.name for path in files) + f" in the running SlideForge ({url})", flush=True)
+        print("Opening " + ", ".join(path.name for path in files) + f" in the running SlideHelix ({url})", flush=True)
         return 0
-    print(f"SlideForge is already running at {url}", flush=True)
+    print(f"SlideHelix is already running at {url}", flush=True)
     if not no_open:
         webbrowser.open(url)
     return 0
@@ -324,6 +324,16 @@ def _clean_up_unused_assets() -> None:
         connection.close()
 
 
+def _rename_shortcuts() -> None:
+    from slideforge.desktop import shortcuts
+
+    try:
+        if shortcuts.rename_after_update():
+            log.info("Renamed the shortcuts to %s", shortcuts.APP_NAME)
+    except Exception:
+        log.exception("Renaming the shortcuts failed")
+
+
 def _data_dir_or_fail():
     try:
         data_dir = paths.data_dir()
@@ -334,13 +344,13 @@ def _data_dir_or_fail():
         return data_dir
     except OSError as exc:
         location = os.environ.get("SLIDEFORGE_DATA_DIR") or "the default data directory"
-        raise StartupError(f"Cannot use {location} for SlideForge data: {exc.strerror or exc}") from exc
+        raise StartupError(f"Cannot use {location} for SlideHelix data: {exc.strerror or exc}") from exc
 
 
 def _run(args, *, gui: bool) -> int:
     data_dir = _data_dir_or_fail()
     _setup_logging(data_dir)
-    log.info("Starting SlideForge %s (data directory %s)", __version__, data_dir)
+    log.info("Starting SlideHelix %s (data directory %s)", __version__, data_dir)
 
     # One running instance per data directory: two would race on migrations and write the same SQLite file.
     lock = FileLock(str(data_dir / "instance.lock"))
@@ -363,6 +373,7 @@ def _run(args, *, gui: bool) -> int:
 
         _prepare_django()
         threading.Thread(target=_clean_up_unused_assets, name="slideforge-asset-cleanup", daemon=True).start()
+        threading.Thread(target=_rename_shortcuts, name="slideforge-shortcuts", daemon=True).start()
         try:
             server = _start_server_on_stable_port(args.port, data_dir)
         except OSError as exc:
@@ -375,7 +386,7 @@ def _run(args, *, gui: bool) -> int:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump({"url": url, "pid": os.getpid()}, handle)
 
-        print(f"SlideForge {__version__} running at {url}\nData directory: {data_dir}", flush=True)
+        print(f"SlideHelix {__version__} running at {url}\nData directory: {data_dir}", flush=True)
 
         if args.no_open:
             _wait_forever(server)
@@ -398,7 +409,7 @@ def _run(args, *, gui: bool) -> int:
 
 
 def install_shortcut(*, desktop: bool = False) -> Path:
-    """Add SlideForge to the application menu (and, with desktop=True, the desktop). Returns the menu entry."""
+    """Add SlideHelix to the application menu (and, with desktop=True, the desktop). Returns the menu entry."""
     from slideforge.desktop import shortcuts
 
     try:
@@ -417,14 +428,14 @@ def main(argv=None, *, gui: bool = False) -> int:
         except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
             _notify(f"Could not add the shortcut: {exc}", gui=gui)
             return 1
-        print("Added SlideForge:\n" + "\n".join(f"  {path}" for path in written))
-        print("Remove with: slideforge --remove-shortcut")
+        print("Added SlideHelix:\n" + "\n".join(f"  {path}" for path in written))
+        print("Remove with: slidehelix --remove-shortcut")
         return 0
     if args.remove_shortcut:
         from slideforge.desktop import shortcuts
 
         removed = shortcuts.remove()
-        print("Removed:\n" + "\n".join(f"  {path}" for path in removed) if removed else "No SlideForge shortcuts found.")
+        print("Removed:\n" + "\n".join(f"  {path}" for path in removed) if removed else "No SlideHelix shortcuts found.")
         return 0
     if args.data_dir:
         os.environ["SLIDEFORGE_DATA_DIR"] = args.data_dir
@@ -441,11 +452,11 @@ def main(argv=None, *, gui: bool = False) -> int:
         _notify(str(exc), gui=gui)
         return 1
     except Exception:
-        log.exception("SlideForge failed to start")
-        _notify(f"SlideForge failed to start:\n\n{traceback.format_exc(limit=5)}", gui=gui)
+        log.exception("SlideHelix failed to start")
+        _notify(f"SlideHelix failed to start:\n\n{traceback.format_exc(limit=5)}", gui=gui)
         return 1
 
 
 def gui_main() -> int:
-    """Entry point for `slideforge-gui` (no console window on Windows): report problems in dialogs."""
+    """Entry point for `slidehelix-gui` (no console window on Windows): report problems in dialogs."""
     return main(gui=True)

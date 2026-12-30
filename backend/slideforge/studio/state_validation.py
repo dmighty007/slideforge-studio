@@ -32,7 +32,7 @@ def _validate_id(value: Any, *, label: str) -> str:
 
 def validate_presentation_state(state: Any) -> None:
     """
-    Validate the minimum SlideForge deck contract accepted by persistence/export.
+    Validate the minimum SlideHelix deck contract accepted by persistence/export.
 
     The frontend schema is intentionally flexible because object types evolve quickly.
     This validator only rejects states that are structurally corrupt, ambiguous, or

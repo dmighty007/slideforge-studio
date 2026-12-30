@@ -39,7 +39,7 @@ After you click a plot in a show, the arrow keys move through its data. ++page-u
 
 ## Check these before you show it
 
-- **Free energy profile:** the band is the error you supply, on both sides of the curve. SlideForge does not estimate it. Use one energy unit throughout.
+- **Free energy profile:** the band is the error you supply, on both sides of the curve. SlideHelix does not estimate it. Use one energy unit throughout.
 - **Contact map:** distances are Cartesian and ignore the periodic box, so make the molecule whole first.
 - **Ramachandran plot:** it shows your angles, without judging them as allowed or not.
 - **Time series:** the trailing mean counts samples, not time. After thinning it counts the samples that were kept.

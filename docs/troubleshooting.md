@@ -14,20 +14,20 @@ description: Fixes for a window that does not open, missing fonts, trajectories 
 Qt could not reach your desktop session. Let Qt choose the platform:
 
 ```bash
-env -u QT_QPA_PLATFORM slideforge
+env -u QT_QPA_PLATFORM slidehelix
 ```
 
 On an X11 desktop, or with XWayland, ask for X11:
 
 ```bash
-QT_QPA_PLATFORM=xcb slideforge
+QT_QPA_PLATFORM=xcb slidehelix
 ```
 
 Forcing `QT_QPA_PLATFORM=wayland` works only inside a running Wayland session.
 
 ### libxcb-cursor.so.0 is missing
 
-Install the system package. Reinstalling SlideForge does not add it.
+Install the system package. Reinstalling SlideHelix does not add it.
 
 ```bash
 sudo apt install libxcb-cursor0
@@ -41,12 +41,12 @@ The native window needs a GUI backend. With pip, install the Qt one:
 python -m pip install "slideforge-studio[qt]"
 ```
 
-The editor in the browser is the same one, so you can also stay there: `slideforge --browser`.
+The editor in the browser is the same one, so you can also stay there: `slidehelix --browser`.
 
 ### There is no desktop, for example over SSH
 
 ```bash
-slideforge --no-open
+slidehelix --no-open
 ```
 
 This only starts the server and prints its address. Open the whole address, including `?token=…`. The server listens on the machine itself, so forward the port to reach it from elsewhere.
@@ -63,17 +63,17 @@ Turn on **Repair bonds across periodic cells**. If a still GRO structure is draw
 
 ### Helices flicker during playback
 
-SlideForge assigns secondary structure again on every frame. A helix end whose hydrogen bond comes and goes changes with it. That is in your data. Turn on **Interpolate motion between frames** to blend the ribbons from one frame to the next, or choose **Spectrum** if the changes distract from your point.
+SlideHelix assigns secondary structure again on every frame. A helix end whose hydrogen bond comes and goes changes with it. That is in your data. Turn on **Interpolate motion between frames** to blend the ribbons from one frame to the next, or choose **Spectrum** if the changes distract from your point.
 
 ### MP4 and GIF export are not available
 
-They need [FFmpeg](DESKTOP.md#external-tools) on the computer that runs SlideForge.
+They need [FFmpeg](DESKTOP.md#external-tools) on the computer that runs SlideHelix.
 
 ## Imported decks
 
 ### Lines break differently from the original
 
-A font is missing. SlideForge lists those it could not find and offers to download the ones Google Fonts has. **Add Font Files…** in the command palette takes your own files. See [fonts in imported presentations](DESKTOP.md#fonts-in-imported-presentations).
+A font is missing. SlideHelix lists those it could not find and offers to download the ones Google Fonts has. **Add Font Files…** in the command palette takes your own files. See [fonts in imported presentations](DESKTOP.md#fonts-in-imported-presentations).
 
 ### Something is missing or turned into a picture
 
@@ -91,4 +91,4 @@ The desktop app, and browsers other than Chrome and Edge, record the window. Hid
 
 ## Where the log is
 
-SlideForge prints its data folder when it starts. The log and your presentations are in it. [Your data](DESKTOP.md#your-data) lists the default places.
+SlideHelix prints its data folder when it starts. The log and your presentations are in it. [Your data](DESKTOP.md#your-data) lists the default places.

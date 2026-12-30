@@ -1,4 +1,4 @@
-"""Django settings for the SlideForge desktop app (single local user, served on localhost only).
+"""Django settings for the SlideHelix desktop app (single local user, served on localhost only).
 
 The web app uses backend/pptmaker_backend/settings.py; both run the same slideforge.studio app and frontend.
 """

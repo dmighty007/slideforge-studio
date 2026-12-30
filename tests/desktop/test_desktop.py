@@ -337,7 +337,7 @@ class WindowStorageTests(TestCase):
             home = Path(root) / "home"
             (home / ".pywebview" / "Local Storage").mkdir(parents=True)
             (home / ".pywebview" / "Local Storage" / "leveldb").write_text("open project")
-            default = Path(root) / "SlideForge"
+            default = Path(root) / "SlideHelix"
             other = Path(root) / "test-data"
             with mock.patch("pathlib.Path.home", return_value=home), mock.patch.object(app.paths, "default_data_dir", return_value=default):
                 self.assertEqual(app._webview_storage(other), other.resolve() / "webview")
@@ -498,21 +498,21 @@ class QtScreenCaptureTests(TestCase):
             def cancel(self):
                 self.chosen = ("cancelled", None)
 
-        request = Request(["Presenter View", "Terminal", "SlideForge"])
-        qt_support._choose_desktop_source(request, "SlideForge")
-        self.assertEqual(request.chosen, ("window", "SlideForge"))
+        request = Request(["Presenter View", "Terminal", "SlideHelix"])
+        qt_support._choose_desktop_source(request, "SlideHelix")
+        self.assertEqual(request.chosen, ("window", "SlideHelix"))
 
-        # A web browser showing SlideForge in a tab is not the app.
-        request = Request(["Notes", "My talk - SlideForge — Firefox"])
-        qt_support._choose_desktop_source(request, "SlideForge")
+        # A web browser showing SlideHelix in a tab is not the app.
+        request = Request(["Notes", "My talk - SlideHelix — Firefox"])
+        qt_support._choose_desktop_source(request, "SlideHelix")
         self.assertEqual(request.chosen, ("screen", "Screen 1"))
 
         request = Request(["Notes"])
-        qt_support._choose_desktop_source(request, "SlideForge")
+        qt_support._choose_desktop_source(request, "SlideHelix")
         self.assertEqual(request.chosen, ("screen", "Screen 1"))
 
         request = Request([], screens=())
-        qt_support._choose_desktop_source(request, "SlideForge")
+        qt_support._choose_desktop_source(request, "SlideHelix")
         self.assertEqual(request.chosen, ("cancelled", None))
 
         class BrokenRequest(Request):
@@ -520,7 +520,7 @@ class QtScreenCaptureTests(TestCase):
                 raise RuntimeError("boom")
 
         broken = BrokenRequest([])
-        qt_support._choose_desktop_source(broken, "SlideForge")  # logged, not raised
+        qt_support._choose_desktop_source(broken, "SlideHelix")  # logged, not raised
         self.assertEqual(broken.chosen, ("cancelled", None))
 
 

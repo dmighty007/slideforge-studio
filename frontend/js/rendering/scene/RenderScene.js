@@ -5,7 +5,7 @@ export function createRenderScene({ state, page, theme, profile }) {
         schemaVersion: RENDER_SCENE_VERSION,
         createdAt: new Date().toISOString(),
         deck: {
-            title: state?.title || "SlideForge Presentation",
+            title: state?.title || "SlideHelix Presentation",
             page,
             theme: {
                 id: state?.presentationTheme || "default",

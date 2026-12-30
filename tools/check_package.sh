@@ -13,9 +13,10 @@ trap '[ -z "$server" ] || kill "$server" 2>/dev/null || true; rm -rf "$work"' EX
 python3 -m venv "$work/env"
 "$work/env/bin/pip" install --quiet "$wheel"
 cd "$work" # not the checkout, whose files it would find instead of its own
-test "$(env/bin/slideforge --version)" = "SlideForge $version"
+test "$(env/bin/slidehelix --version)" = "SlideHelix $version"
+test "$(env/bin/slideforge --version)" = "SlideHelix $version" # its name until 0.9.1
 
-SLIDEFORGE_NO_UPDATE_CHECK=1 env/bin/slideforge --no-open --data-dir "$work/data" > log 2>&1 &
+SLIDEFORGE_NO_UPDATE_CHECK=1 env/bin/slidehelix --no-open --data-dir "$work/data" > log 2>&1 &
 server=$!
 for _ in {1..60}; do
     grep -q 'running at' log && break
@@ -26,4 +27,4 @@ curl --fail --silent --show-error --location --cookie-jar jar "$url" > page.html
 script=$(grep -o 'js/core/main\.js[^"]*' page.html | head -1)
 curl --fail --silent --show-error --cookie jar "${url%%\?*}$script" > /dev/null
 curl --fail --silent --show-error --cookie jar "${url%%\?*}api/presentations/" > /dev/null
-echo "SlideForge $version installs and starts."
+echo "SlideHelix $version installs and starts."

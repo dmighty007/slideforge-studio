@@ -213,9 +213,9 @@ class PPTXExportTextTests(TestCase):
         self.assertEqual([c.get("char") for c in paragraph._p.pPr if c.tag.endswith("}buChar")], ["◆"])
 
     def test_slide_with_editable_footer_is_not_given_a_second_footer(self):
-        footer = {"type": "text", "content": "SlideForge", "editableMasterFooterElement": True, "styles": {}}
+        footer = {"type": "text", "content": "SlideHelix", "editableMasterFooterElement": True, "styles": {}}
         state = {"slides": [{"masterId": "content", "editableMasterFooter": True, "elements": [footer]}]}
-        self.assertEqual(self._texts(self._export(state).slides[0]).count("SlideForge"), 1)
+        self.assertEqual(self._texts(self._export(state).slides[0]).count("SlideHelix"), 1)
 
     def test_editor_sent_master_elements_are_not_redrawn(self):
         state = {"masterElementsIncluded": True, "slides": [{"masterId": "content", "elements": []}]}

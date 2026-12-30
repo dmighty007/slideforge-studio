@@ -63,7 +63,7 @@ const pages = {
     "readme-hero.webp": {
         width: 1600,
         html: `<div class="canvas"><div class="inner" style="padding-bottom:56px">
-      <div class="top"><div class="brand"><i></i>SlideForge</div><div class="kicker">Built for science</div></div>
+      <div class="top"><div class="brand"><i></i>SlideHelix</div><div class="kicker">Built for science</div></div>
       <h1>Scientific figures. <span class="accent">Presentation ready.</span></h1>
       <p class="sub">Build your figures on the slide. Present them. Take them to PowerPoint.</p>
       <div class="window" style="margin-top:48px"><div class="bar"><b></b><b></b><b></b></div><img src="${img("editor.jpg")}"></div>
@@ -76,7 +76,7 @@ const pages = {
         width: 1600,
         html: `<div class="canvas"><div class="inner">
       <div class="kicker">One research story</div>
-      <h2>From plasmid to mechanism, <span class="accent">made in SlideForge</span></h2>
+      <h2>From plasmid to mechanism, <span class="accent">made in SlideHelix</span></h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:44px 48px;margin-top:48px">
         <div><div class="card">${tile(1)}</div><div class="label"><span>01</span>Plasmid map <small>from a feature list</small></div></div>
         <div><div class="card">${tile(2)}</div><div class="label"><span>02</span>MIC heatmap <small>pasted from a spreadsheet</small></div></div>

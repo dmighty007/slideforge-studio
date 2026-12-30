@@ -348,7 +348,7 @@ function installMoleculeTools(api) {
             result.textContent = "Too many atoms for five-digit PDB serials.";
             return;
         }
-        const file = pdbFile("SlideForge displayed coordinates, source frame " + frame);
+        const file = pdbFile("SlideHelix displayed coordinates, source frame " + frame);
         if (file.error) { result.textContent = file.error; return; }
         const link = document.createElement("a");
         link.download = payload.name.replace(/\.[^.]*$/, "") + "-frame-" + frame + ".pdb";

@@ -4,5 +4,5 @@
     "version": "1.1.0",
     "description": "A 2D structure or reaction from SMILES, or from a compound name looked up on PubChem, with an optional name/formula caption. Drawn with SmilesDrawer.",
     "icon": "fa-solid fa-flask",
-    "author": "SlideForge"
+    "author": "SlideHelix"
 }

@@ -210,7 +210,7 @@ async function openDrawingEditor(elementId = null) {
             // Always Excalidraw's light theme: its dark theme inverts the canvas, so a drawing would look different
             // here than on the slide. The canvas already takes the slide's colour (see _newDrawingColors).
             theme: "light",
-            name: "SlideForge drawing",
+            name: "SlideHelix drawing",
             UIOptions: {
                 canvasActions: {
                     export: false,

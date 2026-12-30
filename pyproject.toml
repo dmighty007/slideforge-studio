@@ -3,8 +3,9 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-# The distribution is "slideforge-studio" ("slideforge" is too close to the existing "slide-forge" on PyPI); the
-# command, the Python package and the data folder are still "slideforge".
+# The app was called SlideForge until 0.9.1. The distribution keeps its name: installed copies update themselves with
+# "slideforge-studio @ <main.zip>", which uv refuses when the name in the zip is another. The Python package, the
+# SLIDEFORGE_ settings and the `slideforge` command stay as well.
 name = "slideforge-studio"
 dynamic = ["version"]
 description = "A local presentation editor: slides with equations, diagrams, molecules, charts and animations, PowerPoint and PDF export."
@@ -70,9 +71,11 @@ pdf = ["mineru[all]"]
 dev = ["pytest>=8", "pytest-django>=4.8", "build>=1.2", "ruff>=0.6"]
 
 [project.scripts]
+slidehelix = "slideforge.desktop.app:main"
 slideforge = "slideforge.desktop.app:main"
 
 [project.gui-scripts]
+slidehelix-gui = "slideforge.desktop.app:gui_main"
 slideforge-gui = "slideforge.desktop.app:gui_main"
 
 # The one place the version is written: slideforge/__init__.py (it was in two places).

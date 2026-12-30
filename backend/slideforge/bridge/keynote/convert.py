@@ -1,7 +1,7 @@
 """From Keynote's objects to a plain deck: slides, text boxes with styled runs, pictures and movies.
 
 The result is neutral (Keynote points, run properties, media keys); the browser scales it to a page setup and makes
-SlideForge elements of it, as it does for PowerPoint. Media bytes are returned beside it for the server to store.
+SlideHelix elements of it, as it does for PowerPoint. Media bytes are returned beside it for the server to store.
 
 Phase 2a of docs/plans/KEYNOTE.md: text, pictures and movies. Shapes, tables, charts, groups' own styling,
 backgrounds and builds are counted in "skipped" and come in later phases.
@@ -116,7 +116,7 @@ class _Converter:
         document = self.pkg.of_type("KN.DocumentArchive")[0].message
         show = self.pkg.message(document.show, "KN.ShowArchive")
         if show is None:
-            raise KeynoteError("This Keynote file has no slides SlideForge can read")
+            raise KeynoteError("This Keynote file has no slides SlideHelix can read")
         width = show.size.width if _has(show, "size") and show.size.width > 0 else 1920.0
         height = show.size.height if _has(show, "size") and show.size.height > 0 else 1080.0
         slides = []
@@ -135,7 +135,7 @@ class _Converter:
             }
             slides.append(converted)
         if not slides:
-            raise KeynoteError("This Keynote file has no slides SlideForge can read")
+            raise KeynoteError("This Keynote file has no slides SlideHelix can read")
         if self.pkg.undecodable:
             self.skip("unreadable parts", self.pkg.undecodable)
         return KeynoteDeck(width, height, slides, self.media, self.skipped, unread_slides)
@@ -596,10 +596,10 @@ class _Converter:
             found = self._data_file(identifier)
             converted = _web_picture(found[0], found[2]) if found else None
             if converted is None:
-                self.skip("pictures that could not be found" if found is None else "pictures in formats SlideForge cannot show")
+                self.skip("pictures that could not be found" if found is None else "pictures in formats SlideHelix cannot show")
                 return None
             self.media[key] = converted
-        # Flipped in Keynote (the geometry's flags: 4 across, 8 up and down). SlideForge pictures do not flip, so a
+        # Flipped in Keynote (the geometry's flags: 4 across, 8 up and down). SlideHelix pictures do not flip, so a
         # mirrored copy is stored: a raspberry cup flipped and cropped to the left half came in unflipped, cropped
         # from the wrong side, and covered the text panel beside it.
         flags = image.super.geometry.flags if _has(image.super.geometry, "flags") else 0
@@ -636,7 +636,7 @@ class _Converter:
         """A masked (cropped) picture: the element becomes the visible part, the whole picture placed inside it.
 
         The mask's position is inside the picture's frame (a Keynote file showed three photos cropped to columns
-        side by side); SlideForge's cropTransform gives the picture's size and offset as percentages of the box.
+        side by side); SlideHelix's cropTransform gives the picture's size and offset as percentages of the box.
         """
         geometry = mask.super.geometry
         width, height = geometry.size.width, geometry.size.height
@@ -945,7 +945,7 @@ def _stroke(stroke) -> Optional[dict[str, Any]]:
     return result
 
 
-# Keynote's line ends (their identifiers) as the ends SlideForge draws.
+# Keynote's line ends (their identifiers) as the ends SlideHelix draws.
 LINE_ENDS = {
     "simple arrow": "arrow", "open arrow": "arrow", "filled arrow": "triangle", "inverted arrow": "triangle",
     "filled circle": "circle", "open circle": "open-circle", "filled square": "square", "open square": "open-square",

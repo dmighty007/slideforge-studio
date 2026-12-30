@@ -1,7 +1,7 @@
 // "Share": a read-only viewing link for the open presentation, like a Google Slides link. The editor uploads the
 // standalone viewer (the same one as the Web ZIP export) to /api/presentations/<id>/share/; the server keeps the
 // latest version at /s/<token>/. After each save the shared copy is updated. In the desktop app a Cloudflare quick
-// tunnel makes the link reachable from anywhere while SlideForge runs (backend: slideforge/desktop/share_tunnel.py).
+// tunnel makes the link reachable from anywhere while SlideHelix runs (backend: slideforge/desktop/share_tunnel.py).
 
 (function () {
     const REPUBLISH_DELAY = 4000;
@@ -139,8 +139,8 @@
     function tunnelSection(status) {
         if (!isDesktop() || !status?.active) return "";
         if (tunnel?.url) {
-            return `<p class="share-note"><i class="fa-solid fa-globe"></i> Reachable from anywhere while SlideForge is open.
-                The address changes when SlideForge restarts; reopen Share for the new one.</p>`;
+            return `<p class="share-note"><i class="fa-solid fa-globe"></i> Reachable from anywhere while SlideHelix is open.
+                The address changes when SlideHelix restarts; reopen Share for the new one.</p>`;
         }
         let state;
         if (tunnel?.installing) {
@@ -150,9 +150,9 @@
         } else if (tunnel?.available) {
             state = `${tunnel.error ? `<p class="share-error">${escapeHtml(tunnel.error)}</p>` : ""}
                 <button type="button" class="share-btn share-btn-primary" data-share="tunnel-start"><i class="fa-solid fa-globe"></i> Make it reachable from anywhere</button>
-                <p class="share-hint">This gives the link a public internet address through a free Cloudflare tunnel, for as long as SlideForge is open. Anyone with the link can then watch the slides.</p>`;
+                <p class="share-hint">This gives the link a public internet address through a free Cloudflare tunnel, for as long as SlideHelix is open. Anyone with the link can then watch the slides.</p>`;
         } else {
-            state = `<p class="share-text">To open the link on other devices, SlideForge uses a free Cloudflare tunnel
+            state = `<p class="share-text">To open the link on other devices, SlideHelix uses a free Cloudflare tunnel
                 (<code>cloudflared</code>, no account needed).</p>
                 ${tunnel?.error ? `<p class="share-error">${escapeHtml(tunnel.error)}</p>` : ""}
                 <div class="share-row">
@@ -295,7 +295,7 @@
         try {
             if (id) await refreshShare(id);
             await refreshTunnel();
-            // Links from an earlier session need the tunnel again (it stops when SlideForge exits).
+            // Links from an earlier session need the tunnel again (it stops when SlideHelix exits).
             if (id && shareStatus.get(id)?.active && tunnel?.available && !tunnel.running) await tunnelAction("start");
         } catch (err) {
             message = { text: `Sharing is not available: ${err.message || err}`, tone: "error" };

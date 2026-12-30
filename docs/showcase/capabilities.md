@@ -6,11 +6,11 @@ title: Capabilities deck
 
 # Capabilities deck
 
-One kind of figure on each slide, every one of them editable in SlideForge. Click the slide, then use
+One kind of figure on each slide, every one of them editable in SlideHelix. Click the slide, then use
 <kbd>→</kbd> and <kbd>←</kbd> to step through. On the protein slide, drag the structure to turn it.
 
 <div class="sf-deck">
-  <iframe src="../decks/capabilities/index.html" title="SlideForge capabilities deck" loading="lazy" tabindex="0" allowfullscreen></iframe>
+  <iframe src="../decks/capabilities/index.html" title="SlideHelix capabilities deck" loading="lazy" tabindex="0" allowfullscreen></iframe>
 </div>
 <div class="sf-deck-actions">
   <a href="../decks/capabilities/index.html" target="_blank" rel="noopener">Open presentation in a new tab ↗</a>
@@ -40,4 +40,4 @@ On a phone or tablet, open the presentation in a new tab for more space. Use the
 
 !!! note "In PowerPoint"
     Exported to PowerPoint, the chart stays a native, editable chart and the text stays text. The plugins, the
-    equation and the molecule go in as sharp pictures; keep the SlideForge deck to edit them later.
+    equation and the molecule go in as sharp pictures; keep the SlideHelix deck to edit them later.

@@ -1,10 +1,10 @@
-site_name: SlideForge
+site_name: SlideHelix
 site_description: Scientific figures. Presentation ready. A free desktop presentation app for researchers, teachers and students.
 site_url: https://dmighty007.github.io/slideforge-studio/
 repo_url: https://github.com/dmighty007/slideforge-studio
 repo_name: dmighty007/slideforge-studio
 edit_uri: edit/main/docs/
-copyright: SlideForge is free and open source.
+copyright: SlideHelix is free and open source.
 
 docs_dir: docs
 # Internal notes and audit evidence stay in the repository, not on the site. The showcase decks under

@@ -50,7 +50,7 @@ The show starts with a countdown. The recording can include the slides, builds, 
 
 ++r++ pauses and resumes the recording and ++shift+r++ stops it; the pauses are left out of the video. [All the keys](../shortcuts.md#presenting)
 
-In Chrome and Edge the video holds only the slides. Other browsers and the desktop app record the whole window, so hide the timer if it should not be in the picture. Without screen sharing, SlideForge offers to record the sound only. The WebM file plays in Chrome, Edge, Firefox and VLC, and YouTube accepts it as it is. Make a short test recording before the real talk.
+In Chrome and Edge the video holds only the slides. Other browsers and the desktop app record the whole window, so hide the timer if it should not be in the picture. Without screen sharing, SlideHelix offers to record the sound only. The WebM file plays in Chrome, Edge, Firefox and VLC, and YouTube accepts it as it is. Make a short test recording before the real talk.
 
 ## A short rehearsal checklist
 

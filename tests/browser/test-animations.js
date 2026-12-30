@@ -24,7 +24,7 @@ async function runAnimationTests() {
 
     try {
         // Navigate to the application
-        console.log("📍 Opening SlideForge application...");
+        console.log("📍 Opening SlideHelix application...");
         await page.addInitScript(() => {
             document.addEventListener("DOMContentLoaded", () => {
                 // These suites test the editor itself; test-start-screen.js covers the start screen.

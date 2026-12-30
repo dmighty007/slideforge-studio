@@ -1,4 +1,4 @@
-// Build a compact feature presentation using SlideForge itself. No user project is modified.
+// Build a compact feature presentation using SlideHelix itself. No user project is modified.
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert/strict");
@@ -46,7 +46,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             const slide = (number, dark, transition, notes) => {
                 const s = { id: "feature-slide-" + number, layoutId: "blank", masterId: "none", notes, presentationTransition: transition, elements: [] };
                 box(s, 0, 0, 1280, 720, dark ? C.dark : C.paper);
-                text(s, "SLIDEFORGE", 56, 37, 200, 24, 16, dark ? "#85CABC" : C.mint, 800, { letterSpacing: "0.16em" });
+                text(s, "SLIDEHELIX", 56, 37, 200, 24, 16, dark ? "#85CABC" : C.mint, 800, { letterSpacing: "0.16em" });
                 text(s, "CAPABILITY SHOWCASE", 268, 39, 540, 24, 13, dark ? "#A0B6BD" : C.muted, 700, { letterSpacing: "0.14em" });
                 text(s, String(number).padStart(2, "0") + " / 03", 1125, 37, 100, 24, 15, dark ? "#A0B6BD" : C.muted, 600, { textAlign: "right" });
                 return s;
@@ -82,7 +82,7 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             text(a, "Presenter notes + transitions", 852, 655, 370, 26, 14, C.muted, 600);
 
             const b = slide(2, true, "fade",
-                "Scientific interaction demo. In SlideForge, both scientific objects mount live during presentation: drag the landscape or molecule and inspect the surface. Ubiquitin is the bundled PDB 1UBQ structure, not a simulation trajectory. The 3D surface is an illustrative mathematical double well. Auto rotation is enabled. PowerPoint and PDF preserve still images; the source deck keeps the native objects.");
+                "Scientific interaction demo. In SlideHelix, both scientific objects mount live during presentation: drag the landscape or molecule and inspect the surface. Ubiquitin is the bundled PDB 1UBQ structure, not a simulation trajectory. The 3D surface is an illustrative mathematical double well. Auto rotation is enabled. PowerPoint and PDF preserve still images; the source deck keeps the native objects.");
             animate(text(b, "Keep the science interactive.", 56, 100, 1160, 86, 52, "#F0F5F3", 800), { duration: 750 });
             text(b, "Respond to a question by exploring the object on the slide.", 59, 188, 1120, 45, 22, "#B2C6CD");
             text(b, "A SURFACE YOU CAN INSPECT", 56, 259, 550, 25, 14, "#85CABC", 800, { letterSpacing: "0.08em" });
@@ -91,14 +91,14 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             box(b, 664, 301, 560, 308, "#142D37", 16);
             text(b, "Double-well landscape · illustrative f(x, y)", 72, 625, 544, 32, 16, "#B2C6CD", 500);
             text(b, "Ubiquitin · PDB 1UBQ · native molecule object", 680, 625, 544, 32, 16, "#B2C6CD", 500);
-            text(b, "Live in SlideForge. PowerPoint and PDF retain still images.", 57, 680, 1150, 22, 13, "#8CAAB4", 500);
+            text(b, "Live in SlideHelix. PowerPoint and PDF retain still images.", 57, 680, 1150, 22, 13, "#8CAAB4", 500);
             const molecule = { id: id("molecule"), type: "molecule", ...createMoleculeElementData({ data: protein, name: "Ubiquitin · 1UBQ", format: "pdb" }),
                 x: 680, y: 308, width: "528px", height: "294px", moleculeBackgroundMode: "custom", moleculeAutoRotate: true, moleculeProjection: "orthographic",
                 styles: { zIndex: z++, backgroundColor: "#142D37", border: "none", borderRadius: "10px" } };
             b.elements.push(molecule);
 
             const c = slide(3, false, "slide",
-                "Animation and workflow demonstration. The title appears automatically. Click once to reveal Import, again to reveal Build, and again to reveal Present. Shared click groups keep each card's shapes and text together. A final click emphasizes the takeaway. The roadmap line contains possible future features, not implemented promises. Native live objects remain editable in the SlideForge JSON; exported stills cannot replace their source data.");
+                "Animation and workflow demonstration. The title appears automatically. Click once to reveal Import, again to reveal Build, and again to reveal Present. Shared click groups keep each card's shapes and text together. A final click emphasizes the takeaway. The roadmap line contains possible future features, not implemented promises. Native live objects remain editable in the SlideHelix JSON; exported stills cannot replace their source data.");
             animate(text(c, "Reveal the story.<br>One step at a time.", 56, 96, 1120, 144, 55, C.ink, 800), { duration: 700 });
             text(c, "Three clicks build one narrative. Each stage is an editable group of elements.", 59, 254, 1155, 38, 21, C.muted);
             const stages = [
@@ -121,11 +121,11 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
             text(c, "POSSIBLE NEXT FEATURES", 58, 672, 240, 22, 12, C.mint, 800, { letterSpacing: "0.08em" });
             text(c, "Frame annotations  /  Per-frame metrics  /  Reference alignment", 326, 671, 900, 24, 14, C.muted);
 
-            state = { ...buildDefaultPresentationState(), title: "SlideForge — Scientific Presentation Showcase", schemaVersion: 1,
+            state = { ...buildDefaultPresentationState(), title: "SlideHelix — Scientific Presentation Showcase", schemaVersion: 1,
                 presentationTheme: "blank", presentationTransition: "fade", pageSetup: "talk-16-9", slides: [a, b, c] };
             setCurrentSlideIndex(1);
             applyPresentationTheme("blank", { persist: false });
-            setCurrentPresentationTitle("SlideForge — Scientific Presentation Showcase");
+            setCurrentPresentationTitle("SlideHelix — Scientific Presentation Showcase");
             renderSlidesFromState();
             window.__showcaseIds = { molecule: molecule.id, chart: chart.id };
         }, protein);
@@ -194,21 +194,21 @@ const URL = process.env.SLIDEFORGE_TEST_URL || "http://127.0.0.1:8090/";
         await page.waitForFunction(() => !document.body.classList.contains("play-mode-active"));
         await page.waitForTimeout(500);
         const native = await page.evaluate(() => ({ title: currentPresentationTitle, schemaVersion: 1, ...getPersistableState() }));
-        fs.writeFileSync(path.join(OUT, "SlideForge Showcase.json"), JSON.stringify(native, null, 2));
+        fs.writeFileSync(path.join(OUT, "SlideHelix Showcase.json"), JSON.stringify(native, null, 2));
         // Capture actual app export downloads.
         const pptxDownload = page.waitForEvent("download", { timeout: 120000 });
         await page.evaluate(() => exportPPTX());
-        await (await pptxDownload).saveAs(path.join(OUT, "SlideForge Showcase.pptx"));
-        execFileSync("python3", [path.join(ROOT, "tools", "showcase-transitions.py"), path.join(OUT, "SlideForge Showcase.pptx")]);
+        await (await pptxDownload).saveAs(path.join(OUT, "SlideHelix Showcase.pptx"));
+        execFileSync("python3", [path.join(ROOT, "tools", "showcase-transitions.py"), path.join(OUT, "SlideHelix Showcase.pptx")]);
         const pdfDownload = page.waitForEvent("download", { timeout: 120000 });
         await page.evaluate(() => exportPDF());
-        await (await pdfDownload).saveAs(path.join(OUT, "SlideForge Showcase.pdf"));
+        await (await pdfDownload).saveAs(path.join(OUT, "SlideHelix Showcase.pdf"));
         const web = await page.evaluate(async () => {
             const blob = await buildViewerBundle({ includeVendor: true });
             return await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(",")[1]); reader.readAsDataURL(blob); });
         });
-        fs.writeFileSync(path.join(OUT, "SlideForge Showcase Web.zip"), Buffer.from(web, "base64"));
-        fs.writeFileSync(path.join(OUT, "README.md"), "# SlideForge feature showcase\n\nOpen **SlideForge Showcase.json** in SlideForge for native editable objects and live 3D exploration.\n\nThe three slides cover: a detailed capability overview, live scientific objects, and a four-click workflow build. Slide transitions are Fade and Slide. Speaker notes explain each demonstration.\n\nOpen the PPTX in PowerPoint for compatible slide builds/transitions. The PDF and PNGs are static previews. Extract the Web ZIP and open index.html for the offline presentation. Landscape objects are saved stills in standalone HTML, PDF and PowerPoint; the native SlideForge deck retains live interaction. The protein is the bundled Ubiquitin structure, PDB 1UBQ. The chart and surface are illustrative. The last slide labels possible next features explicitly.\n");
+        fs.writeFileSync(path.join(OUT, "SlideHelix Showcase Web.zip"), Buffer.from(web, "base64"));
+        fs.writeFileSync(path.join(OUT, "README.md"), "# SlideHelix feature showcase\n\nOpen **SlideHelix Showcase.json** in SlideHelix for native editable objects and live 3D exploration.\n\nThe three slides cover: a detailed capability overview, live scientific objects, and a four-click workflow build. Slide transitions are Fade and Slide. Speaker notes explain each demonstration.\n\nOpen the PPTX in PowerPoint for compatible slide builds/transitions. The PDF and PNGs are static previews. Extract the Web ZIP and open index.html for the offline presentation. Landscape objects are saved stills in standalone HTML, PDF and PowerPoint; the native SlideHelix deck retains live interaction. The protein is the bundled Ubiquitin structure, PDB 1UBQ. The chart and surface are illustrative. The last slide labels possible next features explicitly.\n");
         fs.writeFileSync(path.join(OUT, "validation.json"), JSON.stringify({ ...checks, browserErrors: errors }, null, 2));
         assert.deepEqual(errors, []);
         console.log("Created presentation and exports:", OUT, checks);

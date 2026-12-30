@@ -1,6 +1,6 @@
 """Launcher icons for the desktop app: the application menu and the desktop, on Linux, macOS and Windows.
 
-`slideforge --install-shortcut` (run by the one-line installers in the repository) calls install(); `slideforge
+`slidehelix --install-shortcut` (run by the one-line installers in the repository) calls install(); `slidehelix
 --remove-shortcut` calls remove(). Everything goes into the user's own folders; nothing needs administrator rights.
 """
 
@@ -12,12 +12,13 @@ from pathlib import Path
 
 from slideforge.desktop import paths
 
-APP_NAME = "SlideForge"
+APP_NAME = "SlideHelix"
+OLD_NAME = "SlideForge"  # until 0.9.1. The files whose names nobody sees (slideforge.desktop, its icon) keep theirs.
 
 
 def _launcher() -> Path:
-    """The program that opens SlideForge without a terminal window."""
-    scripts = Path(sys.executable).parent  # the environment SlideForge is installed in (a uv tool, a venv…)
+    """The program that opens SlideHelix without a terminal window."""
+    scripts = Path(sys.executable).parent  # the environment SlideHelix is installed in (a uv tool, a venv…)
     for name in ("slideforge-gui.exe", "slideforge-gui", "slideforge.exe", "slideforge"):
         candidate = scripts / name
         if candidate.is_file():
@@ -148,7 +149,7 @@ def _install_windows(desktop: bool) -> list[Path]:
         script = (
             "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SF_LINK); "
             "$s.TargetPath = $env:SF_TARGET; $s.IconLocation = $env:SF_ICON; "
-            "$s.Description = 'SlideForge presentation editor'; $s.Save()"
+            "$s.Description = 'SlideHelix presentation editor'; $s.Save()"
         )
         env = {**os.environ, "SF_LINK": str(link), "SF_TARGET": str(launcher), "SF_ICON": str(icon)}
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=True, capture_output=True, timeout=30)
@@ -186,34 +187,61 @@ def _write_icns(target: Path) -> bool:
 
 
 def install(*, desktop: bool = True) -> list[Path]:
-    """Add SlideForge to the application menu and, with desktop=True, put its icon on the desktop."""
+    """Add SlideHelix to the application menu and, with desktop=True, put its icon on the desktop."""
     if sys.platform.startswith("linux"):
         return _install_linux(desktop)
     if sys.platform == "darwin":
-        return _install_macos(desktop)
-    if sys.platform == "win32":
-        return _install_windows(desktop)
-    raise RuntimeError(f"shortcuts are not supported on {sys.platform}")
+        written = _install_macos(desktop)
+    elif sys.platform == "win32":
+        written = _install_windows(desktop)
+    else:
+        raise RuntimeError(f"shortcuts are not supported on {sys.platform}")
+    _delete(_launchers(OLD_NAME))  # under the old name, beside the new ones
+    return written
+
+
+def rename_after_update() -> bool:
+    """A copy that updated itself from SlideForge still has the icons the old version made: make them again under
+    the new name, where they were. Only icons that start this copy, so a development checkout leaves them alone."""
+    menu, *on_desktop = _launchers(OLD_NAME)
+    program = menu / "Contents" / "MacOS" / OLD_NAME if sys.platform == "darwin" else menu
+    try:
+        content = program.read_bytes()
+    except OSError:
+        return False
+    if sys.platform.startswith("linux") and f"\nName={OLD_NAME}\n".encode() not in content:
+        return False
+    # A Windows .lnk holds the path in UTF-16: without its zero bytes it reads as plain text.
+    if str(Path(sys.executable).parent).lower() not in content.replace(b"\0", b"").decode("utf-8", "ignore").lower():
+        return False
+    install(desktop=any(path.is_symlink() or path.exists() for path in on_desktop))
+    return True
+
+
+def _launchers(name: str) -> list[Path]:
+    """Where install() puts the launchers of an app of this name: the menu entry, then the one on the desktop."""
+    if sys.platform.startswith("linux"):
+        folder, file = _xdg_data_home() / "applications", "slideforge.desktop"
+    elif sys.platform == "darwin":
+        folder, file = Path.home() / "Applications", f"{name}.app"
+    else:
+        folder = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        file = f"{name}.lnk"
+    desktop = _desktop_dir()
+    return [folder / file] + ([desktop / file] if desktop else [])
 
 
 def remove() -> list[Path]:
-    """Remove every launcher install() can make. Returns what was removed."""
-    candidates: list[Path] = []
-    desktop = _desktop_dir()
+    """Remove every launcher install() can make, and those made under the old name. Returns what was removed."""
+    candidates = _launchers(APP_NAME)
     if sys.platform.startswith("linux"):
-        data = _xdg_data_home()
-        candidates += [data / "applications" / "slideforge.desktop", data / "icons" / "hicolor" / "256x256" / "apps" / "slideforge.png"]
-        if desktop:
-            candidates.append(desktop / "slideforge.desktop")
-    elif sys.platform == "darwin":
-        candidates.append(Path.home() / "Applications" / f"{APP_NAME}.app")
-        if desktop:
-            candidates.append(desktop / f"{APP_NAME}.app")
-    elif sys.platform == "win32":
-        start_menu = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-        candidates.append(start_menu / f"{APP_NAME}.lnk")
-        if desktop:
-            candidates.append(desktop / f"{APP_NAME}.lnk")
+        candidates.append(_xdg_data_home() / "icons" / "hicolor" / "256x256" / "apps" / "slideforge.png")
+    else:
+        candidates += _launchers(OLD_NAME)
+    return _delete(candidates)
+
+
+def _delete(candidates: list[Path]) -> list[Path]:
     removed = []
     for path in candidates:
         if path.is_symlink() or path.is_file():

@@ -161,7 +161,7 @@ class DesktopPolishTests(SimpleTestCase):
         with mock.patch.dict(os.environ, {"XDG_DATA_HOME": xdg}):
             entry = app.install_shortcut()
         text = entry.read_text()
-        self.assertIn("Name=SlideForge", text)
+        self.assertIn("Name=SlideHelix", text)
         self.assertIn("Exec=", text)
         icon = Path(xdg) / "icons" / "hicolor" / "256x256" / "apps" / "slideforge.png"
         self.assertIn(f"Icon={icon}", text)
@@ -188,6 +188,74 @@ class DesktopPolishTests(SimpleTestCase):
         self.assertFalse(on_desktop.exists())
         self.assertFalse((xdg / "applications" / "slideforge.desktop").exists())
         self.assertEqual(len(removed), 3)
+
+    def _old_icons(self, platform, starts, desktop_icon=True):
+        """The icons SlideForge 0.9.1 left, starting the program in `starts`; then what an updated copy makes of them."""
+        import subprocess
+        import tempfile
+
+        from slideforge.desktop import shortcuts
+
+        home = Path(tempfile.mkdtemp())
+        desktop = home / "Desktop"
+        desktop.mkdir()
+
+        def powershell(command, env=None, **_kwargs):  # writes the .lnk on Windows
+            if env and "SF_LINK" in env:
+                Path(env["SF_LINK"]).write_text(env["SF_TARGET"], encoding="utf-16-le")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with (
+            mock.patch.object(shortcuts.sys, "platform", platform),
+            mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(home / "share"), "APPDATA": str(home / "Roaming")}),
+            mock.patch.object(shortcuts.Path, "home", return_value=home),
+            mock.patch.object(shortcuts, "_desktop_dir", return_value=desktop),
+            mock.patch.object(shortcuts.paths, "default_data_dir", return_value=home / "data"),
+            mock.patch.object(shortcuts.subprocess, "run", side_effect=powershell),
+        ):
+            here = Path(shortcuts.sys.executable).parent
+            with mock.patch.object(shortcuts, "APP_NAME", "SlideForge"), mock.patch.object(shortcuts, "OLD_NAME", "none"):
+                with mock.patch.object(shortcuts, "_launcher", return_value=(starts or here) / "slideforge-gui"):
+                    shortcuts.install(desktop=desktop_icon)
+            with mock.patch.object(shortcuts, "_launcher", return_value=here / "slideforge-gui"):
+                renamed = shortcuts.rename_after_update()
+                again = shortcuts.rename_after_update()
+            menu = shortcuts._launchers("SlideHelix")[0]
+            self.assertFalse(again, "a second start renamed them again")
+            return renamed, sorted(path.name for path in desktop.iterdir()), menu, shortcuts._launchers("SlideForge")[0]
+
+    def test_an_update_from_slideforge_renames_its_icons(self):
+        for platform, ending in (("linux", None), ("darwin", ".app"), ("win32", ".lnk")):
+            with self.subTest(platform):
+                renamed, on_desktop, menu, old = self._old_icons(platform, None)
+                self.assertTrue(renamed)
+                self.assertTrue(menu.exists())
+                if ending:
+                    self.assertEqual(on_desktop, [f"SlideHelix{ending}"])
+                    self.assertFalse(old.exists())
+                else:  # the file keeps its name, so a dock it was pinned to still finds it
+                    self.assertEqual(on_desktop, ["slideforge.desktop"])
+                    self.assertIn("\nName=SlideHelix\n", menu.read_text())
+
+    def test_renaming_the_icons_adds_none_and_leaves_another_copys_alone(self):
+        for platform in ("linux", "darwin", "win32"):
+            with self.subTest(platform):
+                self.assertEqual(self._old_icons(platform, None, desktop_icon=False)[:2], (True, []))
+                renamed, on_desktop, _menu, old = self._old_icons(platform, Path("/opt/other/bin"))
+                self.assertFalse(renamed)
+                self.assertTrue(old.exists())
+                self.assertIn("lideforge", on_desktop[0].lower())
+
+    def test_data_from_slideforge_is_still_used(self):
+        import tempfile
+
+        from slideforge.desktop import paths
+
+        base = Path(tempfile.mkdtemp())
+        with mock.patch.object(paths, "user_data_dir", side_effect=lambda name, appauthor: str(base / name)):
+            self.assertEqual(paths.default_data_dir(), base / "SlideHelix")
+            (base / "SlideForge").mkdir()
+            self.assertEqual(paths.default_data_dir(), base / "SlideForge")
 
 
 class DatabaseBackupTests(SimpleTestCase):

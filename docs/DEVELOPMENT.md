@@ -1,12 +1,12 @@
-# Developing SlideForge
+# Developing SlideHelix
 
-How the code is laid out, how to run it from source, and how to test it. For what SlideForge does, see the
+How the code is laid out, how to run it from source, and how to test it. For what SlideHelix does, see the
 [README](https://github.com/dmighty007/slideforge-studio#readme); for the desktop app, [DESKTOP.md](DESKTOP.md); for writing plugins, [PLUGINS.md](PLUGINS.md).
 
 ## Project Layout
 
 ```text
-SlideForge/
+SlideHelix/
 |-- backend/
 |   |-- manage.py
 |   |-- pptmaker_backend/   # Web app: Django settings and root URL routing
@@ -135,7 +135,7 @@ The Django app exposes the editor at `/` and serves backend endpoints under `/ap
 
 ## Desktop app
 
-The same code also ships as a single-user desktop app with a native window and no sign-in. See [DESKTOP.md](DESKTOP.md). In short: `pip install slideforge-studio` (or `pip install .` from a clone; add `[qt]` on Linux and macOS), then run `slideforge`.
+The same code also ships as a single-user desktop app with a native window and no sign-in. See [DESKTOP.md](DESKTOP.md). In short: `pip install slideforge-studio` (or `pip install .` from a clone; add `[qt]` on Linux and macOS), then run `slidehelix`.
 
 ## Development
 
@@ -228,7 +228,7 @@ Use the toolbar button labelled `Flowchart / Mermaid Diagram` or press `Ctrl+Shi
 Architecture notes:
 
 - `frontend/js/mermaid/mermaid-engine.js` lazy-loads vendored Mermaid assets, validates source, queues async renders, caches SVG, and sanitizes output.
-- `frontend/js/mermaid/mermaid-graph.js` parses flowchart Mermaid into SlideForge's graph model, lays out nodes, regenerates Mermaid with `sf:graph` position metadata, and exports custom SVG.
+- `frontend/js/mermaid/mermaid-graph.js` parses flowchart Mermaid into SlideHelix's graph model, lays out nodes, regenerates Mermaid with `sf:graph` position metadata, and exports custom SVG.
 - `frontend/js/mermaid/mermaid-dialog.js` owns visual/code/split modes, templates, direct graph manipulation, theme controls, debounce, diagnostics, and insert/update flow.
 - `frontend/js/mermaid/mermaid-object.js` creates and renders canvas objects so diagrams can be moved, resized, copied, duplicated, styled, and animated like other elements.
 - `frontend/js/mermaid/mermaid-export.js` handles browser SVG download.
@@ -238,7 +238,7 @@ Migration notes:
 
 - Existing projects load unchanged.
 - New Mermaid elements preserve `mermaidSource`, `mermaidType`, `theme`, `svgContent`, `graphModel`, `nodePositions`, routing/layout flags, dimensions, style, and animation data.
-- Visual node positions are stored both in `graphModel` and in Mermaid comments such as `%% sf:graph {...} %%`, so source remains portable while SlideForge can restore manual layout.
+- Visual node positions are stored both in `graphModel` and in Mermaid comments such as `%% sf:graph {...} %%`, so source remains portable while SlideHelix can restore manual layout.
 - Double-click a node to edit inline, drag from a connector to create a linked node, use `Enter` for child nodes, `Tab` for siblings, `Ctrl/Cmd+D` to duplicate, arrow keys to nudge, and `F` to focus the current selection.
 - If an older saved project contains a Mermaid object without `svgContent`, the editor re-renders it on load.
 

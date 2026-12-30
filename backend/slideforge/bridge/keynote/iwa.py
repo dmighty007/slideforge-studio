@@ -201,7 +201,7 @@ def open_keynote(data: bytes) -> KeynotePackage:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as exc:
         raise KeynoteError(
-            "This is not a Keynote file SlideForge can read. If it is a Keynote package folder, zip it first, "
+            "This is not a Keynote file SlideHelix can read. If it is a Keynote package folder, zip it first, "
             "or save it as a single file in Keynote (File > Advanced > Change File Type)."
         ) from exc
     members = _safe_members(archive)

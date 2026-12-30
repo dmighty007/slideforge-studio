@@ -4,5 +4,5 @@
     "version": "1.0.0",
     "description": "Plot simulation traces or measurements over time from CSV or XVG. Compare runs, smooth noise and inspect individual samples.",
     "icon": "fa-solid fa-chart-line",
-    "author": "SlideForge"
+    "author": "SlideHelix"
 }

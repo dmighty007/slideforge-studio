@@ -1,9 +1,9 @@
 ---
 title: Install
-description: Install SlideForge on Linux, macOS or Windows with one line, or from PyPI with pip.
+description: Install SlideHelix on Linux, macOS or Windows with one line, or from PyPI with pip.
 ---
 
-# Install SlideForge
+# Install SlideHelix
 
 <p class="sf-page-lead">One line in a terminal. No administrator rights, no Python to set up first, no account.</p>
 
@@ -31,7 +31,7 @@ or the [Windows script](https://github.com/dmighty007/slideforge-studio/blob/mai
     irm https://raw.githubusercontent.com/dmighty007/slideforge-studio/main/install.ps1 | iex
     ```
 
-Wait for the installer to finish, then launch **SlideForge** from your applications menu.
+Wait for the installer to finish, then launch **SlideHelix** from your applications menu.
 The installer uses the latest source from GitHub's `main` branch. For a published PyPI
 release instead, see the [desktop guide](DESKTOP.md#install).
 
@@ -57,8 +57,8 @@ published release from PyPI.
 Then start the app, or add shortcuts:
 
 ```bash
-slideforge
-slideforge --install-shortcut
+slidehelix
+slidehelix --install-shortcut
 ```
 
 ## Update or remove

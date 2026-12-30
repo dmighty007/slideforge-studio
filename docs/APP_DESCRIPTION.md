@@ -1,17 +1,17 @@
-# SlideForge App and Codebase Description
+# SlideHelix App and Codebase Description
 
 ## Overview
 
-SlideForge is a local-first presentation authoring application. It runs as a browser-based single-page editor served by a Django backend, and it is designed to let a user create, edit, present, save, import, and export rich slide decks from one workspace.
+SlideHelix is a local-first presentation authoring application. It runs as a browser-based single-page editor served by a Django backend, and it is designed to let a user create, edit, present, save, import, and export rich slide decks from one workspace.
 
-At the product level, SlideForge behaves like a lightweight visual design tool for presentations. The user works on a slide canvas, inserts objects, adjusts properties, manages slide order, applies themes and transitions, uses animation tooling, and exports the result. The application supports ordinary presentation content such as text, images, shapes, tables, charts, and videos, but it also includes more specialized authoring tools for Mermaid diagrams, LaTeX equations, sketch/whiteboard content, embedded HTML, PDFs, molecular structures, 3D backgrounds, and advanced animation timelines.
+At the product level, SlideHelix behaves like a lightweight visual design tool for presentations. The user works on a slide canvas, inserts objects, adjusts properties, manages slide order, applies themes and transitions, uses animation tooling, and exports the result. The application supports ordinary presentation content such as text, images, shapes, tables, charts, and videos, but it also includes more specialized authoring tools for Mermaid diagrams, LaTeX equations, sketch/whiteboard content, embedded HTML, PDFs, molecular structures, 3D backgrounds, and advanced animation timelines.
 
 The app is intentionally framework-light on the frontend. The editor is built mostly from static HTML, CSS, and JavaScript modules under `frontend/`, while the backend in `backend/` provides persistence, authentication, upload handling, slide cleanup, and PowerPoint export. Development runs with SQLite and Django's static development serving. The current offline build vendors third-party browser dependencies into `frontend/vendor/`, so the editor can boot without reaching public CDNs for fonts, icons, JavaScript libraries, or presentation styles.
 
 ## High-Level Architecture
 
 ```text
-SlideForge/
+SlideHelix/
 |-- backend/
 |   |-- manage.py
 |   |-- pptmaker_backend/
@@ -221,7 +221,7 @@ The backend is a Django project under `backend/`.
 - `urls.py` maps the API endpoints.
 - `tests.py` contains backend and source-level regression tests.
 
-`backend/slideforge/bridge/` contains conversion, extraction, LLM, and export utilities. The most important file for deck output is `pptx_exporter.py`, which converts SlideForge's JSON state into PowerPoint slides.
+`backend/slideforge/bridge/` contains conversion, extraction, LLM, and export utilities. The most important file for deck output is `pptx_exporter.py`, which converts SlideHelix's JSON state into PowerPoint slides.
 
 ## Backend Data Model
 
@@ -316,7 +316,7 @@ PowerPoint export is implemented in `backend/slideforge/bridge/pptx_exporter.py`
 The exporter:
 
 - Creates a PowerPoint presentation.
-- Maps SlideForge page setup to PPTX dimensions.
+- Maps SlideHelix page setup to PPTX dimensions.
 - Applies theme defaults.
 - Converts canvas coordinates into PowerPoint units.
 - Renders text, shapes, tables, charts, images, diagrams, and supported rich content.
@@ -324,7 +324,7 @@ The exporter:
 - Handles Mermaid SVG export paths when supported.
 - Falls back gracefully where a browser-only feature cannot be represented exactly in PowerPoint.
 
-Because SlideForge's editor model is richer than the PowerPoint object model, export is necessarily a translation layer. The goal is to preserve layout, readable content, styling, and presentation structure as faithfully as practical.
+Because SlideHelix's editor model is richer than the PowerPoint object model, export is necessarily a translation layer. The goal is to preserve layout, readable content, styling, and presentation structure as faithfully as practical.
 
 ## Offline Dependency Strategy
 
@@ -348,7 +348,7 @@ This route is important because browser strict MIME checking requires the server
 
 ## Security and Sanitization
 
-SlideForge handles many user-editable rich content formats, so sanitization is a recurring concern.
+SlideHelix handles many user-editable rich content formats, so sanitization is a recurring concern.
 
 The frontend uses DOMPurify for browser-side HTML sanitization. This is especially important for text boxes, embedded content, Mermaid SVG output, imported content, and clipboard operations.
 
@@ -393,7 +393,7 @@ The phase2 functional suite covers deeper runtime concerns such as 3D background
 
 ## Design Characteristics
 
-SlideForge is a dense editing application rather than a marketing site. The UI is optimized around repeated authoring work:
+SlideHelix is a dense editing application rather than a marketing site. The UI is optimized around repeated authoring work:
 
 - A persistent toolbar keeps common commands available.
 - A slide rail keeps deck structure visible.
@@ -424,7 +424,7 @@ Vendoring dependencies improves reliability for offline/local use and avoids CDN
 
 ## Current Operational Profile
 
-SlideForge is best understood as a local development/editor app with optional authenticated persistence. It runs well from Django's development server, uses SQLite by default, serves static frontend files directly from the repository, and can perform browser-based testing with Playwright.
+SlideHelix is best understood as a local development/editor app with optional authenticated persistence. It runs well from Django's development server, uses SQLite by default, serves static frontend files directly from the repository, and can perform browser-based testing with Playwright.
 
 For production use, the same architecture would need:
 
@@ -438,7 +438,7 @@ For production use, the same architecture would need:
 
 ## Summary
 
-SlideForge combines a static, browser-heavy presentation editor with a Django API and export backend. The frontend owns the direct manipulation experience, rich object rendering, presentation mode, and browser exports. The backend owns persistence, authentication, uploads, cleanup, and server-side PowerPoint generation. The codebase is organized around practical editor subsystems: core state and commands, rendering, properties, text, animation, diagrams, embeds, drawing, export, and backend bridge utilities.
+SlideHelix combines a static, browser-heavy presentation editor with a Django API and export backend. The frontend owns the direct manipulation experience, rich object rendering, presentation mode, and browser exports. The backend owns persistence, authentication, uploads, cleanup, and server-side PowerPoint generation. The codebase is organized around practical editor subsystems: core state and commands, rendering, properties, text, animation, diagrams, embeds, drawing, export, and backend bridge utilities.
 
 The result is a local-first presentation workspace that can create conventional slide decks while also supporting advanced authoring features such as Mermaid diagrams, semantic rich text, whiteboard tools, 3D backgrounds, molecule embeds, and timeline-based animation.
 

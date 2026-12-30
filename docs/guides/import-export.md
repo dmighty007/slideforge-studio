@@ -1,17 +1,17 @@
 ---
 title: Imports and exports
-description: Understand editable content, scientific-object fallbacks and the boundaries between SlideForge, PowerPoint, Keynote, PDF and web exports.
+description: Understand editable content, scientific-object fallbacks and the boundaries between SlideHelix, PowerPoint, Keynote, PDF and web exports.
 ---
 
 # Imports and exports
 
-<p class="sf-page-lead">Open the decks you already have, and choose the copy your audience needs. Keep the SlideForge deck as the one you edit.</p>
+<p class="sf-page-lead">Open the decks you already have, and choose the copy your audience needs. Keep the SlideHelix deck as the one you edit.</p>
 
 ## Import an existing presentation
 
-Open a PowerPoint **.pptx**, Keynote **.key**, or saved SlideForge presentation from the app's open/import workflow.
+Open a PowerPoint **.pptx**, Keynote **.key**, or saved SlideHelix presentation from the app's open/import workflow.
 
-Supported content can include text, shapes, pictures, tables, charts, notes and media. SlideForge also handles supported builds and transitions. Complex source files may still require adjustments.
+Supported content can include text, shapes, pictures, tables, charts, notes and media. SlideHelix also handles supported builds and transitions. Complex source files may still require adjustments.
 
 Use this review sequence:
 
@@ -26,7 +26,7 @@ Choose **PDF** under Import on the start screen (or **Open PDF as Slides** in th
 
 - Links in the PDF stay clickable while presenting: to a web page, or to another page of the PDF.
 - Presenter view, speaker notes, the laser pointer, the chalkboard and the timer work as on any slide, and you can add objects or builds over a page.
-- The page's text is part of the picture: it cannot be edited or searched in SlideForge.
+- The page's text is part of the picture: it cannot be edited or searched in SlideHelix.
 - Beamer overlays (`\pause`, `\only`) are separate PDF pages, so each step becomes its own slide, as in a PDF viewer.
 
 Import support does not imply pixel-identical conversion. Retain the original deck, especially for complex templates or effects.
@@ -36,13 +36,13 @@ media, substituted fonts, and drawings imported as pictures. Select a source sli
 imported slide. You can reopen the review after saving the project.
 
 !!! note "Keynote import is not Keynote export"
-    SlideForge opens supported native Keynote files. It does not currently export native .key files. PowerPoint is the supported editable office-presentation export.
+    SlideHelix opens supported native Keynote files. It does not currently export native .key files. PowerPoint is the supported editable office-presentation export.
 
 ## Choose an output
 
 | Format | Useful for | Editing and interaction |
 | --- | --- | --- |
-| Native SlideForge | Continuing the scientific work | Keeps supported objects, source inputs, settings and notes |
+| Native SlideHelix | Continuing the scientific work | Keeps supported objects, source inputs, settings and notes |
 | PowerPoint (.pptx) | Handing off a familiar office deck | Supported text, shapes, tables and charts remain editable; specialized scientific visuals may become images |
 | PDF | Reading, printing and archiving | Static pages with searchable text where supported |
 | PNG / SVG | Reusing a slide or figure | A visual export rather than the original scientific object |
@@ -50,7 +50,7 @@ imported slide. You can reopen the review after saving the project.
 
 ### PowerPoint
 
-Keep the SlideForge version if you will need to change a plugin's input data, a LaTeX expression, a molecular view or another scientific source object. Their exported pictures preserve appearance without carrying equivalent native editing tools into PowerPoint.
+Keep the SlideHelix version if you will need to change a plugin's input data, a LaTeX expression, a molecular view or another scientific source object. Their exported pictures preserve appearance without carrying equivalent native editing tools into PowerPoint.
 
 Check advanced animation effects and transitions in the receiving application. Unsupported effects may be simplified.
 

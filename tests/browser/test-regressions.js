@@ -2120,7 +2120,7 @@ async function test(name, fn) {
             header.writeInt32LE(24, 80);
             const title = Buffer.alloc(84);
             title.writeInt32LE(1, 0);
-            title.write("SlideForge test", 4);
+            title.write("SlideHelix test", 4);
             const parts = [record(header), record(title), record(Buffer.from(new Int32Array([atoms]).buffer))];
             for (let f = 0; f < frames; f++) {
                 for (let axis = 0; axis < 3; axis++) {
@@ -3989,7 +3989,7 @@ async function test(name, fn) {
         await page.close();
     });
 
-    await test("style: a new slide after an imported slide has no SlideForge footer and uses that slide's fonts", async () => {
+    await test("style: a new slide after an imported slide has no SlideHelix footer and uses that slide's fonts", async () => {
         const { page } = await openFreshEditor(context);
         const result = await page.evaluate(() => {
             const theme = getPresentationTheme();
@@ -8550,7 +8550,7 @@ async function test(name, fn) {
 
     // Saved decks and the start screen's projects need the saving API (a signed-in user or the desktop app's).
     if (!FRONTEND_ONLY) {
-        await test("launch: SlideForge reopens the deck the user was working in, and the start screen if they left it there", async () => {
+        await test("launch: SlideHelix reopens the deck the user was working in, and the start screen if they left it there", async () => {
             const launchContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
             try {
                 const page = await launchContext.newPage();
@@ -11204,7 +11204,7 @@ async function test(name, fn) {
             await page.close();
         });
 
-        await test("review: importing a SlideForge JSON adds one project, named apart from a deck with the same name", async () => {
+        await test("review: importing a SlideHelix JSON adds one project, named apart from a deck with the same name", async () => {
             const { page } = await openEditor(context);
             const fs = require("fs");
             const os = require("os");
@@ -11776,7 +11776,7 @@ async function test(name, fn) {
             await page.close();
         });
 
-        await test("Importing a SlideForge deck draws equations given as LaTeX only", async () => {
+        await test("Importing a SlideHelix deck draws equations given as LaTeX only", async () => {
             const { page, errors } = await openEditor(context);
             const out = await page.evaluate(() => {
                 // As a script writes a deck (the research-slides skill): latexSrc, no drawn content.
