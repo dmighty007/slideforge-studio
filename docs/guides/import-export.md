@@ -3,11 +3,9 @@ title: Imports and exports
 description: Understand editable content, scientific-object fallbacks and the boundaries between SlideForge, PowerPoint, Keynote, PDF and web exports.
 ---
 
-<p class="sf-kicker">Guide / portability</p>
+# Imports and exports
 
-# Bring a deck in. Choose how it goes out.
-
-<p class="sf-page-lead">Importing a file, editing its objects, and exporting it again are different capabilities. Keep the native SlideForge deck and review the output your audience will use.</p>
+<p class="sf-page-lead">Open the decks you already have, and choose the copy your audience needs. Keep the SlideForge deck as the one you edit.</p>
 
 ## Import an existing presentation
 
@@ -75,7 +73,7 @@ A share link lets others view the supported presentation without editing the sou
 
 Review which deck and media are included before sharing. Links that follow saved changes show later edits too. See [sharing a presentation](../DESKTOP.md#sharing-a-presentation).
 
-## Before a real talk
+## Before the talk
 
 - Open the exact exported file on the destination computer.
 - Check fonts, scientific pictures and media.

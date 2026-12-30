@@ -6,12 +6,12 @@ It runs for a single local user, so there is no account and no sign-in. Your pre
 
 - **Editing:** themes and slide layouts, bullet lists, grouping, alignment guides, undo, and an animation timeline.
 - **Science-friendly elements:** KaTeX equations, Mermaid flowcharts and other diagrams, molecules from PDB and trajectory files, and charts with an editable data table.
-- **Presenting:** full-screen show, presenter view with notes, bullet-by-bullet and step-by-step reveals, a laser pointer, a spotlight and a chalkboard; a timer (count up or down to a talk length) and recording the show as a video with your voice ([how](getting-started.md#time-and-record-a-talk)).
+- **Presenting:** full-screen show, presenter view with notes, bullet-by-bullet and step-by-step reveals, a laser pointer, a spotlight and a chalkboard; a timer (count up or down to a talk length) and recording the show as a video with your voice ([how](guides/presenting.md#record-locally)).
 - **Exporting:**
-  - PowerPoint, with animations and bullet builds;
-  - PDF and PNG;
-  - a stand-alone HTML viewer;
-  - view-only share links.
+    - PowerPoint, with animations and bullet builds;
+    - PDF and PNG;
+    - a stand-alone HTML viewer;
+    - view-only share links.
 - **Importing:** PowerPoint files, Keynote files (text, pictures, shapes, tables, movies, sounds, transitions, builds and notes; merged table cells come in unmerged), SlideForge files, and PDFs to present as they are (one slide per page, its links still working). Slides can also be drafted from a PDF paper with a language model (your own API key, or a local Ollama).
 
 ## Install
@@ -28,11 +28,35 @@ curl -fsSL https://raw.githubusercontent.com/dmighty007/slideforge-studio/main/i
 irm https://raw.githubusercontent.com/dmighty007/slideforge-studio/main/install.ps1 | iex
 ```
 
-They install the latest version from GitHub (the `main` branch, downloaded as a zip; no git needed). Run the same
+These commands install the latest version from GitHub (the `main` branch, downloaded as a zip; no git needed). Run the same
 line again to update. For the latest release on PyPI instead, set `SLIDEFORGE_SOURCE=pypi`
 (`curl ... | SLIDEFORGE_SOURCE=pypi sh`, or `$env:SLIDEFORGE_SOURCE = "pypi"` on Windows); any other URL or folder
 there installs from it. To remove SlideForge: `curl -fsSL .../install.sh | sh -s -- --uninstall` (on Windows, set
 `$env:SLIDEFORGE_UNINSTALL = "1"` first). Your presentations are kept.
+
+Or with pip, the latest release from PyPI:
+
+```bash
+pip install slideforge-studio
+```
+
+The command is `slideforge`. On Linux and macOS, install it with Qt, which provides the native window:
+
+```bash
+pip install "slideforge-studio[qt]"
+```
+
+On Linux, the window needs a GUI backend, and Qt is the easiest to install. macOS can fall back on its system web view,
+but without Qt the presenter view, links and full-screen presentations do not work there. Windows uses its system web
+view and needs nothing extra. Without a GUI backend, SlideForge opens in your default browser instead.
+
+When Qt is installed, SlideForge always uses it: it has a built-in PDF viewer for PDF elements, which the GTK (WebKitGTK) backend lacks. With Qt, presentation mode is full screen, and the presenter view opens as a second app window.
+
+Optional: a heavier figure and layout extraction stack for drafting slides from papers (MinerU, torch, vLLM; several GB):
+
+```bash
+pip install "slideforge-studio[pdf]"
+```
 
 ### Updates
 
@@ -90,30 +114,6 @@ lines can break differently. SlideForge fills the gap in four ways:
   cannot see or download them.
 
 A font that is still missing keeps its closest installed match.
-
-Or with pip, the latest release from PyPI:
-
-```bash
-pip install slideforge-studio
-```
-
-The command is `slideforge`. On Linux and macOS, install it with Qt, which provides the native window:
-
-```bash
-pip install "slideforge-studio[qt]"
-```
-
-On Linux, the window needs a GUI backend, and Qt is the easiest to install. macOS can fall back on its system web view,
-but without Qt the presenter view, links and full-screen presentations do not work there. Windows uses its system web
-view and needs nothing extra. Without a GUI backend, SlideForge opens in your default browser instead.
-
-When Qt is installed, SlideForge always uses it: it has a built-in PDF viewer for PDF elements, which the GTK (WebKitGTK) backend lacks. With Qt, presentation mode is full screen, and the presenter view opens as a second app window.
-
-Optional: a heavier figure and layout extraction stack for drafting slides from papers (MinerU, torch, vLLM; several GB):
-
-```bash
-pip install "slideforge-studio[pdf]"
-```
 
 ## Run
 

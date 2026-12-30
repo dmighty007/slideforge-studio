@@ -1,20 +1,19 @@
 ---
 title: Install
+description: Install SlideForge on Linux, macOS or Windows with one line, or from PyPI with pip.
 ---
 
 # Install SlideForge
 
-<p class="sf-page-lead">A local desktop workspace for scientific presentations, on Linux, macOS and Windows.</p>
+<p class="sf-page-lead">One line in a terminal. No administrator rights, no Python to set up first, no account.</p>
 
-Choose your operating system below. The installer sets up Python and the app for your
-user, then adds an applications-menu entry and desktop shortcut. You need an internet
-connection for installation; no administrator rights or existing Python setup are required.
+## Recommended: the installer
 
-## Recommended: use the installer
+The installer sets up Python and the app for your user, then adds a menu entry and a desktop icon. It needs an
+internet connection.
 
-These commands download and run the installer from this project's GitHub repository.
-You can inspect the [Linux/macOS script](https://github.com/dmighty007/slideforge-studio/blob/main/install.sh)
-or [Windows script](https://github.com/dmighty007/slideforge-studio/blob/main/install.ps1) first.
+These commands download and run a script from this project's GitHub repository. You can read the [Linux/macOS script](https://github.com/dmighty007/slideforge-studio/blob/main/install.sh)
+or the [Windows script](https://github.com/dmighty007/slideforge-studio/blob/main/install.ps1) first.
 
 === "Linux and macOS"
 
@@ -88,36 +87,5 @@ Your saved presentations are kept. For a pip installation, use
 
 ## Need help?
 
-### Ubuntu: Wayland or Qt platform plugin error
-
-`Failed to create wl_display` means Qt could not connect to a Wayland display.
-Forcing `QT_QPA_PLATFORM=wayland` requires a running, accessible Wayland session.
-First let Qt select the platform for your desktop:
-
-```bash
-env -u QT_QPA_PLATFORM slideforge
-```
-
-If you are using an X11 desktop (or XWayland), try:
-
-```bash
-QT_QPA_PLATFORM=xcb slideforge
-```
-
-If Qt reports a missing `libxcb-cursor.so.0`, install it with
-`sudo apt install libxcb-cursor0`. Other missing library errors need the
-corresponding system package; reinstalling SlideForge alone will not fix them.
-
-To use the editor without the native Qt window:
-
-```bash
-slideforge --browser
-```
-
-This requires a local browser. For an SSH or headless session, use
-`slideforge --no-open` to start only the local server.
-
-If the app opens in a browser instead of a native window, check the
-[GUI backend instructions](DESKTOP.md#install). For storage locations and logs, see
-[the desktop guide](DESKTOP.md). To run from source, use the
-[development guide](DEVELOPMENT.md).
+If the window does not open, or Qt reports an error, see [Troubleshooting](troubleshooting.md). Storage locations,
+updates and logs are in the [desktop guide](DESKTOP.md). To run from source, use the [development guide](DEVELOPMENT.md).

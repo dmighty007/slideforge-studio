@@ -13,6 +13,7 @@ on:
       - tools/build-showcase.cjs
       - tools/capture-docs-visuals.cjs
       - tools/check-docs-layout.cjs
+      - tools/docs_hooks.py
       - tools/showcase/**
       - frontend/**
       - .github/workflows/docs.yml

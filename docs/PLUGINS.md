@@ -4,6 +4,8 @@ A plugin adds a new kind of object to slides without touching the editor's code.
 
 ## Built-in plugins
 
+The [figure gallery](https://dmighty007.github.io/slideforge-studio/figures/) shows each of them drawn from its example.
+
 **Landscape Explorer** adds heatmaps, contours and rotatable surfaces from `f(x, y)` or a CSV grid. Open **Plugins → Physics & maths → Landscape f(x, y)**. See [Landscape Explorer](#landscape-explorer) for inputs and presentation controls.
 
 | Plugin | What it makes |
@@ -163,7 +165,7 @@ In the editor, click **Explore**. Hover or tap for coordinates and interpolated 
 
 Editor view changes save automatically after the gesture, including orbit, pan and zoom, and update the saved still. The previous explicit camera-save button is no longer needed. **Play / Pause** toggles automatic rotation; its speed selector appears while rotating. **Auto rotate in presentation** starts rotation when the slide appears. Presentation-only camera changes are temporary.
 
-**Crop box to content** resizes the object's box to the surface, its labels and colour bar. It preserves the surface's size on the slide and is one undo step. Close the explorer to select or move the object normally. See the [scientific-object guide](guides/scientific-objects.md#landscape-explorer) for a shorter walkthrough.
+**Crop box to content** resizes the object's box to the surface, its labels and colour bar. It preserves the surface's size on the slide and is one undo step. Close the explorer to select or move the object normally. See the [scientific-object guide](guides/landscapes.md) for a shorter walkthrough.
 
 The plot takes all of the box that its title, axis labels and color bar leave free. **Heatmap shading** is **Smooth** (the piecewise-linear field the hover values and contours use) or **Cells** (one color per grid cell, the mean of its corners). **Show color bar** can be turned off; its space then goes to the plot. Axes and the color bar use rounded tick values; a 3D surface is labelled on the outer edges of its box, and labels that would overlap are left out (the color bar, when shown, gives the value scale). Stills contain no instructions.
 

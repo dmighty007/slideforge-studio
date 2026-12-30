@@ -3,13 +3,11 @@ title: Presenting and recording
 description: Prepare staged builds, live scientific objects, notes, a talk timer and a local recording.
 ---
 
-<p class="sf-kicker">Guide / the live explanation</p>
+# Presenting and recording
 
-# Prepare the story, then rehearse the controls
+<p class="sf-page-lead">Reveal one idea at a time, keep your notes in front of you, and record the talk for those who could not come.</p>
 
-<p class="sf-page-lead">Use motion to introduce an idea, live objects to answer a question, and notes to keep the argument on track.</p>
-
-## Build in meaningful steps
+## Build in steps
 
 **Object animations** change something within a slide. **Slide transitions** change how the next slide arrives.
 
@@ -21,19 +19,22 @@ description: Prepare staged builds, live scientific objects, notes, a talk timer
 Diagrams and bullet lists can be revealed progressively. Use the [animation showcase](../showcase/animations.md) to try the available kinds of motion.
 
 <figure class="sf-figure">
-<img src="../../images/current/mechanism.webp" alt="A simple process diagram ready to be explained as sequential steps" loading="lazy" width="1280" height="720">
-<figcaption>Keep each step understandable. A diagram can establish sequence before more detail appears.</figcaption>
+<a class="sf-zoom" href="../../images/current/mechanism.webp"><img src="../../images/current/mechanism.webp" alt="A flowchart of ubiquitin tagging that splits into two outcomes" loading="lazy" width="1920" height="1080"></a>
+<figcaption>This diagram can appear branch by branch, so each step gets its sentence.</figcaption>
 </figure>
 
 ## Present with notes and live objects
 
-Use the play button to start the show. Arrow keys move through supported builds and slides; **Escape** returns to editing.
+<figure class="sf-figure"><a class="sf-zoom" href="../../images/current/presenter-view.webp"><img src="../../images/current/presenter-view.webp" alt="Presenter view: the current slide large on the left, the next slide and the notes on the right, with the elapsed time and the time on this slide" loading="lazy" width="2000" height="1250"></a>
+<figcaption>The presenter view, opened with P. Put it on your own screen and the slides on the projector.</figcaption></figure>
 
-Open **presenter view** with **P** for the current/next slide and notes. Try the laser pointer, spotlight and chalkboard when they help direct attention.
+The green play button starts the show. The arrow keys move through builds and slides, and ++esc++ returns to editing.
+
+++p++ opens the **presenter view** with the current slide, the next one, your notes and two clocks. Molecules and embedded web pages show as an empty box there; the audience sees them as usual. ++l++ turns on the laser pointer and ++b++ the chalkboard, and the show menu (++m++) has the spotlight.
 
 Native molecule and landscape controls remain available on the active slide. Their gestures are handled by the object rather than advancing the show. Landscape camera changes made during a talk are temporary; save the intended starting view in the editor.
 
-[Prepare molecules and landscapes →](scientific-objects.md)
+[How live objects behave in a talk](scientific-objects.md)
 
 ## Use the timer
 
@@ -47,16 +48,9 @@ Use **Record** beside the play button, or **R** while presenting. Choose the mic
 
 The show starts with a countdown. The recording can include the slides, builds, microphone and supported media audio. The result is offered as a local WebM download; it is not uploaded by the recorder.
 
-| Key | During a presentation |
-| --- | --- |
-| **R** | Start recording, or pause/resume an active recording |
-| **Shift+R** | Stop the recording while leaving the show running |
-| **T** | Show/hide the timer |
-| **Shift+T** | Pause/resume the timer |
-| **P** | Open presenter view |
-| **Escape** | Exit presentation mode |
+++r++ pauses and resumes the recording and ++shift+r++ stops it; the pauses are left out of the video. [All the keys](../shortcuts.md#presenting)
 
-Capture support varies by browser and desktop runtime. Where element capture is supported, the video can contain just the slide stage. Other environments can record a larger shared window or offer audio-only recording when screen capture is unavailable. Check a short recording before the real talk.
+In Chrome and Edge the video holds only the slides. Other browsers and the desktop app record the whole window, so hide the timer if it should not be in the picture. Without screen sharing, SlideForge offers to record the sound only. The WebM file plays in Chrome, Edge, Firefox and VLC, and YouTube accepts it as it is. Make a short test recording before the real talk.
 
 ## A short rehearsal checklist
 
