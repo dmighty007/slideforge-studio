@@ -1,0 +1,8 @@
+{
+    "id": "paired-change",
+    "name": "Paired Change",
+    "version": "1.0.0",
+    "description": "Connect two measurements per subject and show individual changes, paired differences and group summaries.",
+    "icon": "fa-solid fa-right-left",
+    "author": "SlideForge"
+}

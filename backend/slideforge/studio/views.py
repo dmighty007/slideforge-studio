@@ -1,3 +1,4 @@
+import io
 import json
 from html import unescape
 import logging
@@ -890,6 +891,63 @@ def _delete_assets(assets):
             asset.delete()
         except Exception:
             logger.warning("Could not remove asset %s after a failed import", asset.id)
+
+
+@require_http_methods(["POST"])
+@ratelimit(key="ip", rate="30/m", method="POST")
+def molecule_movie(request):
+    """Render a bounded series of length-prefixed PNGs, including for local guest decks."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return _json_error("Movie export requires FFmpeg on the server.", status=503)
+    upload = request.FILES.get("frames")
+    fmt = request.POST.get("format")
+    try:
+        fps = int(request.POST.get("fps", ""))
+    except ValueError:
+        fps = 0
+    if not upload or upload.size > 128 * 1024**2 or fmt not in ("mp4", "gif") or not 1 <= fps <= 60:
+        return _json_error("Choose MP4 or GIF at 1–60 FPS and a range under 128 MiB.")
+
+    count = 0
+    size = None
+    # Decode into raw pixels so the encoder never auto-detects a user-supplied container.
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as pixels:
+        try:
+            while prefix := upload.read(4):
+                length = int.from_bytes(prefix, "big")
+                if len(prefix) != 4 or not 0 < length <= 8 * 1024**2 or count >= 600:
+                    return _json_error("Invalid frame or more than 600 frames.")
+                frame = upload.read(length)
+                if len(frame) != length:
+                    return _json_error("Incomplete frame.")
+                with Image.open(io.BytesIO(frame), formats=["PNG"]) as image:
+                    size = size or image.size
+                    w, h = size
+                    if image.size != size or max(size) > 2048 or w*h > 2_000_000 or (count+1)*w*h > 200_000_000:
+                        return _json_error("Movie too large or inconsistent frame sizes. Shorten the range.")
+                    pixels.write(image.convert("RGB").tobytes())
+                    count += 1
+        except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+            return _json_error("Could not read a movie frame.")
+        if not count:
+            return _json_error("No movie frames.")
+        pixels.seek(0)
+        target = Path(directory) / ("movie." + fmt)
+        args = ["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-crf", "18", "-movflags", "+faststart"] if fmt == "mp4" else [
+            "-vf", "split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1", "-loop", "0",
+        ]
+        try:
+            subprocess.run([
+                ffmpeg, "-nostdin", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", f"{w}x{h}", "-framerate", str(fps), "-i", "pipe:0", "-filter_threads", "2",
+                *args, "-threads", "2", str(target),
+            ], stdin=pixels, capture_output=True, check=True, timeout=120)
+            return HttpResponse(target.read_bytes(), content_type="video/mp4" if fmt == "mp4" else "image/gif")
+        except (OSError, subprocess.SubprocessError):
+            logger.exception("Molecule movie encoding failed")
+            return _json_error("FFmpeg could not encode this movie. Try a shorter range.", status=500)
 
 
 @require_http_methods(["POST"])

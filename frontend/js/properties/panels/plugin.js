@@ -11,6 +11,8 @@ function _pluginFieldInput(field, value, { example = false } = {}) {
     return `<textarea id="${id}" rows="3" class="w-full text-xs font-mono" spellcheck="false" placeholder="${placeholder}">${escapeHtml(value ?? "")}</textarea>`;
   }
   if (field.type === "table") {
+    const pdb = typeof field.fromPdb === "function";
+    const formats = ["CSV", "TSV", ...(field.acceptXvg ? ["XVG"] : []), ...(pdb ? ["PDB"] : [])];
     const columns = field.columns.length
       ? `<div class="plugin-table-columns">${field.columns.map((name) => `<span>${escapeHtml(name)}</span>`).join("")}</div>`
       : "";
@@ -23,9 +25,9 @@ function _pluginFieldInput(field, value, { example = false } = {}) {
         <span id="${id}-summary" class="plugin-table-summary">${escapeHtml(_pluginTableSummary(value, field))} · applied when you leave the box (Ctrl+Enter)</span>
         <span class="plugin-table-actions">
           <button type="button" id="${id}-expand" class="plugin-table-load" title="Edit the data in a larger box"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Expand</button>
-          <button type="button" id="${id}-load" class="plugin-table-load" title="Load CSV or TSV from a file"><i class="fa-solid fa-file-csv"></i> Load CSV…</button>
+          <button type="button" id="${id}-load" class="plugin-table-load" title="Load ${formats.join(', ')} from a file"><i class="fa-solid fa-file-csv"></i> Load ${field.acceptXvg || pdb ? 'file' : 'CSV'}…</button>
         </span>
-        <input type="file" id="${id}-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" hidden>
+        <input type="file" id="${id}-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain${field.acceptXvg ? ',.xvg,.dat' : ''}${pdb ? ',.pdb,.ent' : ''}" hidden>
       </div>`;
   }
   if (field.type === "number") {
@@ -67,7 +69,7 @@ function _pluginTableSummary(text, field = null) {
   if (!rows.length) return "No rows yet";
   if (typeof field?.summarize === "function") {
     try {
-      const own = field.summarize(rows);
+      const own = field.summarize(rows, text);
       if (own) return String(own);
     } catch (_error) {}
   }
@@ -229,8 +231,22 @@ function bindPluginPanel(data) {
   if (surfaceColor) surfaceColor.onchange = () => setSurface("custom", surfaceColor.value);
   const commit = (key, value) => {
     const current = normalizePluginData(plugin, data.pluginData);
-    if (current[key] === value) return;
+    if (current[key] === value) return true;
+    // A plugin can keep several tables (for example, measurements and PCA scores).
+    // Do not let the deck sanitizer discard the whole object on the next load.
+    if (plugin.fields.some(field => field.type === "table" && field.key === key)) {
+      const tooLong = value.length > SF_PLUGIN_MAX_TABLE_LENGTH ||
+        JSON.stringify({ ...current, [key]: value }).length > SF_PLUGIN_MAX_DATA_LENGTH;
+      if (tooLong) {
+        const message = "Table not applied. Keep each table under 60,000 characters and the combined plugin data under 100,000.";
+        const summary = document.getElementById(_pluginFieldId(key) + "-summary");
+        if (summary) summary.textContent = message;
+        showNotification(message, "error");
+        return false;
+      }
+    }
     updatePluginElementData(data.id, { [key]: value });
+    return true;
   };
   const readable = document.getElementById("prop-plugin-readable");
   if (readable) readable.onclick = () => commit("fontSize", Math.max(18, Number(data.pluginData?.fontSize) || 18));
@@ -264,7 +280,7 @@ function bindPluginPanel(data) {
       input.onkeydown = (event) => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          commit(field.key, input.value.replace(/\s+$/, ""));
+          if (!commit(field.key, input.value.replace(/\s+$/, ""))) return;
           // The panel is not rebuilt while the box has focus, so say here that the data is in use now.
           if (summary) summary.textContent = `${_pluginTableSummary(input.value, field)} · applied`;
           return;
@@ -293,11 +309,20 @@ function bindPluginPanel(data) {
           const chosen = file.files?.[0];
           file.value = "";
           if (!chosen) return;
-          if (chosen.size > SF_PLUGIN_TABLE_FILE_LIMIT) {
-            if (summary) summary.textContent = "That file is larger than 60 KB";
-            return;
+          try {
+            const pdb = typeof field.fromPdb === "function" && /\.(pdb|ent)$/i.test(chosen.name);
+            const thin = !pdb && typeof field.thin === "function";
+            if (chosen.size > (pdb || thin ? 8 * 1024 * 1024 : SF_PLUGIN_TABLE_FILE_LIMIT))
+              throw new Error(pdb ? "Choose a PDB file up to 8 MiB." : thin ? "Choose a file up to 8 MiB." : "That file is larger than 60 KB");
+            const source = await chosen.text();
+            if (!file.isConnected) return;
+            let text = (pdb ? field.fromPdb(source) : source).trimEnd();
+            if (thin && text.length > SF_PLUGIN_TABLE_FILE_LIMIT) text = field.thin(text, SF_PLUGIN_TABLE_FILE_LIMIT);
+            if (text.length > SF_PLUGIN_TABLE_FILE_LIMIT) throw new Error("The extracted table exceeds 60,000 characters. Choose a smaller structure.");
+            commit(field.key, text);
+          } catch (error) {
+            if (summary) summary.textContent = error.message;
           }
-          commit(field.key, (await chosen.text()).replace(/\s+$/, ""));
         };
       }
     } else {
@@ -368,10 +393,14 @@ function openPluginTableEditor(field, text, apply) {
     stops[(at + (event.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
   }, true); // on the way down: the box stops its keys from reaching the dialog
   dialog.querySelector(".plugin-table-editor__cancel").onclick = () => dialog.close("cancel");
-  dialog.addEventListener("close", () => {
-    if (dialog.returnValue === "apply") apply(box.value);
-    dialog.remove();
+  dialog.querySelector("form").addEventListener("submit", (event) => {
+    if (apply(box.value) === false) {
+      event.preventDefault();
+      summary.textContent = "Table too large. Reduce the data before applying.";
+      box.focus();
+    }
   });
+  dialog.addEventListener("close", () => dialog.remove());
   document.body.appendChild(dialog);
   dialog.showModal();
   box.focus();

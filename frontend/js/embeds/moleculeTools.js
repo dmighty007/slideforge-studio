@@ -30,7 +30,7 @@ function installMoleculeSync() {
         else leaders.delete(slide);
         for (const other of slide.querySelectorAll("iframe[data-sf-molecule]")) {
             if (other !== source) other.contentWindow?.postMessage({
-                type: "pptmaker:molecule:follow", progress: data.progress, playing: data.playing === true, manual: data.manual === true,
+                type: "pptmaker:molecule:follow", time: data.time, progress: data.progress, playing: data.playing === true, manual: data.manual === true,
             }, "*");
         }
     });
@@ -47,6 +47,22 @@ function installMoleculeTools(api) {
     const label = byId("inspect-label"), focus = byId("inspect-focus"), undo = byId("inspect-undo");
     let chosen = [], atom, activeView = -1, drawings = [];
     let authoredMarks = payload.notes.marks.slice();
+    let anchors = [];
+    function layoutLabels() {
+        if (anchors.length < 2) return;
+        const placed = [];
+        for (const anchor of anchors) {
+            const pos = component.structure.getAtomProxy(anchor.index).positionToVector3();
+            const { x, y } = stage.viewerControls.getPositionOnCanvas(pos);
+            let lane = 0;
+            while (placed.some(p => Math.abs(p.x-x) < 110 && Math.abs(p.y-y-22*lane) < 20)) lane++;
+            placed.push({ x, y: y+22*lane });
+            if (lane !== anchor.lane) {
+                anchor.repr.setParameters({ yOffset: 1 + lane * 2.8 });
+                anchor.lane = lane;
+            }
+        }
+    }
     function updateViews() {
         views.replaceChildren(new Option("Saved views", ""));
         payload.notes.views.forEach((v, i) => {
@@ -58,7 +74,66 @@ function installMoleculeTools(api) {
         views.hidden = payload.notes.views.length === 0;
         remove.disabled = activeView < 0;
     }
+    const manager = byId("mol-items");
+    function populateItems() {
+        const previous = manager.value;
+        manager.replaceChildren(new Option("Choose a mark or view", ""));
+        for (const [key, items] of Object.entries(payload.notes)) items.forEach((item,i) => {
+            const type = item.atoms ? ["","Label","Distance","Angle"][item.atoms.length] : "View";
+            manager.add(new Option(type + " · " + (item.name || item.text || item.atoms?.join(", ")), key + "-" + i));
+        });
+        manager.value = previous;
+        if (manager.selectedIndex < 0) manager.selectedIndex = 0;
+    }
+    manager.onchange = () => {
+        const [key, index] = manager.value.split("-");
+        const item = payload.notes[key]?.[index];
+        byId("mol-rename").value = item?.name || item?.text || "";
+        measuring = item?.atoms?.length > 1 && item.atoms.every(i => i < component.structure.atomCount) ? item : null;
+        updateFrame();
+    };
+    for (const button of panel.querySelectorAll("[data-item]")) button.onclick = () => {
+        if (!manager.value || api.presenting() || payload.locked) return;
+        const [key, raw] = manager.value.split("-"), list = payload.notes[key];
+        const index = Number(raw), action = button.dataset.item;
+        if (action === "rename") {
+            const value = byId("mol-rename").value.trim();
+            if (!value) return;
+            list[index][key === "views" ? "name" : "text"] = value;
+        } else if (action === "delete") {
+            list.splice(index, 1);
+            manager.value = "";
+        } else {
+            const j = index + (action === "up" ? -1 : 1);
+            if (!list[j]) return;
+            [list[index], list[j]] = [list[j], list[index]];
+            manager.value = key + "-" + j;
+        }
+        if (key === "views") activeView = -1;
+        commit();
+        manager.onchange();
+    };
+    const residues = byId("mol-residues"), query = byId("mol-search");
+    query.oninput = () => {
+        const tokens = query.value.trim().toLowerCase().split(/\s+/);
+        residues.replaceChildren(new Option("Fit a residue…", ""));
+        const res = component.structure.getResidueProxy();
+        for (let i = 0; i < component.structure.residueStore.count && residues.length <= 100; i++) {
+            res.index = i;
+            const title = [res.chainname, res.resname + res.resno + (res.inscode || "")].filter(Boolean).join(" · ");
+            if (tokens.every(token => title.toLowerCase().includes(token))) residues.add(new Option(title, String(i)));
+        }
+        if (residues.length === 1) residues.options[0].text = "No matches";
+    };
+    residues.onchange = () => {
+        if (!residues.value) return;
+        api.pause();
+        const res = component.structure.getResidueProxy(Number(residues.value));
+        const atoms = Array.from({length: res.atomCount}, (_,i) => res.atomOffset + i);
+        api.focus("@" + atoms.join(","));
+    };
     function draw() {
+        populateItems();
         drawings.forEach(r => { if (component.reprList.includes(r)) component.removeRepresentation(r); });
         drawings = [];
         const labels = {}, pairs = [], triples = [];
@@ -71,11 +146,17 @@ function installMoleculeTools(api) {
         const style = { color: "#f97316", labelColor: "#ffffff", labelSize: 2.2, labelBackground: true, labelBackgroundColor: "#0f172a" };
         if (pairs.length) drawings.push(component.addRepresentation("distance", { ...style, atomPair: pairs, labelUnit: "angstrom" }));
         if (triples.length) drawings.push(component.addRepresentation("angle", { ...style, atomTriple: triples, sectorVisible: false }));
-        if (Object.keys(labels).length) drawings.push(component.addRepresentation("label", {
-            sele: "@" + Object.keys(labels).join(","), labelType: "text", labelText: labels,
-            color: "#ffffff", backgroundColor: "#0f172a", showBackground: true, backgroundOpacity: 0.85,
-            zOffset: 2, yOffset: 1, radiusType: "size", radiusSize: 2.2,
-        }));
+        anchors = Object.keys(labels).map(key => {
+            const repr = component.addRepresentation("label", {
+                sele: "@" + key, labelType: "text", labelText: labels,
+                color: "#ffffff", backgroundColor: "#0f172a", showBackground: true, backgroundOpacity: 0.85,
+                zOffset: 2, yOffset: 1, radiusType: "size", radiusSize: 2.2,
+            });
+            drawings.push(repr);
+            return { index: Number(key), repr, lane: 0 };
+        });
+        layoutLabels();
+        api.changed();
         undo.disabled = !payload.notes.marks.length;
         api.drawn();
     }
@@ -106,7 +187,14 @@ function installMoleculeTools(api) {
     function describe(a) {
         return [a.chainname, a.resname + a.resno + (a.inscode || ""), a.atomname].filter(Boolean).join(" · ");
     }
+    let measuring;
+    function updateFrame() {
+        if (!measuring || panel.hidden || !payload.notes.marks.includes(measuring)) return;
+        const [u,v,w] = measuring.atoms.map(i => component.structure.getAtomProxy(i).positionToVector3());
+        result.textContent = w ? (u.sub(v).angleTo(w.sub(v)) * 180 / Math.PI).toFixed(1) + "°" : u.distanceTo(v).toFixed(2) + " Å";
+    }
     function resetPicks() {
+        measuring = null;
         chosen = [];
         atom = null;
         label.disabled = focus.disabled = true;
@@ -116,6 +204,7 @@ function installMoleculeTools(api) {
         const a = proxy?.atom || proxy?.closestBondAtom;
         if (!a) return;
         api.pause();
+        measuring = null;
         atom = a.index;
         focus.disabled = label.disabled = false;
         const info = describe(a);
@@ -128,15 +217,15 @@ function installMoleculeTools(api) {
             result.textContent = info + " · " + chosen.length + " of " + needed;
             return;
         }
-        const points = chosen.map(i => component.structure.getAtomProxy(i).positionToVector3());
-        const [u, v, w] = points;
-        result.textContent = w ? (u.sub(v).angleTo(w.sub(v)) * 180 / Math.PI).toFixed(1) + "°" : u.distanceTo(v).toFixed(2) + " Å";
         addMark(chosen);
+        measuring = payload.notes.marks.find(mark => mark.atoms === chosen);
+        updateFrame();
         chosen = [];
     }
     toggle.hidden = false;
     toggle.onclick = () => {
         panel.hidden = !panel.hidden;
+        if (!panel.hidden && !residues.length) query.oninput();
         toggle.setAttribute("aria-expanded", String(!panel.hidden));
         resetPicks();
     };
@@ -184,7 +273,7 @@ function installMoleculeTools(api) {
     updateViews();
     draw();
     return {
-        draw,
+        draw, updateFrame, layoutLabels,
         updateViews,
         reset() {
             activeView = -1;

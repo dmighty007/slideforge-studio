@@ -18,6 +18,7 @@
     "test:installed-workflows": "node tests/browser/test-installed-workflows.js",
     "test:landscape-usability": "node tests/browser/test-landscape-usability.js",
     "test:molecule-trajectory": "node tests/browser/test-molecule-trajectory.js",
+    "test:scientific-plugins": "node tests/browser/test-scientific-plugins.js",
     "test:landscape": "node tests/browser/test-landscape.js",
     "test:landscape-wigner": "node tests/browser/test-landscape-wigner.js",
     "test:render-performance": "node tests/browser/test-render-performance.js",

@@ -88,7 +88,38 @@ function _normalizePluginField(field) {
 // Table text as rows of cells. The separator is guessed from the first line: tabs (cells pasted from a
 // spreadsheet), semicolons (CSV from locales with a decimal comma) or commas. Quoted cells may hold separators,
 // line breaks and "" for a quote. Blank lines are skipped.
-function parsePluginTable(text, { maxRows = 2000, maxColumns = 50 } = {}) {
+// "1,234" for 1234 loses its separators (see _pluginThousands).
+function parsePluginTable(text, options = {}) {
+    return _readPluginTable(text, options).rows;
+}
+
+// What render() gets: "1,234" that may be 1234 or 1.234 is an error on the slide, not a plot that is 1000 times off.
+function _parsePluginTableForDrawing(text, options = {}) {
+    const { rows, unclear } = _readPluginTable(text, options);
+    if (unclear) {
+        const plain = unclear.replace(/,/g, "");
+        throw new Error(`“${unclear}” can mean ${plain} or ${unclear.replace(",", ".")}. Write ${plain} or ${unclear.replace(",", ".")} in the table.`);
+    }
+    return rows;
+}
+
+// The plugins read a comma inside a number as a decimal comma. Remove it first where it groups thousands (1,234,567;
+// 1,234.5; 12,34,567). A lone "1,234" is settled by the rest of the table: a decimal comma elsewhere (0,12), or a
+// decimal point, or the separator (";" comes from locales with a decimal comma, "," from those without).
+// Returns the first cell that stays unclear.
+function _pluginThousands(rows, separator) {
+    const grouped = /^[-+−]?[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d+)?$/;
+    const cells = rows.flat();
+    const commas = cells.filter(cell => cell.includes(",") && /^[-+−]?[\d.,]*\d(?:e[-+]?\d+)?$/i.test(cell));
+    if (!commas.length || !commas.every(cell => grouped.test(cell))) return "";
+    const certain = commas.some(cell => cell.includes(".") || cell.indexOf(",") !== cell.lastIndexOf(","));
+    if (!certain && separator === ";") return "";
+    if (!certain && separator !== "," && !cells.some(cell => /^[-+−]?\d*\.\d+(?:e[-+]?\d+)?$/i.test(cell))) return commas[0];
+    for (const row of rows) row.forEach((cell, i) => { if (grouped.test(cell)) row[i] = cell.replace(/,/g, ""); });
+    return "";
+}
+
+function _readPluginTable(text, { maxRows = 2000, maxColumns = 50 } = {}) {
     const source = String(text ?? "").replace(/\r\n?/g, "\n");
     const firstLine = source.split("\n").find(line => line.trim()) || "";
     const count = char => firstLine.split(char).length - 1;
@@ -129,7 +160,7 @@ function parsePluginTable(text, { maxRows = 2000, maxColumns = 50 } = {}) {
         }
     }
     endRow();
-    return rows;
+    return { rows, unclear: _pluginThousands(rows, separator) };
 }
 
 function registerSlidePlugin(definition) {
@@ -361,7 +392,7 @@ function _pluginRenderContext(plugin, elData = null) {
         theme,
         baseUrl: plugin.baseUrl,
         loadScript: url => loadPluginScript(new URL(url, plugin.baseUrl).href),
-        parseTable: parsePluginTable,
+        parseTable: _parsePluginTableForDrawing,
         measureText: (text, options = {}) => pluginMeasureText(text, { ...options,
             resolvedFamily: !options.family || options.family === SF_PLUGIN_DEFAULT_FONT ? stack : options.family }),
         niceTicks: pluginNiceTicks,
@@ -660,7 +691,13 @@ function _syncPluginLiveViews() {
         viewport.addEventListener("keydown", event => {
             if (event.key === "Escape") {
                 if (!presenting) { event.preventDefault(); event.stopPropagation(); _setPluginExplorerOpen(entry, false); _syncPluginLiveViews(); entry.toggle.focus(); }
-            } else event.stopPropagation();
+                return;
+            }
+            // A click on the plot moves the focus into it. The keys of a clicker still turn the slides; Space stays
+            // with a focused button or field, and arrow keys with the plot.
+            const turnsSlide = event.key === "PageDown" || event.key === "PageUp" ||
+                (event.key === " " && !event.target.closest?.("button, a, input, select, textarea, summary, [role='button'], [contenteditable='true']"));
+            if (!presenting || !turnsSlide || event.defaultPrevented) event.stopPropagation();
         }, { signal: controller.signal });
         entry.box.appendChild(viewport);
         Promise.resolve().then(() => plugin.mount(viewport, data, {

@@ -672,6 +672,8 @@ function _buildPropertiesPanelNow() {
   }
 
   organizePropertiesPanelTabs(panel);
+  // A viewer update can immediately rebuild this panel. Keep the next input live during that turn.
+  if (data?.type === "molecule") bindMoleculePanel(data, onCommit);
 
   // Listeners. Only the latest build binds: several builds in a row each queued a bind on the same final DOM,
   // so addEventListener handlers ran once per build (one "Add row" click added three rows).
@@ -846,10 +848,6 @@ function _buildPropertiesPanelNow() {
 
       if (data.type === "mermaid") {
         bindMermaidPanel(data, onCommit);
-      }
-
-      if (data.type === "molecule") {
-        bindMoleculePanel(data, onCommit);
       }
 
       if (data.type === "equation") {

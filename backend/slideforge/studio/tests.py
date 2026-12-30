@@ -1223,6 +1223,39 @@ class AssetUploadHardeningTests(TestCase):
 
 
 
+class MoleculeMovieTests(TestCase):
+    def render(self, data, fmt="mp4"):
+        return self.client.post("/api/assets/molecule-movie/", {
+            "frames": SimpleUploadedFile("frames.bin", data), "fps": "10", "format": fmt,
+        })
+
+    @mock.patch("slideforge.studio.views.shutil.which", return_value="ffmpeg")
+    @mock.patch("slideforge.studio.views.subprocess.run")
+    def test_reject_incomplete_or_invalid_frames_before_encoding(self, run, _which):
+        for data in (b"x", b"\x00\x00\x00\x05xyz", b"\x00\x00\x00\x03xyz"):
+            self.assertEqual(self.render(data).status_code, 400)
+        run.assert_not_called()
+
+    @mock.patch("slideforge.studio.views.shutil.which", return_value="ffmpeg")
+    def test_a_deck_with_many_movies_is_not_refused(self, _which):
+        # 400 is the answer to these frames. A rate limit would say 403.
+        self.assertEqual({self.render(b"x").status_code for _ in range(12)}, {400})
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "Needs a local FFmpeg encoder")
+    def test_odd_sizes_movie_and_animated_gif(self):
+        frames = bytearray()
+        for color in ("red", "blue"):
+            buf = BytesIO()
+            Image.new("RGB", (33, 21), color).save(buf, "PNG")
+            frames.extend(buf.tell().to_bytes(4, "big") + buf.getvalue())
+        gif = self.render(bytes(frames), "gif")
+        self.assertEqual(gif.status_code, 200)
+        self.assertEqual(Image.open(BytesIO(gif.content)).n_frames, 2)
+        movie = self.render(bytes(frames))
+        self.assertEqual(movie.status_code, 200)
+        self.assertEqual(movie.content[4:8], b"ftyp")
+
+
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is needed to make and convert videos")
 class VideoWebmCopyTests(TestCase):
     """The desktop app's Qt WebEngine has no H.264 decoder: uploads get a WebM copy, and older ones are converted."""

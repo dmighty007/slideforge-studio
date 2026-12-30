@@ -100,7 +100,23 @@ function pictureDropContext(event) {
     return {section, target: target?.type === "image" && !target.locked && !target.excalidraw ? element : null};
 }
 
+function handleSlideFileDrag(event) {
+    if (event.target.closest?.("#slides-container section.present") && event.dataTransfer?.types.includes("Files") &&
+        !document.body.classList.contains("play-mode-active")) {
+        event.preventDefault();
+        const files = Array.from(event.dataTransfer.files);
+        if (event.type === "drop" && files.some(file => {
+            const ext = file.name.split(".").pop().toLowerCase();
+            return MOLECULE_SUPPORTED_FORMATS.has(ext) || MOLECULE_TRAJECTORY_FORMATS.has(ext);
+        })) {
+            const dropId = event.target.closest(".canvas-element")?.id || "";
+            handleMoleculeFileInsert({ target: { files } }, { dropId });
+            return true;
+        }
+    }
+}
 document.addEventListener("dragover", event => {
+    handleSlideFileDrag(event);
     const context = pictureDropContext(event);
     const previous = document.querySelector(".picture-drop-target");
     if (previous !== context?.target) previous?.classList.remove("picture-drop-target");
@@ -114,6 +130,7 @@ document.addEventListener("dragleave", event => {
     if (target && !target.contains(event.relatedTarget)) target.classList.remove("picture-drop-target");
 });
 document.addEventListener("drop", event => {
+    if (handleSlideFileDrag(event)) return;
     const context = pictureDropContext(event);
     document.querySelector(".picture-drop-target")?.classList.remove("picture-drop-target");
     if (!context) return;
@@ -774,19 +791,9 @@ async function uploadMoleculeAsset(file, busy, presentationId, signal) {
 async function reviewTrajectoryImport(file, format, replacing, chooseFrames, signal, busy) {
     const preview = chooseFrames || file.size >= 8 * 1024 * 1024;
     if (!preview && !replacing) return {};
-    const index = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        const abort = () => reader.abort();
-        reader.onprogress = e => busy.update({ detail: "Checking " + file.name, progress: e.loaded / file.size });
-        reader.onabort = () => reject(signal.reason);
-        reader.onerror = () => reject(reader.error);
-        reader.onloadend = () => signal.removeEventListener("abort", abort);
-        reader.onload = () => {
-            try { resolve(indexMoleculeTrajectory(reader.result, format)); }
-            catch (error) { reject(error); }
-        };
-        signal.addEventListener("abort", abort, { once: true });
-        reader.readAsArrayBuffer(file);
+    const index = await indexMoleculeTrajectory(file, format, progress => {
+        signal.throwIfAborted();
+        busy.update({ detail: "Checking " + file.name, progress });
     });
     signal.throwIfAborted();
     if (replacing) {
@@ -806,7 +813,7 @@ async function reviewTrajectoryImport(file, format, replacing, chooseFrames, sig
         <div class="mol-range">${[["first", "First", 1], ["last", "Last", count], ["stride", "Stride", 1]].map(([name, label, value]) =>
             `<label>${label}<input type="number" required name="${name}" min="1" max="${count}" value="${value}"></label>`).join("")}</div>
         <output aria-live="polite"></output>
-        <p>Stride 2 shows every other frame. The deck keeps the original file. Memory estimate includes file and cached coordinates only.</p>
+        <p>Stride 2 shows every other frame. The deck keeps the original file. Memory estimate covers index buffers and cached coordinates. The browser may also buffer the file.</p>
         <footer><button value="cancel" formnovalidate>Cancel</button><button value="apply">Import frames</button></footer>
     </form>`;
     const form = dialog.querySelector("form");
@@ -815,7 +822,7 @@ async function reviewTrajectoryImport(file, format, replacing, chooseFrames, sig
         last.min = first.value || "1";
         const n = Math.floor((Number(last.value) - Number(first.value)) / Number(stride.value)) + 1;
         const limit = Math.max(2, Math.min(8, Math.floor(16777216 / (12 * atoms))));
-        const mb = (file.size + 12 * atoms * Math.min(limit, n)) / 1048576;
+        const mb = (Math.min(file.size, 2097152) + 12 * atoms * Math.min(limit, n)) / 1048576;
         form.querySelector("output").textContent = form.matches(":valid")
             ? `${n.toLocaleString()} frames · about ${Math.max(1, Math.ceil(mb))} MiB` : "Check the range and stride.";
     };
@@ -849,7 +856,7 @@ function removeMoleculeTrajectory(elementId) {
 
 let moleculeImportGeneration = 0;
 
-async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) {
+async function handleMoleculeFileInsert(event, { trajectoryOnly = false, dropId } = {}) {
     const chooseFrames = event.target.dataset?.chooseFrames === "true";
     if (event.target.dataset) delete event.target.dataset.chooseFrames;
     const files = Array.from(event.target.files || []);
@@ -867,7 +874,9 @@ async function handleMoleculeFileInsert(event, { trajectoryOnly = false } = {}) 
     if (structure?.size > MOLECULE_LARGE_CONTENT_LIMIT) return moleculeImportError("Choose a structure up to 64 MB.");
 
     const slide = state.slides[ensureActiveSlideSync()];
-    const selected = slide.elements.filter(el => el.type === "molecule" && state.selectedIds?.includes(el.id));
+    // A structure dropped on blank slide space inserts a new viewer even if one is selected.
+    const ids = dropId !== undefined && (structure || dropId) ? [dropId] : state.selectedIds;
+    const selected = slide.elements.filter(el => el.type === "molecule" && ids?.includes(el.id));
     if (selected.length > 1) return moleculeImportError("Select just one molecule to replace or attach a trajectory to.");
     const target = selected[0];
     if (target?.locked) return moleculeImportError("Unlock this molecule before changing its files.");

@@ -1,0 +1,8 @@
+{
+    "id": "free-energy",
+    "name": "Free Energy Profile",
+    "version": "1.0.0",
+    "description": "Plot a one-dimensional energy profile with optional uncertainty, reference and units.",
+    "icon": "fa-solid fa-chart-line",
+    "author": "SlideForge"
+}

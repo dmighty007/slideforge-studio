@@ -1,0 +1,8 @@
+{
+    "id": "study-timeline",
+    "name": "Study Timeline",
+    "version": "1.0.0",
+    "description": "Show overlapping project phases, milestones and progress on a numeric or calendar axis.",
+    "icon": "fa-solid fa-calendar-days",
+    "author": "SlideForge"
+}

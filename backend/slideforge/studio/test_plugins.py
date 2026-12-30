@@ -57,7 +57,9 @@ class PluginManagerTests(TestCase):
         self.assertIn("SMILES", smiles["name"])
         built_in = {p["id"]: p for p in data["plugins"] if p["source"] == "bundled"}
         expected = json.loads((settings.FRONTEND_DIR / "plugins" / "plugins.json").read_text())["plugins"]
-        self.assertEqual(len(expected), 28)
+        self.assertEqual(len(expected), 36)
+        self.assertTrue({"contact-map", "ramachandran", "free-energy", "pca", "correlation-matrix"}.issubset(built_in))
+        self.assertTrue({"time-series", "paired-change", "study-timeline"}.issubset(built_in))
         for plugin_id in expected:
             self.assertTrue(built_in[plugin_id]["enabled"], plugin_id)
             self.assertTrue(built_in[plugin_id].get("description"), plugin_id)

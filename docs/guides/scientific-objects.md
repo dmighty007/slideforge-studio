@@ -13,12 +13,18 @@ description: Use molecule structures, trajectory playback and Landscape Explorer
 
 Choose **PDB or Trajectory** in the insert toolbar. Open a structure up to 64 MB in PDB, ENT, GRO, XYZ, MOL2, SDF, CIF or mmCIF format. A multi-frame PDB, GRO or XYZ file plays on its own.
 
+You can also drop a structure and its optional trajectory onto a slide. Drop a trajectory alone onto a selected molecule to attach it. Dropping a structure on an existing viewer replaces its files.
+
 Select the molecule to see atom, residue and frame counts in **Molecule Viewer**. You can change the style, colour, projection and background. To style only some atoms, enter a selection such as `chain A and residue 1-3` or `ligand` under **Representation Layer**. Check the matching atom count before choosing **Add Layer**.
 
 <figure class="sf-figure">
 <img src="../../images/current/molecule.webp" alt="Ubiquitin, PDB 1UBQ, rendered in the current SlideForge molecular viewer" loading="lazy" width="1280" height="720">
 <figcaption>A native molecular view of Ubiquitin, PDB 1UBQ. This is a structure example, not a simulated trajectory.</figcaption>
 </figure>
+
+Use **Show** to isolate protein, ligand, solvent or the binding site (whole residues within 5 Å of a ligand when the view is built). Choose **All layers** to restore the original styles. Toggle layers on or off and reorder them with the arrows. Later layers take precedence for the same style.
+
+Choose **Publication** for finer meshes and brighter lighting or **Contact shading** for approximate shadows based on local atom packing when the mesh is built. **Chain · colorblind safe** cycles through seven distinct chain colours.
 
 ### Attach a binary trajectory
 
@@ -32,16 +38,19 @@ Use **Replace trajectory** beside the filename to check another file before swit
 
 ### Work with large files
 
-Binary files of 8 MiB or more open a frame picker automatically. For smaller files, select an existing structure and choose **Import with range and stride**. Choose the first and last source frames and a stride. For example, 10 through 50 with stride 5 gives nine playable frames. The player numbers these 1 through 9. Hover over the frame number to see its source frame. TRR frames that hold only velocities or forces are skipped.
+Binary files of 8 MiB or more open a frame picker automatically. For smaller files, select an existing structure and choose **Import with range and stride**. Choose the first and last source frames and a stride. For example, 10 through 50 with stride 5 gives nine playable frames. The player numbers these 1 through 9. The gold **File** number shows the corresponding source frame. TRR frames that hold only velocities or forces are skipped.
 
-SlideForge keeps the entire binary file and decodes coordinates on demand, caching up to eight frames. The memory estimate covers the binary and that cache. Rendering, the structure, the index and offline export need additional memory. Choosing a stride leaves the original file and its size unchanged. **Cancel** stops a file check or upload without replacing the existing slide object.
+SlideForge keeps the entire binary file and decodes coordinates on demand, caching up to eight frames. The memory estimate covers the read buffers and coordinate cache. Your browser may buffer the full file separately. Rendering, the structure, the index and offline export need additional memory. Choosing a stride leaves the original file and its size unchanged. **Cancel** stops a file check or upload without replacing the existing slide object.
 
 ### Inspect and annotate
+
+Choose **Expand** to work fullscreen where available. In **Inspect → Browse residues**, search by chain, residue name or number and select a result to fit it. The list shows up to 100 matches.
 
 Choose **Inspect** in the viewer and click an atom to see its chain, residue, atom name, element and serial. **Fit residue** zooms to its residue. You can also type a query in **Representation Layer** and choose **Fit selection**.
 
 - Choose **Distance** and click two atoms for a distance in ångströms. For **Angle**, click three atoms with the vertex second.
 - Enter a name and choose **Add label** to annotate a picked atom. Leave the name blank for a residue and atom label. **Remove last mark** removes the most recent measurement or label.
+- **Manage marks and views** lets you rename, reorder or delete individual items. Select a distance or angle to follow its value during playback.
 - Marks made in the editor follow their atoms during playback and are saved with the deck. Marks added while presenting are temporary.
 
 ### Control playback
@@ -51,7 +60,7 @@ Choose **Inspect** in the viewer and click an atom to see its chain, residue, at
 | Play / Pause | Run or hold the trajectory |
 | First / Previous / Next / Last | Navigate frames and pause playback |
 | Frame slider or frame number | Seek to a frame, starting at 1 |
-| Speed slider | Adjust the live rate from 1 to 30 frames per second |
+| Speed slider | Adjust the live rate from 1 to 60 frames per second, subject to rendering speed |
 | Loop / Once / Ping-pong | Repeat from the start, stop at the end or reverse at each end |
 | Down arrow beside the frame number | Collapse the controls while keeping the frame number visible |
 | Properties → Mode | Save the playback mode for the presentation |
@@ -61,18 +70,28 @@ Choose **Inspect** in the viewer and click an atom to see its chain, residue, at
 | Properties → Play on slide entry | Start automatically when the slide becomes active in presentation mode |
 | Range start / Range end | Limit playback and seeking to those frames |
 | Play backwards | Start from the end of the range and run in reverse |
-| Align non-hydrogen atoms | Fit each frame to the loaded structure using at least three non-hydrogen atoms |
+| Align to the loaded structure | Fit using at least three matching atoms. Choose heavy atoms (water and ions are left out), backbone, Cα or a selection such as `chain A and resid 1-50` |
+| Repair bonds across periodic cells | Use each frame’s periodic box and the structure’s bonds to reconnect split fragments. Independent molecules retain their own positions. A PDB or GRO structure that is itself split across its cell is rejoined too |
+| Interpolate motion between frames | Blend the display between adjacent recorded frames. An atom that crosses the periodic cell takes the short way. Pausing restores the last confirmed frame |
 | Sync with viewers on this slide | Enable on both viewers to link playback and seeking by relative position within each range. Pausing either one stops both |
 
 Click the molecule, then press **Space** to play or pause, **,** or **.** to step, and **R** to reverse. Live speed and mode changes are temporary. Save presentation defaults in the properties panel. Returning focus resumes a playing trajectory and preserves a manual pause.
 
-**Show simulation time** displays recorded picoseconds when available in XTC, TRR and supported AMBER NetCDF files. Sync links relative progress. Two recordings of different lengths or sampling intervals can show different physical times.
+**Show simulation time** displays recorded picoseconds when available in XTC, TRR and supported AMBER NetCDF files. Enable **Sync by time when available** on the driving viewer to seek the nearest timestamp in each linked viewer. Without timestamps, sync uses relative progress.
+
+Click the timeline to seek or drag at least five pixels across it to save a playback range. **All** resets the range. Gold marks show saved views. Choose **RMSD** for the deviation of the alignment atoms from the loaded structure, or **Distance** for the first saved atom pair. Plots sample up to 200 recorded frames across the range and report the nearest sample and sampled peak in ångströms. They use the active alignment and periodic corrections.
 
 ### Present saved views
 
 Pause on a frame and adjust the camera. Open **Inspect**, enter a name and choose **Save view**. A view keeps its frame's number in the original file, so it still fits after you import another range or stride. If that frame is left out, the menu says so and the nearest one opens. Repeat for each stop in your talk. Recall a bookmark from **Saved views** or select it and choose **Delete view** in Inspect.
 
 Under **Saved views and presenting**, enable **Click molecule to advance views**. During the talk, close Inspect and click the molecule to visit the next saved frame and camera position. Use the fullscreen button where supported. Idle controls fade after three seconds and return on pointer movement or keyboard input.
+
+### Export a structure or trajectory
+
+Open **Export molecule** in the properties panel. **PNG · 4×** captures the current view with a transparent background. **MP4** and **GIF** render one pass through the selected range, using the saved speed and direction. Only recorded frames are included. Movie encoding requires FFmpeg on the app server. Use 2–600 frames and up to 128 MiB of rendered PNG data. GIF timing may round to the nearest supported delay.
+
+Enable **Embed MP4 in PowerPoint** to include a playable movie and poster. The default PowerPoint export uses a still, and so does a molecule whose movie could not be made. A movie has no transparency, so a transparent molecule gets the slide’s solid colour, or the average colour of a gradient theme. **Web ZIP with selected binary frames only** copies the imported stride and playback range into the offline viewer while retaining original frame numbers. The editable deck keeps the full trajectory. Compact export supports DCD, XTC, TRR and record-based AMBER NetCDF.
 
 Web ZIP export stops if a trajectory cannot be included. Check the named file and slide, reconnect or replace the file, then export again.
 

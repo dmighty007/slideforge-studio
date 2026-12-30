@@ -322,6 +322,99 @@ async function showMoleculesAsPicturesForCapture(slideNode) {
 
 // Molecule elements of an export state as pictures of their current view, where a loaded viewer is on the page
 // (PowerPoint cannot show the 3D viewer).
+// An independent viewer also works for slides Reveal has never displayed.
+async function renderMoleculeMovie(el, format, signal, progress = () => {}) {
+  const playback = normalizeMoleculePlayback(el.moleculePlayback);
+  const frame = document.createElement("iframe");
+  const w = parseFloat(el.width) || 620, h = parseFloat(el.height) || 420;
+  const scale = Math.min(1, 960 / Math.max(w, h), Math.sqrt(320000 / (w * h)));
+  frame.style.cssText = "position:fixed;left:-3000px;top:0;border:0;pointer-events:none";
+  frame.width = Math.max(8, Math.floor(w * scale));
+  frame.height = Math.max(8, Math.floor(h * scale));
+  frame.setAttribute("aria-hidden", "true");
+  applyMoleculeEmbedSandbox(frame);
+  const frames = [], sizes = [];
+  let deadline, receive, abort;
+  try {
+    await new Promise((resolve, reject) => {
+      const reset = () => {
+        clearTimeout(deadline);
+        deadline = setTimeout(() => reject(new Error("Movie capture timed out. Check the trajectory and try again.")), 45000);
+      };
+      let bytes = 0;
+      receive = event => {
+        if (event.source !== frame.contentWindow) return;
+        const data = event.data || {};
+        if (data.type === "pptmaker:molecule:ready") {
+          frame.contentWindow.postMessage({ type: "pptmaker:molecule:movie" }, "*");
+        } else if (data.type === "pptmaker:molecule:movie-frame") {
+          if (data.error) return reject(new Error(data.error));
+          reset();
+          const length = new DataView(new ArrayBuffer(4));
+          length.setUint32(0, data.blob.size);
+          bytes += 4 + data.blob.size;
+          if (bytes > 128 * 1024 ** 2) return reject(new Error("Shorten the movie range to stay under 128 MiB."));
+          sizes.push(length);
+          frames.push(data.blob);
+          progress(data.number / data.total);
+          if (data.number === data.total) resolve();
+        }
+      };
+      abort = () => reject(signal.reason);
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", abort);
+      reset();
+      window.addEventListener("message", receive);
+      // A transparent molecule has the slide's colour behind it. A movie has no transparency, so it gets that colour.
+      const slide = state.slides.find(item => item.elements?.some(other => other.id === el.id));
+      frame.srcdoc = buildMoleculeEmbedSrcdoc({ ...el, id: "", moleculeCapture: true, moleculeFogColor: moleculeFogColor(slide),
+        moleculeAutoRotate: false, moleculePlayback: { ...playback, autoplay: false, sync: false } });
+      document.body.append(frame);
+      attachMoleculeDataBridge(frame, el);
+    });
+  } finally {
+    clearTimeout(deadline);
+    signal?.removeEventListener("abort", abort);
+    window.removeEventListener("message", receive);
+    frame.remove();
+    _sweepDetachedMoleculeBridges();
+  }
+  const form = new FormData();
+  form.append("format", format);
+  form.append("fps", String(playback.fps));
+  form.append("frames", new Blob(frames.flatMap((blob,i) => [sizes[i], blob])), "frames.bin");
+  const response = await fetch("/api/assets/molecule-movie/", {
+    method: "POST", body: form, headers: { "X-CSRFToken": getCookie("csrftoken") }, signal,
+  });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Movie export failed (" + response.status + ").");
+  return response.blob();
+}
+
+async function exportMoleculeMedia(el, format) {
+  const controller = new AbortController();
+  const busy = sfBusyStart({ title: "Export " + format.toUpperCase(), detail: "Preparing viewer…", onCancel: () => controller.abort() });
+  try {
+    const iframe = document.getElementById(el.id)?.querySelector(".molecule-embed-frame");
+    const filename = (el.moleculeName || "Molecule").replace(/[\\/:*?"<>|]/g, "-") + "." + format;
+    if (format === "png") {
+      const image = await requestMoleculeSnapshot(iframe, 30000, { factor: 4, transparent: true });
+      if (!image) throw new Error("Could not capture the molecule.");
+      controller.signal.throwIfAborted();
+      const bytes = atob(image.split(",")[1]);
+      saveAs(new Blob([Uint8Array.from(bytes, ch => ch.charCodeAt(0))], { type: "image/png" }), filename);
+    } else {
+      const view = await requestMoleculeIframeViewState(iframe);
+      const movie = await renderMoleculeMovie({ ...el, moleculeViewState: view || el.moleculeViewState }, format,
+        controller.signal, progress => busy.update({ progress, detail: progress === 1 ? "Encoding movie…" : "Rendering frames…" }));
+      saveAs(movie, filename);
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") showNotification(error.message, "error");
+  } finally {
+    busy.done();
+  }
+}
+
 async function replaceMoleculesWithPictures(exportState) {
   for (const slide of exportState?.slides || []) {
     for (const [index, el] of (slide.elements || []).entries()) {
@@ -335,11 +428,27 @@ async function replaceMoleculesWithPictures(exportState) {
         width: parseFloat(el.width) || 0,
         height: parseFloat(el.height) || 0,
       });
-      if (!dataUrl) continue;
+      let movieUrl;
+      if (el.moleculePlayback?.moviePptx && el.moleculeIsTrajectory) {
+        try {
+          const movie = await renderMoleculeMovie(el, "mp4");
+          movieUrl = await new Promise((resolve,reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(movie);
+          });
+        } catch (error) {
+          // The rest of the deck is still worth having. This molecule goes in as a still picture.
+          showNotification(`No movie for ${el.moleculeName || "the molecule"} on slide ${exportState.slides.indexOf(slide) + 1}. ${error.message}`, "error");
+        }
+      }
+      if (!dataUrl && !movieUrl) continue;
       slide.elements[index] = {
         id: el.id,
-        type: "image",
-        content: dataUrl,
+        type: movieUrl ? "video" : "image",
+        content: movieUrl || dataUrl,
+        ...(movieUrl && dataUrl ? { poster: dataUrl } : {}),
         x: el.x,
         y: el.y,
         width: el.width,

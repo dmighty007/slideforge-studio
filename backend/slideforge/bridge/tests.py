@@ -455,6 +455,15 @@ class PPTXExportMediaTests(TestCase):
         finally:
             shutil.rmtree(media, ignore_errors=True)
 
+    def test_molecule_movie_is_embedded_and_a_damaged_one_does_not_stop_the_export(self):
+        import base64
+
+        el = {"type": "video", "exportedFrom": "molecule", "x": 100, "y": 100, "width": "320px", "height": "240px",
+              "poster": self._data_url("PNG", "image/png")}
+        good = "data:video/mp4;base64," + base64.b64encode(b"movie").decode()
+        slide = self._export([{**el, "content": good}, {**el, "content": "data:video/mp4;base64,damaged!"}])
+        self.assertEqual([part.blob for part in slide.part.package.iter_parts() if part.content_type == "video/mp4"], [b"movie"])
+
     def test_bar_chart_exports_as_a_native_chart_with_its_data(self):
         slide = self._export([{
             "type": "chart", "chartType": "bar", "x": 100, "y": 100, "width": "500px", "height": "300px",

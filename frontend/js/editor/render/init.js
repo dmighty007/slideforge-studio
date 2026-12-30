@@ -5,13 +5,24 @@ installMoleculeSync();
 
 window.addEventListener("message", (event) => {
   const message = event.data || {};
-  if (message.type === "pptmaker:molecule:notes") {
+  if (["pptmaker:molecule:notes", "pptmaker:molecule:range", "pptmaker:molecule:drop"].includes(message.type)) {
     const frame = document.getElementById(message.elementId)?.querySelector(".molecule-embed-frame");
     if (!frame || frame.contentWindow !== event.source || document.body.classList.contains("play-mode-active")) return;
     const item = state.slides[currentSlideIndex]?.elements.find(el => el.id === message.elementId && el.type === "molecule");
     if (!item || item.locked) return;
+    if (message.type === "pptmaker:molecule:drop") {
+      const files = message.files;
+      if (Array.isArray(files) && files.every(file => file instanceof File)) {
+        handleMoleculeFileInsert({ target: { files } }, { dropId: item.id });
+      }
+      return;
+    }
     saveStateToUndo();
-    item.moleculeNotes = normalizeMoleculeNotes(message.notes);
+    if (message.type === "pptmaker:molecule:range") {
+      const { first, last, startFrame } = message;
+      item.moleculePlayback = normalizeMoleculePlayback({ ...item.moleculePlayback, first, last, startFrame });
+      if (document.getElementById("prop-molecule-info")?.dataset.elementId === item.id) buildPropertiesPanel();
+    } else item.moleculeNotes = normalizeMoleculeNotes(message.notes);
     schedulePresentationAutosave?.(150);
     return;
   }

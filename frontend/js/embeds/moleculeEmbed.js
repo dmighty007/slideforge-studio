@@ -7,12 +7,20 @@ function normalizeMoleculePlayback(raw = {}) {
     const integer = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.round(Number(value)))) : fallback;
     return {
         autoplay: raw?.autoplay === true,
-        fps: integer(raw?.fps, 10, 1, 30),
+        fps: integer(raw?.fps, 10, 1, 60),
         startFrame: integer(raw?.startFrame, 1, 1, 1000000),
         first: integer(raw?.first, 1, 1, 1000000),
         last: integer(raw?.last, 0, 0, 1000000),
         reverse: raw?.reverse === true,
         align: raw?.align === true,
+        fitSelection: String(raw?.fitSelection || "not hydrogen").trim().slice(0, 250) || "not hydrogen",
+        correctPbc: raw?.correctPbc === true,
+        smooth: raw?.smooth === true,
+        syncTime: raw?.syncTime === true,
+        compactExport: raw?.compactExport === true,
+        moviePptx: raw?.moviePptx === true,
+        quality: ["publication", "studio"].includes(raw?.quality) ? raw.quality : "auto",
+        isolate: ["protein", "ligand", "site", "water"].includes(raw?.isolate) ? raw.isolate : "",
         sync: raw?.sync === true,
         advance: raw?.advance === true,
         showTime: raw?.showTime !== false,
@@ -112,7 +120,7 @@ function createMoleculeElementData({ data, name = "Molecule", format = "pdb", is
 
 function normalizeMoleculeRepresentationLayer(layer = {}) {
     const kind = ["cartoon", "stick", "sphere", "line", "surface", "hidden"].includes(layer.kind) ? layer.kind : "cartoon";
-    const colorScheme = ["default", "chain", "amino", "ssJmol", "spectrum", "custom"].includes(layer.colorScheme)
+    const colorScheme = ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(layer.colorScheme)
         ? layer.colorScheme
         : "spectrum";
     const selectionQuery = String(layer.selectionQuery || "all").trim() || "all";
@@ -126,6 +134,7 @@ function normalizeMoleculeRepresentationLayer(layer = {}) {
     return {
         id: layer.id || (typeof generateId === "function" ? generateId("mol_layer") : `mol_layer_${Date.now()}_${Math.random().toString(36).slice(2)}`),
         kind,
+        visible: layer.visible !== false,
         colorScheme,
         selectionQuery,
         customColor,
@@ -205,6 +214,7 @@ let renderScale = 1;
 const nativePixelRatio = (Object.getOwnPropertyDescriptor(window, "devicePixelRatio") ||
   Object.getOwnPropertyDescriptor(Window.prototype, "devicePixelRatio"))?.get;
 function effectivePixelRatio() {
+  if (payload.capture) return 1;
   const native = Number(nativePixelRatio?.call(window)) || 1;
   // At most about 8 megapixels, so a large viewer on a 4K screen still turns smoothly.
   const area = Math.max(1, window.innerWidth * window.innerHeight);
@@ -393,22 +403,54 @@ async function resolveTrajectoryData(url) {
   } catch (_parentErr) {
     const response = await fetch(url, { credentials: "same-origin" });
     if (!response.ok) throw new Error("Could not fetch the trajectory file");
-    return await response.arrayBuffer();
+    return await response.blob();
   }
 }
 let rejectedTrajectoryMessage = "";
 let trajectoryNotReached = false;
 ${indexMoleculeTrajectory.toString()}
-let indexed = null, preparedFrame = null;
+${moleculeCellVectors.toString()}
+${moleculeTextCells.toString()}
+${moleculeNearestImage.toString()}
+${moleculeBondsAcrossCell.toString()}
+${moleculeBondUnwrapper.toString()}
+${installMoleculeTimeline.toString()}
+let timeline, reference, unwrap, alignment, preview, blended;
+// The cell of each frame in a text file. For a binary trajectory, the structure's own.
+let textCells = [];
+const recent = new Set();
+let indexed = null;
 let sourceFirst = 0, sourceStep = 1;
 function sourceIndex(i) { return sourceFirst + i * sourceStep; }
+function originalNumber(i) {
+  return (Number(payload.trajectory?.originalFirst) || 1) + sourceIndex(i) * (Number(payload.trajectory?.originalStep) || 1);
+}
+function nearestTime(time, fallback) {
+  if (!indexed?.hasTime || !Number.isFinite(time)) return fallback;
+  if (!indexed.orderedTimes) {
+    // A concatenated run may restart its clock. Search those timestamps exactly.
+    let best = fallback, distance = Infinity;
+    for (let i = rangeStart(); i <= rangeEnd(); i++) {
+      const d = Math.abs(indexed.time(sourceIndex(i)) - time);
+      if (d < distance) { best = i; distance = d; }
+    }
+    return best;
+  }
+  let low = rangeStart(), high = rangeEnd();
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (indexed.time(sourceIndex(mid)) < time) low = mid + 1;
+    else high = mid;
+  }
+  return low > rangeStart() && time - indexed.time(sourceIndex(low - 1)) <= indexed.time(sourceIndex(low)) - time ? low - 1 : low;
+}
 async function decodeXtc(bytes) {
   const frames = await NGL.autoLoad(new Blob([bytes]), { ext: "xtc" });
   return frames.coordinates[0];
 }
 // Saved views keep the frame's number in the file, so another range or stride does not move them.
 function locateFrame(number) {
-  const wanted = (number - 1 - sourceFirst) / sourceStep;
+  const wanted = (number - originalNumber(0)) / (originalNumber(1) - originalNumber(0));
   const index = Math.max(rangeStart(), Math.min(Math.round(wanted), rangeEnd()));
   return { index, exact: index === wanted };
 }
@@ -449,7 +491,7 @@ async function loadBinaryTrajectory() {
     // Says nothing about the file: the server was away, or the connection dropped.
     throw Object.assign(new Error("Trajectory could not be loaded: " + (error?.message || error)), { notReached: true });
   }
-  const file = indexMoleculeTrajectory(buffer, source.format);
+  const file = await indexMoleculeTrajectory(buffer, source.format);
   checkAtomCount(file.atoms, 0);
   frameNote = file.note;
   const clamp = (n, fallback) => Math.max(1, Math.min(file.count, Math.round(Number(n)) || fallback));
@@ -457,16 +499,16 @@ async function loadBinaryTrajectory() {
   sourceStep = clamp(source.stride, 1);
   const last = Math.max(sourceFirst, clamp(source.last, file.count) - 1);
   frameCount = Math.floor((last - sourceFirst) / sourceStep) + 1;
-  preparedFrame = checkCoordinates(await file.read(sourceFirst, decodeXtc), 0);
+  let initial = checkCoordinates(await file.read(sourceFirst, decodeXtc), 0);
   indexed = file;
-  // The NGL callback consumes the prepared coordinates synchronously. Async XTC
-  // reads finish before setFrame so a failed seek never wedges NGL's load queue.
+  // NGL asks for the first frame during construction. Subsequent reads go through
+  // loadPendingFrame, so a failed async decode cannot wedge NGL’s callback queue.
   const provide = (done, i) => {
     if (i === undefined) return done(frameCount);
-    done(i, undefined, preparedFrame, frameCount);
+    done(i, undefined, initial, frameCount);
   };
   trajectory = getTrajectoryFromComponent(component.addTrajectory(provide, { initialFrame: 0, sele: "not hydrogen" }));
-  preparedFrame = null;
+  initial = null;
 }
 function esc(value) { return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch])); }
 // NGL's background colour is also the colour distant atoms fade into (depth cue). With a transparent background
@@ -564,6 +606,7 @@ function scheduleViewStateBroadcast() {
   if (viewStateBroadcastTimer) window.clearTimeout(viewStateBroadcastTimer);
   viewStateBroadcastTimer = window.setTimeout(() => {
     viewStateBroadcastTimer = null;
+    tools?.layoutLabels();
     window.parent.postMessage({
       type: "pptmaker:molecule:view-state-changed",
       elementId: payload.elementId || "",
@@ -740,7 +783,36 @@ function representationKind(kind) {
   if (kind === "line") return "line";
   return "cartoon";
 }
+const schemes = new Map();
+function schemeFor(base, shaded) {
+  const key = base + (shaded ? "-shade" : "");
+  if (schemes.has(key)) return schemes.get(key);
+  const registry = NGL.ColormakerRegistry;
+  const palette = [0x56b4e9,0xe69f00,0x009e73,0xcc79a7,0xf0e442,0x0072b2,0xd55e00];
+  const id = registry.addScheme(function(params) {
+    const plain = registry.getScheme({ ...params, scheme: base });
+    this.atomColor = atom => {
+      const rgb = base === "accessible" ? palette[atom.chainIndex % palette.length] : plain.atomColor(atom);
+      if (!shaded) return rgb;
+      // Approximate ambient occlusion from local packing and shade contacts
+      // under a fixed directional light. Sample once when building the mesh.
+      const st = component.structure, store = st.atomStore;
+      let occlusion = 0;
+      st.spatialHash?.within(atom.x, atom.y, atom.z, 6).forEach(j => {
+        if (j === atom.index) return;
+        const x = store.x[j]-atom.x, y = store.y[j]-atom.y, z = store.z[j]-atom.z;
+        const d = Math.sqrt(x*x+y*y+z*z);
+        occlusion += (1-d/6) * (1 + Math.max(0, (y+z-x)/(1.732*d || 1)));
+      });
+      const f = 1 - Math.min(0.42, occlusion * 0.014);
+      return ((rgb >> 16)*f << 16) | (((rgb >> 8)&255)*f << 8) | ((rgb&255)*f | 0);
+    };
+  }, key);
+  schemes.set(key,id);
+  return id;
+}
 function colorParams(color, customHex) {
+  if (color === "accessible") return { colorScheme: schemeFor(color, false) };
   if (color === "custom") return { color: customHex || "#6366f1" };
   if (color === "chain") return { colorScheme: "chainid" };
   if (color === "amino") return { colorScheme: "resname" };
@@ -772,6 +844,7 @@ function representationParams(kind, color, customHex, selection, layerOptions = 
 // structures still get a lighter mesh, or the first drawing takes seconds and turning the molecule stutters.
 // Surfaces are built on this thread, so they step down sooner.
 function meshQuality(kind = "") {
+  if (payload.playback.quality === "publication") return "high";
   const atoms = structureAtomCount();
   const limit = kind === "surface" ? 5000 : 15000;
   if (atoms <= limit) return "high";
@@ -812,7 +885,24 @@ function representationPlan() {
     kind = atoms > 120000 ? "line" : "stick";
     if (smallMolecule && color === "spectrum") color = "default";
   }
-  const layers = (Array.isArray(payload.layers) ? payload.layers : []).map(layer => ({ ...layer, sele: parseSelection(layer.selectionQuery || "all") }));
+  const isolate = payload.playback.isolate;
+  document.getElementById("mol-hint").textContent = "";
+  if (isolate) {
+    const st = component.structure;
+    let sele = isolate;
+    if (isolate === "site") {
+      const near = st.getAtomSetWithinSelection(new NGL.Selection("ligand"), 5);
+      const indices = [];
+      st.getAtomSetWithinGroup(near).forEach(i => indices.push(i));
+      sele = indices.length ? "@" + indices.join(",") : "none";
+    }
+    if (sele !== "none" && st.getAtomIndices(new NGL.Selection(sele)).length) {
+      const style = isolate === "protein" && !smallMolecule ? "cartoon" : isolate === "water" ? "sphere" : "stick";
+      return [[representationKind(style), representationParams(style, isolate === "protein" ? color : "default", null, sele)]];
+    }
+    document.getElementById("mol-hint").textContent = "No matching atoms. Showing all layers.";
+  }
+  const layers = (Array.isArray(payload.layers) ? payload.layers : []).filter(layer => layer.visible !== false).map(layer => ({ ...layer, sele: parseSelection(layer.selectionQuery || "all") }));
   const hidden = layers.filter(layer => layer.kind === "hidden").map(layer => layer.sele);
   const shown = layers.filter(layer => layer.kind !== "hidden");
   const plan = [];
@@ -859,10 +949,17 @@ async function applyRepresentations() {
     do {
       representationAgain = false;
       const plan = representationPlan();
-      const key = JSON.stringify(plan);
+      const quality = payload.playback.quality;
+      const key = JSON.stringify([quality, plan]);
       if (key === drawnPlanKey) continue;
       // New ones first, then the old ones go, in the same task: the picture never shows nothing in between.
       // (Hidden representations are only built when shown, which made the first drawing of a large file slower.)
+      stage.setParameters(quality === "publication" ? { sampleLevel: 2, lightIntensity: 1.35, ambientIntensity: 0.48 }
+        : quality === "studio" ? { sampleLevel: 1, lightIntensity: 1.6, ambientIntensity: 0.42 }
+        : { sampleLevel: 0, lightIntensity: 1.2, ambientIntensity: 0.3 });
+      if (quality === "studio") for (const [, params] of plan) {
+        if (params.colorScheme) params.colorScheme = schemeFor(params.colorScheme, true);
+      }
       const old = (component.reprList || []).slice();
       plan.forEach(([type, params]) => component.addRepresentation(type, params));
       old.forEach(repr => component.removeRepresentation(repr));
@@ -904,6 +1001,7 @@ function applySpin() {
 // A viewer that another one on the slide is playing: its button says Pause, and stops them both.
 let following = false;
 function stop(options = {}) {
+  restoreFrame();
   const wasPlaying = timer !== null;
   resumeTrajectoryOnActive = Boolean(wasPlaying && options.remember);
   following = false;
@@ -927,6 +1025,7 @@ function updateRange() {
   playBtn.disabled = rangeStart() === rangeEnd();
   frameLabel.textContent = "/ " + frameCount;
   tools?.updateViews();
+  queueMicrotask(() => timeline?.refresh());
 }
 function syncFrameControls() {
   if (frameInput) {
@@ -938,17 +1037,123 @@ function syncFrameControls() {
   const time = indexed?.time(sourceIndex(currentFrame));
   timeLabel.hidden = !Number.isFinite(time) || payload.playback.showTime === false;
   if (!timeLabel.hidden) timeLabel.textContent = Number(time.toPrecision(7)) + " ps";
-  const original = sourceStep > 1 || sourceFirst > 0 ? "Source frame " + (sourceIndex(currentFrame) + 1) : "";
+  const original = originalNumber(1) !== 2 || originalNumber(0) !== 1 ? "Source frame " + originalNumber(currentFrame) : "";
+  const source = document.getElementById("traj-source");
+  source.hidden = !original;
+  source.textContent = original ? "File " + originalNumber(currentFrame) : "";
+  source.title = original;
+  timeline?.draw();
   frameNumber.title = original || "Go to frame";
   frameInput.title = [original, !timeLabel.hidden && timeLabel.textContent].filter(Boolean).join(" · ");
 }
 function frameChanged(index) {
   if (!Number.isInteger(Number(index)) || Number(index) < 0) return;
   currentFrame = Number(index);
+  tools?.updateFrame();
+  tools?.layoutLabels();
   syncFrameControls();
 }
 function requestedFrame() {
   return pendingFrame ?? frameRequest?.index ?? currentFrame;
+}
+function bondUnwrapper(cell) {
+  return unwrap ||= moleculeBondUnwrapper(component.structure, reference, textCells[0] || cell);
+}
+// The atoms and coordinates every frame is fitted to, rebuilt only when a setting they depend on changes.
+function currentAlignment() {
+  const { align, fitSelection, correctPbc } = payload.playback;
+  const key = JSON.stringify([align, fitSelection, correctPbc]);
+  if (alignment?.key === key) return alignment;
+  const find = query => {
+    const selection = new NGL.Selection(parseSelection(query));
+    return selection.selection.error ? [] : Array.from(component.structure.getAtomIndices(selection));
+  };
+  let ids = find(fitSelection || "not hydrogen");
+  // Solvent diffuses freely, so by default the fit follows only what is left without it.
+  if (fitSelection === "not hydrogen") {
+    const solute = find("not hydrogen and not water and not ion");
+    if (solute.length >= 3) ids = solute;
+  }
+  let target = reference;
+  if (correctPbc && textCells[0]) {
+    target = reference.slice();
+    bondUnwrapper()(target, textCells[0]);
+  }
+  const fit = { key, atoms: ids, selectionIndices: ids, reference: target, superpose: Boolean(align && ids.length >= 3),
+    coords1: new Float32Array(3 * ids.length), coords2: new Float32Array(3 * ids.length) };
+  ids.forEach((atom, i) => fit.coords2.set(target.subarray(3 * atom, 3 * atom + 3), 3 * i));
+  return alignment = fit;
+}
+let applied = null;
+function configureTransform() {
+  const fit = currentAlignment();
+  if (fit === applied) return;
+  applied = fit;
+  const { selectionIndices, superpose, coords1, coords2 } = fit;
+  Object.assign(trajectory, { selectionIndices, superpose, coords1, coords2 });
+  document.getElementById("traj-warning").textContent = payload.playback.align && !superpose ? "Alignment needs at least three matching atoms." : "";
+  document.getElementById("traj-cell").textContent = "";
+  preview = null;
+  recent.clear();
+  trajectory.frameCache = {};
+  trajectory.boxCache = {};
+  trajectory.frameCacheSize = 0;
+}
+function cellOf(i) {
+  return indexed ? indexed.box(sourceIndex(i)) : textCells[i];
+}
+// Never modify an original text frame. NGL and the chart each get their own working copy.
+function readCoordinates(i, report = true) {
+  const raw = indexed ? indexed.read(sourceIndex(i), decodeXtc) : component.structure.frames[i].slice();
+  if (!payload.playback.correctPbc) return raw;
+  const box = cellOf(i);
+  function correct(xyz, cell) {
+    const valid = bondUnwrapper(cell)(xyz, cell);
+    if (report) document.getElementById("traj-cell").textContent = valid ? "" : "Bond repair needs bonds and a periodic cell.";
+    return xyz;
+  }
+  return raw instanceof Promise || box instanceof Promise ? Promise.all([raw, box]).then(([x,b]) => correct(x,b)) : correct(raw, box);
+}
+async function processedCoordinates(i) {
+  const xyz = checkCoordinates(await readCoordinates(i, false), i);
+  const fit = currentAlignment();
+  if (fit.superpose) fitToReference.call(fit, xyz);
+  return xyz;
+}
+// The next frame with every atom at its periodic image nearest to where it is drawn now. An atom that leaves
+// through one side of the cell then moves a little, instead of sweeping across to the other side.
+async function nextCoordinates(i, from) {
+  const xyz = checkCoordinates(await readCoordinates(i, false), i);
+  const cell = await cellOf(i);
+  const fit = currentAlignment();
+  // The cell turns with the fitted atoms: its corners are fitted along with them.
+  const all = new Float32Array(xyz.length + 12);
+  all.set(xyz);
+  if (cell) all.set(cell, xyz.length + 3);
+  if (fit.superpose) fitToReference.call(fit, all);
+  const next = all.subarray(0, xyz.length), corner = all.subarray(xyz.length);
+  const nearest = cell && moleculeNearestImage(Array.from({ length: 9 }, (_, k) => corner[3 + k] - corner[k % 3]));
+  if (nearest) for (let a = 0; a < next.length; a += 3) nearest(next, a, from, a);
+  return next;
+}
+function restoreFrame() {
+  if (blended && trajectory?.frameCache[currentFrame]) component.structure.updatePosition(trajectory.frameCache[currentFrame]);
+  blended = null;
+  preview = null;
+}
+function interpolate(fraction) {
+  if (!payload.playback.smooth || currentFrame === terminalFrame() || snapshotting || frameRequest) return;
+  const next = currentFrame + direction, from = trajectory.frameCache[currentFrame];
+  if (!from) return;
+  if (!preview || preview.index !== next) {
+    const job = preview = { index: next };
+    nextCoordinates(next, from).then(xyz => { job.xyz = xyz; }).catch(() => {});
+  }
+  const to = preview.xyz;
+  if (!to) return;
+  blended ||= new Float32Array(from.length);
+  for (let i = 0; i < from.length; i++) blended[i] = from[i] + (to[i] - from[i]) * fraction;
+  component.structure.updatePosition(blended);
 }
 async function loadPendingFrame() {
   if (snapshotting || frameRequest || pendingFrame === null || !trajectory?.setFrame) return;
@@ -957,25 +1162,22 @@ async function loadPendingFrame() {
   frameRequest = request;
   framePanel.setAttribute("aria-busy", "true");
   try {
-    const align = Boolean(payload.playback.align && trajectory.selectionIndices?.length >= 3);
-    if (trajectory.superpose !== align) {
-      // Keep NGL's reference coordinates. Changing its selection here would reset
-      // the reference and start an unrequested load while a seek is pending.
-      trajectory.superpose = align;
-      trajectory.frameCache = {};
-      trajectory.boxCache = {};
-      trajectory.frameCacheSize = 0;
-    }
-    if (indexed && !trajectory.frameCache[request.index]) {
-      const raw = indexed.read(sourceIndex(request.index), decodeXtc);
-      preparedFrame = checkCoordinates(raw instanceof Promise ? await raw : raw, request.index);
+    restoreFrame();
+    configureTransform();
+    if (!trajectory.frameCache[request.index]) {
+      const raw = readCoordinates(request.index);
+      const xyz = checkCoordinates(raw instanceof Promise ? await raw : raw, request.index);
+      // Cache through NGL so its fit and frame bookkeeping run exactly once.
+      trajectory._process(request.index, undefined, xyz, frameCount);
     }
     trajectory.setFrame(request.index, () => {
-      preparedFrame = null;
       // NGL otherwise retains every visited frame indefinitely.
-      const keys = Object.keys(trajectory.frameCache);
+      recent.delete(request.index);
+      recent.add(request.index);
       const limit = Math.max(2, Math.min(8, Math.floor(16777216 / (12 * structureAtomCount()))));
-      for (const key of keys.filter(k => Number(k) !== request.index).slice(0, Math.max(0, keys.length - limit))) {
+      while (recent.size > limit) {
+        const key = recent.values().next().value;
+        recent.delete(key);
         delete trajectory.frameCache[key];
         delete trajectory.boxCache[key];
         trajectory.frameCacheSize--;
@@ -1009,7 +1211,7 @@ function setFrame(index) {
 function broadcastFrame(manual = false) {
   if (!payload.playback.sync || !lifecycleActive || frameCount < 2) return;
   const progress = (requestedFrame() - rangeStart()) / Math.max(1, rangeEnd() - rangeStart());
-  window.parent.postMessage({ type: "pptmaker:molecule:sync", progress, playing: timer !== null, manual }, "*");
+  window.parent.postMessage({ type: "pptmaker:molecule:sync", progress, time: payload.playback.syncTime ? indexed?.time(sourceIndex(requestedFrame())) : undefined, playing: timer !== null, manual }, "*");
 }
 function play({ restart = true, manual = false } = {}) {
   if (rangeEnd() <= rangeStart() || !lifecycleActive) return;
@@ -1020,7 +1222,8 @@ function play({ restart = true, manual = false } = {}) {
   lastFrameTime = performance.now();
   const tick = now => {
     if (!lifecycleActive) { stop(); return; }
-    const delay = 1000 / Math.max(1, Math.min(30, Number(speedInput.value) || 10));
+    const delay = 1000 / Math.max(1, Math.min(60, Number(speedInput.value) || 10));
+    if (now - lastFrameTime < delay) interpolate(Math.max(0, now - lastFrameTime) / delay);
     // Pace from completed loads: never overlap requests or catch up with a burst after a slow frame.
     if (!snapshotting && !frameRequest && pendingFrame === null && !trajectory?.inProgress && now - lastFrameTime >= delay) {
       if (currentFrame === terminalFrame()) {
@@ -1116,7 +1319,7 @@ function showLoadedStructure(multi = false) {
   if (trajectory) trajectory._doSuperpose = fitToReference;
   if (!tools) tools = (${installMoleculeTools.toString()})({
     stage, component, payload, drawn: announceDrawn, pause: stop, view: getViewState,
-    frames: () => frameCount, sourceFrame: () => sourceIndex(currentFrame) + 1, locate: locateFrame, presenting: () => presenting,
+    frames: () => frameCount, sourceFrame: () => originalNumber(currentFrame), changed: () => timeline?.refresh(), locate: locateFrame, presenting: () => presenting,
     focus: focusSelection,
     visit(target) {
       if (frameCount > 1) seek(locateFrame(target.frame).index);
@@ -1126,6 +1329,17 @@ function showLoadedStructure(multi = false) {
     },
   });
   updateStatus();
+  if (frameCount > 1 && !timeline) timeline = installMoleculeTimeline({
+    count: frameCount, payload, fitted: currentAlignment, current: () => currentFrame, coordinates: processedCoordinates,
+    start: rangeStart, end: rangeEnd, locate: locateFrame, seek, editable: () => !presenting && !payload.locked,
+    range(a, b) {
+      const limits = { first: a + 1, last: b + 1, startFrame: (payload.playback.reverse ? b : a) + 1 };
+      Object.assign(payload.playback, limits);
+      updateRange();
+      seek(limits.startFrame - 1);
+      window.parent.postMessage({ type: "pptmaker:molecule:range", elementId: payload.elementId, ...limits }, "*");
+    },
+  });
   setupTrajectoryControls();
   window.parent.postMessage({
     type: "pptmaker:molecule:ready", elementId: payload.elementId,
@@ -1189,9 +1403,11 @@ async function load() {
       multi = isMoleculeTrajectoryData(moleculeData, format);
     }
     if (multi && format === "pdb" && !/^MODEL\\b/m.test(moleculeData)) moleculeData = normalizeEndDelimitedPdbTrajectory(moleculeData);
+    textCells = moleculeTextCells(moleculeData, format);
     const blob = new Blob([moleculeData], { type: "text/plain" });
     component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi });
     if (!structureAtomCount()) throw new Error("no atoms were found in it");
+    if (multi || payload.trajectory?.url) reference = component.structure.getAtomData({ what: { position: true } }).position.slice();
     if (multi && component?.addTrajectory) {
       trajectory = getTrajectoryFromComponent(component.addTrajectory("", { sele: "not hydrogen" }));
       frameCount = trajectory?.frameCount || 0;
@@ -1218,6 +1434,19 @@ async function load() {
     setStatus("Could not show this file: " + (err && err.message ? err.message : err), "error");
   }
 }
+// A drop on the interactive canvas never bubbles through the iframe to the slide.
+document.addEventListener("dragover", event => {
+  if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+}, true);
+document.addEventListener("drop", event => {
+  if (!event.dataTransfer?.files.length) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!presenting && !payload.locked && payload.elementId) {
+    window.parent.postMessage({ type: "pptmaker:molecule:drop", elementId: payload.elementId,
+      files: Array.from(event.dataTransfer.files) }, "*");
+  }
+}, true);
 function focusSelection(sele) {
   const selection = new NGL.Selection(sele);
   if (selection.selection?.error || !component.structure.getAtomIndices(selection).length) return;
@@ -1230,7 +1459,9 @@ presentRotateBtn.addEventListener("click", () => {
 });
 document.getElementById("present-reset").addEventListener("click", () => resetView());
 const full = document.getElementById("present-full");
-full.hidden = !document.fullscreenEnabled;
+const expand = document.getElementById("mol-expand");
+expand.hidden = full.hidden = !document.fullscreenEnabled;
+expand.onclick = () => full.click();
 full.onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -1240,6 +1471,7 @@ full.onclick = async () => {
   }
 };
 document.addEventListener("fullscreenchange", () => {
+  expand.textContent = document.fullscreenElement ? "Collapse" : "Expand";
   full.setAttribute("aria-label", document.fullscreenElement ? "Exit fullscreen" : "Fullscreen molecule");
   resizeViewer();
 });
@@ -1294,7 +1526,7 @@ window.addEventListener("message", async event => {
     // The other viewer stopping by itself (its last frame, a pick) concerns only those it was playing.
     if (!message.playing && !message.manual && !following && !wasPlaying) return;
     stop({ quiet: true });
-    setFrame(rangeStart() + (rangeEnd() - rangeStart()) * message.progress);
+    setFrame(nearestTime(message.time, rangeStart() + (rangeEnd() - rangeStart()) * message.progress));
     if (message.playing) {
       following = true;
       playBtn.textContent = "Pause";
@@ -1323,12 +1555,14 @@ window.addEventListener("message", async event => {
       modeInput.value = payload.playback.mode || "loop";
     }
     const next = payload.playback;
+    if (previous.quality !== next.quality || previous.isolate !== next.isolate) await applyRepresentations();
+    if (previous.isolate !== next.isolate && next.isolate) focusSelection(representationPlan()[0][1].sele);
     if (previous.reverse !== next.reverse || previous.mode !== next.mode) direction = next.reverse ? -1 : 1;
     if (frameCount > 1) {
       updateRange();
       syncFrameControls();
       if (previous.startFrame !== next.startFrame || previous.first !== next.first || previous.last !== next.last) seek(next.startFrame - 1);
-      else if (previous.align !== next.align) seek(currentFrame);
+      else if (previous.align !== next.align || previous.fitSelection !== next.fitSelection || previous.correctPbc !== next.correctPbc || previous.smooth !== next.smooth) seek(currentFrame);
     }
   }
   if (Object.prototype.hasOwnProperty.call(message, "fogColor")) payload.fogColor = message.fogColor || "";
@@ -1445,6 +1679,33 @@ window.addEventListener("message", event => {
   }
   window.parent.postMessage({ type: "pptmaker:molecule:thumbnail-response", requestId: message.requestId, dataUrl }, "*");
 });
+// Movie capture runs only in a temporary off-screen viewer owned by the exporting page.
+window.addEventListener("message", async event => {
+  if (event.source !== window.parent || event.data?.type !== "pptmaker:molecule:movie" || !payload.capture) return;
+  const send = data => window.parent.postMessage({ type: "pptmaker:molecule:movie-frame", ...data }, "*");
+  try {
+    const first = rangeStart(), last = rangeEnd(), total = last - first + 1;
+    if (!trajectory || total < 2) throw new Error("Choose at least two trajectory frames.");
+    if (total > 600) throw new Error("Choose a playback range of up to 600 frames.");
+    if (rejectedTrajectoryMessage) throw new Error(rejectedTrajectoryMessage);
+    stop();
+    stage.setSpin(false);
+    for (let k = 0; k < total; k++) {
+      const index = payload.playback.reverse ? last - k : first + k;
+      setFrame(index);
+      while (frameRequest || pendingFrame !== null) await new Promise(resolve => setTimeout(resolve, 8));
+      if (currentFrame !== index || status.parentElement.classList.contains("is-error")) throw new Error("Could not capture frame " + (index + 1));
+      // NGL paints an opaque background in linear light, much darker than on the slide. Put the colour in here.
+      const picture = await createImageBitmap(await stage.makeImage({ factor: 1, antialias: true, trim: false, transparent: true }));
+      const canvas = new OffscreenCanvas(picture.width, picture.height), ctx = canvas.getContext("2d");
+      ctx.fillStyle = fogColor();
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(picture, 0, 0);
+      picture.close();
+      send({ blob: await canvas.convertToBlob({ type: "image/png" }), total, number: k + 1 });
+    }
+  } catch (error) { send({ error: error.message }); }
+});
 // A picture of the current view, for exports (PDF, PNG, PowerPoint) that cannot look inside this frame.
 window.addEventListener("message", async event => {
   const message = event.data || {};
@@ -1454,6 +1715,7 @@ window.addEventListener("message", async event => {
   // picture at a time; the one being drawn answers.
   if (loading || snapshotting || frameRequest || pendingFrame !== null) return;
   let dataUrl = null;
+  restoreFrame();
   snapshotting = true;
   try {
     if (stage && component) {
@@ -1510,6 +1772,7 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
     const rawContent = String(elementData.content || "");
     const externalContent = isMoleculeContentUrl(rawContent);
     const payload = {
+        capture: elementData.moleculeCapture === true,
         data: externalContent ? "" : String(rawContent || createDefaultMoleculeContent()),
         dataUrl: externalContent ? rawContent : "",
         elementId: String(elementData.id || ""),
@@ -1523,7 +1786,7 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
         defaultStyle: ["cartoon", "stick", "sphere", "line", "surface"].includes(elementData.moleculeDefaultStyle)
             ? elementData.moleculeDefaultStyle
             : "cartoon",
-        defaultColor: ["default", "chain", "amino", "ssJmol", "spectrum", "custom"].includes(elementData.moleculeDefaultColor)
+        defaultColor: ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(elementData.moleculeDefaultColor)
             ? elementData.moleculeDefaultColor
             : "spectrum",
         layers: Array.isArray(elementData.moleculeRepresentationLayers)
@@ -1535,7 +1798,7 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
         backgroundColor: normalizeMoleculeBackgroundColor(elementData.styles?.backgroundColor || "#020617"),
         fogColor: String(elementData.moleculeFogColor || ""),
         trajectory: elementData.moleculeTrajectory?.url
-            ? { first: elementData.moleculeTrajectory.first, last: elementData.moleculeTrajectory.last, stride: elementData.moleculeTrajectory.stride, url: String(elementData.moleculeTrajectory.url), format: String(elementData.moleculeTrajectory.format || "xtc").toLowerCase() }
+            ? { originalFirst: elementData.moleculeTrajectory.originalFirst, originalStep: elementData.moleculeTrajectory.originalStep, first: elementData.moleculeTrajectory.first, last: elementData.moleculeTrajectory.last, stride: elementData.moleculeTrajectory.stride, url: String(elementData.moleculeTrajectory.url), format: String(elementData.moleculeTrajectory.format || "xtc").toLowerCase() }
             : null,
         depthCue: elementData.moleculeDepthCue !== false,
     };
@@ -1587,6 +1850,14 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:${backgroun
 #traj-number{width:66px;text-align:center}
 #traj-mode{max-width:100%;cursor:pointer}
 #traj-speed-label{min-width:43px;text-align:right}
+.analysis{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;grid-column:1/-1}
+.analysis select{color:#e2e8f0;background:#1e293b;border:1px solid #64748b;border-radius:5px;font-size:11px;padding:3px}
+#traj-plot{width:100%;height:16px;background:#1e293b;border-radius:4px;touch-action:none;cursor:crosshair}
+#traj-plot.graph{height:52px}
+#traj-stat,#traj-warning,#traj-cell{grid-column:1/-1;color:#fed7aa;font-size:11px}
+#traj-stat{color:#a5f3fc}
+#traj-warning:empty,#traj-cell:empty,.compact .analysis,.presentation-mode #traj-all{display:none}
+#traj-source{white-space:nowrap;color:#fcd34d}
 #traj-time{color:#a5f3fc}
 .trajectory-frame-label,.trajectory-speed,#traj-time{white-space:nowrap}
 .trajectory-frame-label,.trajectory-speed{color:#e2e8f0}
@@ -1609,9 +1880,12 @@ body.presentation-mode .presentation-only{display:flex}
 .presentation-controls button[aria-pressed=true]{background:#4338ca}
 .inspect-strip{position:absolute;left:8px;top:8px;display:flex;gap:5px;pointer-events:auto;max-width:calc(100% - 130px)}
 .inspect-strip select,.inspect-panel :is(input,select){color-scheme:dark;background:#1e293b;color:#f8fafc;border:1px solid #64748b;border-radius:6px;font-size:12px;min-width:0;padding:5px}
-.inspect-strip select{width:130px}
+.inspect-strip select{width:130px;min-width:40px}.inspect-strip{max-width:calc(100% - 16px)}
 .inspect-panel{position:absolute;top:43px;left:8px;width:min(218px,calc(100% - 16px));display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:12px;max-height:calc(100% - 50px);overflow:auto;z-index:2}
 .inspect-panel :is(select,input,output){grid-column:1/-1}
+.inspect-panel details{grid-column:1/-1}
+.inspect-panel summary{padding:4px 0;cursor:pointer}
+.inspect-panel details :is(select,input){box-sizing:border-box;width:100%;margin:3px 0}
 .inspect-panel output{overflow-wrap:anywhere;color:#a5f3fc;padding:3px}
 .inspect-panel button:disabled{opacity:.5;cursor:default}
 .inspect-strip button[aria-expanded=true]{background:#4338ca}
@@ -1647,15 +1921,27 @@ body.presentation-mode .presentation-only{display:flex}
 <div class="top is-loading"><div id="status" class="status" role="status">Loading ${title}…</div></div>
 <div class="hud">
   <div class="inspect-strip">
+    <button id="mol-expand" class="secondary edit-view" hidden>Expand</button>
     <button id="inspect-toggle" class="secondary" aria-controls="inspect-panel" aria-expanded="false" hidden>Inspect</button>
     <select id="mol-views" aria-label="Saved views" hidden></select>
   </div>
+  <output id="mol-hint" style="position:absolute;top:44px;left:8px;font-size:12px;background:#0f172a"></output>
   <div id="inspect-panel" class="panel inspect-panel" hidden>
     <select id="inspect-mode" aria-label="Inspect atoms"><option value="inspect">Atom details</option><option value="distance">Distance · 2 atoms</option><option value="angle">Angle · 3 atoms</option></select>
     <output id="inspect-result" aria-live="polite"></output>
     <input id="inspect-name" aria-label="Label or view name" placeholder="Label or view name" maxlength="60">
     <button id="inspect-label">Add label</button><button id="inspect-focus" class="secondary">Fit residue</button>
     <button id="mol-save-view" class="edit-view">Save view</button><button id="mol-remove-view" class="secondary edit-view">Delete view</button>
+    <details><summary>Browse residues</summary>
+      <input type="search" id="mol-search" aria-label="Find chain or residue" placeholder="Chain, name or number">
+      <select id="mol-residues" aria-label="Residues"></select>
+    </details>
+    <details class="edit-view"><summary>Manage marks and views</summary>
+      <select id="mol-items" aria-label="Marks and views"></select>
+      <input id="mol-rename" maxlength="60" aria-label="New name" placeholder="New name">
+      <button data-item="rename">Rename</button> <button data-item="delete">Delete</button>
+      <button data-item="up" aria-label="Move up">↑</button> <button data-item="down" aria-label="Move down">↓</button>
+    </details>
     <button id="inspect-undo" class="secondary" style="grid-column:1/-1">Remove last mark</button>
   </div>
   <div class="panel presentation-controls presentation-only">
@@ -1664,12 +1950,20 @@ body.presentation-mode .presentation-only{display:flex}
     <button id="present-full" class="secondary" type="button" aria-label="Fullscreen molecule" title="Fullscreen molecule">⛶</button>
   </div>
   <div id="trajectory-panel" class="panel trajectory-controls" role="group" aria-label="Trajectory playback" hidden>
+    <div class="analysis">
+      <select id="traj-metric" aria-label="Plot trajectory"><option value="">Timeline</option><option value="rmsd">RMSD</option><option value="distance">Distance</option></select>
+      <canvas id="traj-plot" title="Click to seek · Drag to set the playback range · Gold marks saved views"></canvas>
+      <button id="traj-all" class="secondary" title="Reset playback range">All</button>
+      <output id="traj-stat" hidden></output>
+    </div>
+    <span id="traj-warning"></span><span id="traj-cell"></span>
     <div class="timeline">
       <input id="traj-frame" type="range" min="0" max="0" value="0" aria-label="Trajectory frame">
       <div class="frame-position">
         <input id="traj-number" type="number" min="1" value="1" step="1" aria-label="Go to frame">
         <span id="traj-label" class="trajectory-frame-label">/ 0</span>
       </div>
+      <span id="traj-source" hidden></span>
       <span id="traj-time" hidden></span>
       <button id="traj-toggle" type="button" class="secondary" aria-expanded="true" title="Collapse playback controls" aria-label="Collapse playback controls">⌄</button>
     </div>
@@ -1680,7 +1974,7 @@ body.presentation-mode .presentation-only{display:flex}
       <button id="traj-next" type="button" aria-label="Next frame" title="Next frame">›</button>
       <button id="traj-last" type="button" aria-label="Last frame" title="Last frame">›|</button>
     </div>
-    <label class="trajectory-speed"><input id="traj-speed" type="range" min="1" max="30" step="1" value="10" aria-label="Trajectory speed, frames per second" title="Frames per second"><output id="traj-speed-label">10 FPS</output></label>
+    <label class="trajectory-speed"><input id="traj-speed" type="range" min="1" max="60" step="1" value="10" aria-label="Trajectory speed, frames per second" title="Frames per second"><output id="traj-speed-label">10 FPS</output></label>
     <select id="traj-mode" aria-label="Playback mode" title="Playback mode">
       <option value="loop">Loop</option><option value="once">Once</option><option value="ping-pong">Ping-pong</option>
     </select>
@@ -1758,7 +2052,7 @@ function moleculeEmbedSettingsMessage(elData, slide) {
         notes: normalizeMoleculeNotes(elData.moleculeNotes),
         projection: elData.moleculeProjection === "orthographic" ? "orthographic" : "perspective",
         defaultStyle: ["cartoon", "stick", "sphere", "line", "surface"].includes(elData.moleculeDefaultStyle) ? elData.moleculeDefaultStyle : "cartoon",
-        defaultColor: ["default", "chain", "amino", "ssJmol", "spectrum", "custom"].includes(elData.moleculeDefaultColor) ? elData.moleculeDefaultColor : "spectrum",
+        defaultColor: ["default", "chain", "amino", "ssJmol", "accessible", "spectrum", "custom"].includes(elData.moleculeDefaultColor) ? elData.moleculeDefaultColor : "spectrum",
         layers: Array.isArray(elData.moleculeRepresentationLayers)
             ? elData.moleculeRepresentationLayers.map(normalizeMoleculeRepresentationLayer).slice(0, 12)
             : [],
@@ -1847,13 +2141,13 @@ function attachMoleculeDataBridge(iframe, elementData = {}) {
         try {
             const response = await fetch(message.url, { credentials: "same-origin" });
             if (!response.ok) throw new Error(`Molecule fetch failed (${response.status})`);
-            // Binary trajectories go over as a buffer handed to the frame, not copied.
-            const data = message.binary ? await response.arrayBuffer() : await response.text();
+            // Blobs support disk-backed slices. Only the header and requested frames need JS buffers.
+            const data = message.binary ? await response.blob() : await response.text();
             iframe.contentWindow?.postMessage({
                 type: "pptmaker:molecule:data-response",
                 requestId: message.requestId,
                 data,
-            }, "*", message.binary ? [data] : []);
+            }, "*");
         } catch (err) {
             iframe.contentWindow?.postMessage({
                 type: "pptmaker:molecule:data-response",

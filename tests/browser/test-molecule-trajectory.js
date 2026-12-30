@@ -161,6 +161,43 @@ function createFixture(directory) {
             const update = playback => host.evaluate((node, settings) => node.contentWindow.postMessage({
                 type: "pptmaker:molecule:update", playback: normalizeMoleculePlayback(settings),
             }, "*"), playback);
+            const compact = await page.evaluate(async () => {
+                const el = { type: "molecule", moleculeTrajectory: {
+                    url: "/media/__trajectory_test/path_protein.dcd", format: "dcd", first: 2, last: 14, stride: 2,
+                }, moleculePlayback: { first: 2, last: 5, startFrame: 3, compactExport: true } };
+                const result = await processStateAssets({ slides: [{ elements: [el] }] });
+                const copy = result.processedState.slides[0].elements[0];
+                const data = atob(copy.moleculeTrajectory.url.split(",")[1]);
+                const file = await indexMoleculeTrajectory(new Blob([Uint8Array.from(data, c => c.charCodeAt(0))]), "dcd");
+                return [el.moleculeTrajectory.first, file.count, copy.moleculeTrajectory.originalFirst,
+                    copy.moleculeTrajectory.originalStep, copy.moleculePlayback.startFrame, (await file.read(3))[1]];
+            });
+            assert.deepEqual(compact.slice(0,5), [2,4,4,2,2]);
+            assert(Math.abs(compact[5] - Math.sin(9 / 5)) < 1e-4);
+            const repaired = await page.evaluate(() => {
+                const unwrap = moleculeBondUnwrapper({ atomCount: 4, bondStore: {
+                    count: 2, atomIndex1: [1,0], atomIndex2: [2,1],
+                } });
+                const xyz = [11,9,0, 9,0,0, 0,1,0, 6,3,0];
+                unwrap(xyz, [10,0,0, 2,10,0, 0,0,10]);
+                return xyz;
+            });
+            assert.deepEqual(repaired, [11,9,0, 11,10,0, 12,11,0, 6,3,0], "Triclinic bond repair changed a separate fragment");
+            await update({ fps: 1, smooth: true, startFrame: 10 });
+            await viewer.waitForFunction(() => document.getElementById("traj-speed").value === "1");
+            await click("Play or pause trajectory");
+            await viewer.waitForFunction(() => {
+                const t = sfMoleculeViewer.trajectory();
+                return Math.abs(sfMoleculeViewer.component().structure.atomStore.y[0] - t.frameCache[t.currentFrame][1]) > 0.001;
+            });
+            await click("Play or pause trajectory");
+            await settled(9);
+            await update({ fps: 60, startFrame: 10, fitSelection: "chain A and resid 1-3", align: true });
+            await viewer.waitForFunction(() => sfMoleculeViewer.trajectory().selectionIndices.length === 3);
+            assert.equal(await viewer.locator("#traj-speed-label").textContent(), "60 FPS");
+            await viewer.selectOption("#traj-metric", "rmsd");
+            await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("peak"));
+            await viewer.selectOption("#traj-metric", "");
             await update({ fps: 15, startFrame: 7, reverse: true, first: 4, last: 7, mode: "once", sync: true });
             await settled(6);
             await click("Play or pause trajectory"); await settled(3);
@@ -183,12 +220,18 @@ function createFixture(directory) {
             await other.locator("#traj-play").waitFor();
             await click("Last frame"); await settled(6);
             await other.waitForFunction(() => sfMoleculeViewer.trajectory().currentFrame === 6, null, { timeout: 5000 });
+            assert.equal(await other.locator("#traj-source").textContent(), "File 14");
             const y = await other.evaluate(() => sfMoleculeViewer.component().structure.atomStore.y[0]);
             assert(Math.abs(y - Math.sin(13 / 5)) < 1e-4, "Stride did not select the expected source frame");
             await second.evaluate(node => { node._moleculeDataBridgeCleanup(); node.remove(); });
             await update({ autoplay: true, fps: 12, startFrame: 10, advance: true });
             await settled(9);
             await click("Inspect");
+            await viewer.locator("#mol-search").evaluate(input => {
+                input.value = "A ALA3";
+                input.dispatchEvent(new Event("input"));
+            });
+            assert.equal(await viewer.locator("#mol-residues option").count(), 2);
             await viewer.locator("#inspect-name").fill("View ten");
             await click("Save view");
             const pick = async index => {
@@ -203,9 +246,18 @@ function createFixture(directory) {
             await pick(2);
             await viewer.locator("#inspect-result").filter({ hasText: "ALA3" }).waitFor({ timeout: 3000 });
             await click("Add label");
+            await pick(1); await click("Add label");
             await viewer.locator("#inspect-mode").selectOption("distance");
             await pick(2); await pick(3);
             await viewer.locator("#inspect-result").filter({ hasText: "Å" }).waitFor({ timeout: 3000 });
+            const distance = await viewer.locator("#inspect-result").textContent();
+            await click("First frame"); await settled(0);
+            assert.notEqual(await viewer.locator("#inspect-result").textContent(), distance, "Inspector kept a stale distance");
+            await viewer.selectOption("#traj-metric", "distance");
+            await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("First distance"));
+            await viewer.selectOption("#traj-metric", "");
+            await viewer.locator("#traj-number").fill("10");
+            await viewer.locator("#traj-number").press("Enter"); await settled(9);
             await viewer.locator("#inspect-mode").selectOption("angle");
             await pick(1); await pick(2); await pick(3);
             await viewer.locator("#inspect-result").filter({ hasText: "°" }).waitFor({ timeout: 3000 });
@@ -376,6 +428,7 @@ function createFixture(directory) {
                 const data = {
                     ...createMoleculeElementData({ sourceUrl: "/media/__trajectory_test/protein.pdb" }),
                     moleculeTrajectory: { url: "/media/__trajectory_test/small.xtc", format: "xtc" },
+                    moleculePlayback: { sync: true, syncTime: true },
                 };
                 node._moleculeDataBridgeCleanup?.();
                 attachMoleculeDataBridge(node, data);
@@ -389,6 +442,26 @@ function createFixture(directory) {
                 return [store.x[3], store.y[3], store.z[3]].map(v => Number(v.toFixed(2)));
             });
             assert.deepEqual(last, [11.4, 2, 1.5], "Short XTC lost coordinates or used incorrect units");
+            // Relative progress points at the first frame, but 7.4 ps is closest to the second.
+            await host.evaluate(node => node.contentWindow.postMessage({
+                type: "pptmaker:molecule:follow", manual: true, progress: 0, time: 7.4,
+            }, "*"));
+            await viewer.locator("#traj-time").filter({ hasText: "7.5 ps" }).waitFor();
+            const graph = await viewer.locator("#traj-plot").boundingBox();
+            // A click that slips three pixels, here over the border between two frames, only seeks.
+            await page.mouse.move(graph.x + graph.width / 4 - 1, graph.y + 3);
+            await page.mouse.down();
+            await page.mouse.move(graph.x + graph.width / 4 + 2, graph.y + 3);
+            await page.mouse.up();
+            assert.deepEqual([await viewer.locator("#traj-number").getAttribute("min"), await viewer.locator("#traj-number").getAttribute("max")],
+                ["1", "3"], "A click that slipped a little cut the playback range");
+            await page.mouse.move(graph.x + graph.width / 2, graph.y + 3);
+            await page.mouse.down();
+            await page.mouse.move(graph.x + graph.width - 1, graph.y + 3);
+            await page.mouse.up();
+            assert.equal(await viewer.locator("#traj-number").getAttribute("min"), "2");
+            await viewer.locator("#traj-all").click();
+            assert.equal(await viewer.locator("#traj-number").getAttribute("min"), "1");
             // A frame that is cut off or has other atoms must not hide the good frames before it.
             const line = (serial, chain, x, z) => `ATOM  ${String(serial).padStart(5)}  CA  GLY ${chain}${String(serial).padStart(4)}    ${[x, 0, z].map(v => v.toFixed(3).padStart(8)).join("")}  1.00  0.00           C`;
             const model = (number, chain, atoms) => [`MODEL     ${String(number).padStart(4)}`, ...Array.from({ length: atoms }, (_, i) => line(i + 1, chain, i * 3.8, number)), "ENDMDL"].join("\n") + "\n";
@@ -453,6 +526,112 @@ function createFixture(directory) {
             await viewer.waitForFunction(() => sfMoleculeViewer.trajectory().currentFrame === 1);
             const worst = Math.max(...(await atomsNow()).flatMap((atom, i) => atom.map((v, k) => Math.abs(v - reference[i][k]))));
             assert(worst < 0.01, "Alignment left an atom " + worst.toFixed(2) + " Å from the reference");
+
+            // A peptide and a water, wrapped atom by atom into a tilted cell. Frame 1 is whole in one set and split in the other.
+            const cell = [30, 0, 0, 13.524, 29.002, 0, 5.904, 10.078, 31.931];
+            const wrapped = (shift, wrap) => {
+                const chain = Array.from({ length: 18 }, (_, i) => [i * 1.25 + shift, 20 + shift + (i % 2) * 0.75, 3 + (i % 3) * 0.2]);
+                const water = [29 + 2 * shift, 5, 5];
+                return [...chain, water].map(([x, y, z]) => {
+                    if (!wrap) return [x, y, z];
+                    const n = Math.floor(z / cell[8]), m = Math.floor((y - n * cell[7]) / cell[4]);
+                    const l = Math.floor((x - n * cell[6] - m * cell[3]) / cell[0]);
+                    return [x - l * cell[0] - m * cell[3] - n * cell[6], y - m * cell[4] - n * cell[7], z - n * cell[8]];
+                });
+            };
+            const names = ["N", "CA", "C"], cryst = "CRYST1   30.000   32.000   34.000  70.00  80.00  65.00 P 1           1\n";
+            const isWater = i => i === 18;
+            const pdbFrame = xyz => xyz.map((atom, i) => (isWater(i) ? "HETATM" : "ATOM  ") + String(i + 1).padStart(5) + "  " +
+                (isWater(i) ? "O   HOH" : names[i % 3].padEnd(3) + " GLY") + " A" + String(Math.floor(i / 3) + 1).padStart(4) + "    " +
+                atom.map(v => v.toFixed(3).padStart(8)).join("") + "  1.00  0.00           " + (isWater(i) ? "O" : names[i % 3][0])).join("\n");
+            const groFrame = xyz => "Peptide\n" + xyz.length + "\n" + xyz.map((atom, i) => String(Math.floor(i / 3) + 1).padStart(5) + (isWater(i) ? "SOL  " : "GLY  ") +
+                (isWater(i) ? "OW" : names[i % 3]).padStart(5) + String(i + 1).padStart(5) + atom.map(v => (v / 10).toFixed(4).padStart(9)).join("")).join("\n") +
+                "\n   3.00000   2.90020   3.19310   0.00000   0.00000   1.35240   0.00000   0.59040   1.00780\n";
+            const models = (split, each) => [wrapped(split ? 12 : 0, split), wrapped(1, true), wrapped(9, true)].map((xyz, i) =>
+                (each ? cryst : "") + `MODEL     ${String(i + 1).padStart(4)}\n${pdbFrame(xyz)}\nENDMDL\n`).join("") + "END\n";
+            const showCell = async (format, data, playback = {}) => {
+                await host.evaluate((node, { format, data, playback }) => {
+                    node.srcdoc = buildMoleculeEmbedSrcdoc({ ...createMoleculeElementData({ data, format }), moleculePlayback: { correctPbc: true, align: true, ...playback } });
+                }, { format, data, playback });
+                await viewer.waitForFunction(() => window.sfMoleculeViewer?.trajectory()?.frameCount === 3 && !document.querySelector(".top.is-loading"));
+            };
+            const cut = wrapped(12, true).slice(0, 18);
+            assert(cut.some((atom, i) => i && Math.hypot(...atom.map((v, k) => v - cut[i - 1][k])) > 20), "The split structure is not split");
+            for (const [name, format, data] of [
+                ["one CRYST1 for all models", "pdb", cryst + models(false, false)],
+                ["a CRYST1 for every model", "pdb", models(false, true)],
+                ["GRO", "gro", [wrapped(0, false), wrapped(1, true), wrapped(9, true)].map(groFrame).join("")],
+                ["a structure that is itself split", "pdb", cryst + models(true, false)],
+                ["a split GRO, without chain names", "gro", [wrapped(12, true), wrapped(1, true), wrapped(9, true)].map(groFrame).join("")],
+            ]) {
+                await showCell(format, data);
+                await click("Last frame");
+                await viewer.waitForFunction(() => sfMoleculeViewer.trajectory().currentFrame === 2);
+                const chain = (await atomsNow()).slice(0, 18);
+                const longest = Math.max(...chain.slice(1).map((atom, i) => Math.hypot(...atom.map((v, k) => v - chain[i][k]))));
+                assert(longest < 1.6, `Bond repair in a tilted cell, ${name}: neighbours are ${longest.toFixed(1)} Å apart`);
+                // The water moved 18 Å. Only the fitted peptide counts, and it did not change its shape.
+                await viewer.selectOption("#traj-metric", "rmsd");
+                await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("peak"));
+                const rmsd = await viewer.locator("#traj-stat").textContent();
+                assert(rmsd.startsWith("RMSD of 18 atoms") && Number(rmsd.split("peak ")[1]) < 0.05, `${name}: ${rmsd}`);
+            }
+            const placeholder = await page.evaluate(text => moleculeTextCells(text, "pdb"), "CRYST1    1.000    1.000    1.000  90.00  90.00  90.00 P 1           1\n" + pdbFrame(cut));
+            assert.deepEqual(placeholder, [null], "The 1 Å placeholder cell was taken for a real one");
+            // Between the first two frames the water leaves the cell on one side and comes back on the other.
+            await showCell("pdb", cryst + models(false, false), { smooth: true, fps: 1, align: false });
+            const strayed = await viewer.evaluate(async () => {
+                const store = sfMoleculeViewer.component().structure.atomStore, start = [store.x[18], store.y[18], store.z[18]];
+                document.getElementById("traj-play").click();
+                let far = 0;
+                while (sfMoleculeViewer.trajectory().currentFrame === 0) {
+                    far = Math.max(far, Math.hypot(store.x[18] - start[0], store.y[18] - start[1], store.z[18] - start[2]));
+                    await new Promise(requestAnimationFrame);
+                    if (sfMoleculeViewer.trajectory().currentFrame) break;
+                }
+                document.getElementById("traj-play").click();
+                return far;
+            });
+            assert(strayed > 0.3 && strayed < 2.1, "An interpolated water moved " + strayed.toFixed(1) + " Å instead of up to 2 Å");
+
+            // Movie frames have the colour the molecule has on its slide.
+            const movies = await page.evaluate(async data => {
+                const realFetch = window.fetch, slide = state.slides[currentSlideIndex], colours = [], before = slide.backgroundColor;
+                window.fetch = async (url, options) => {
+                    if (!String(url).includes("molecule-movie")) return realFetch(url, options);
+                    const frames = await options.body.get("frames").arrayBuffer();
+                    const length = new DataView(frames).getUint32(0);
+                    const picture = await createImageBitmap(new Blob([frames.slice(4, 4 + length)], { type: "image/png" }));
+                    const ctx = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+                    ctx.drawImage(picture, 0, 0);
+                    colours.push(Array.from(ctx.getImageData(3, 3, 1, 1).data).join());
+                    return new Response(new Blob(["movie"]));
+                };
+                try {
+                    slide.backgroundColor = "#101820";
+                    for (const backgroundColor of ["#4a6fa5", "transparent"]) {
+                        const el = { ...createMoleculeElementData({ data }), id: "movie-test", type: "molecule", width: "300px", height: "200px", styles: { backgroundColor } };
+                        slide.elements.push(el);
+                        await renderMoleculeMovie(el, "mp4");
+                        slide.elements.pop();
+                    }
+                } finally {
+                    window.fetch = realFetch;
+                    slide.backgroundColor = before;
+                }
+                return colours;
+            }, aligned);
+            assert.deepEqual(movies, ["74,111,165,255", "16,24,32,255"], "A movie has another background than the slide");
+
+            const refusals = await page.evaluate(async () => {
+                const reason = async name => {
+                    const el = { type: "molecule", moleculeTrajectory: { url: "/media/__trajectory_test/" + name, name, format: "xtc" }, moleculePlayback: { compactExport: true } };
+                    return processStateAssets({ slides: [{ elements: [] }, { elements: [el] }] }).then(() => "", error => error.message);
+                };
+                return [await reason("gone.xtc"), await reason("protein.pdb")];
+            });
+            assert.equal(refusals[0], "Could not include gone.xtc on slide 2. Reconnect or replace the file and try again.");
+            assert(refusals[1].startsWith("Could not compact protein.pdb on slide 2. "), refusals[1]);
 
             // A saved view keeps its frame in the file when the same file is imported with a stride.
             const strided = async (stride, frame) => {
@@ -524,6 +703,25 @@ function createFixture(directory) {
                 renderSlidesFromState();
             }, cases[0][1].data);
             await page.locator(".notification").filter({ hasText: "Only the first frame is shown." }).waitFor();
+            // A movie that cannot be made leaves its molecule as a still picture, and the export goes on.
+            const kept = await page.evaluate(async data => {
+                _upsertMoleculeElement(createMoleculeElementData({ data, name: "Turning", format: "pdb" }));
+                const slide = state.slides[currentSlideIndex], el = slide.elements.at(-1);
+                slide.elements = [el];
+                el.moleculePlayback = normalizeMoleculePlayback({ moviePptx: true });
+                renderSlidesFromState();
+                const realFetch = window.fetch;
+                window.fetch = (url, options) => String(url).includes("molecule-movie")
+                    ? Promise.resolve(new Response('{"error":"Movie export requires FFmpeg on the server."}', { status: 503 })) : realFetch(url, options);
+                try {
+                    const copy = JSON.parse(JSON.stringify(state));
+                    await replaceMoleculesWithPictures(copy);
+                    const { type, content } = copy.slides[currentSlideIndex].elements[0];
+                    return type + " " + content.slice(0, 15);
+                } finally { window.fetch = realFetch; }
+            }, aligned);
+            assert.equal(kept, "image data:image/png;");
+            await page.locator(".notification").filter({ hasText: "No movie for Turning on slide 1. Movie export requires FFmpeg" }).waitFor();
             assert.deepEqual(errors, []);
         }
         await host.evaluate(node => { node._moleculeDataBridgeCleanup?.(); node.remove(); });

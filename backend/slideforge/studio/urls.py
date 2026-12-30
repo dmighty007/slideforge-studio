@@ -7,6 +7,7 @@ from .views import (
     asset_pdf_page,
     asset_upload,
     asset_video_webm,
+    molecule_movie,
     export_pptx_view,
     font_files_view,
     fonts_view,
@@ -22,6 +23,7 @@ from .views import (
 
 urlpatterns = [
     path("auth/session/", auth_session, name="auth-session"),
+    path("assets/molecule-movie/", molecule_movie, name="molecule-movie"),
     path("assets/upload/", asset_upload, name="asset-upload"),
     path("assets/pdf-page/", asset_pdf_page, name="asset-pdf-page"),
     path("assets/video-webm/", asset_video_webm, name="asset-video-webm"),
