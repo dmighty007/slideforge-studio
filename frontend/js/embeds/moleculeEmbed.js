@@ -25,6 +25,7 @@ function normalizeMoleculePlayback(raw = {}) {
         advance: raw?.advance === true,
         showTime: raw?.showTime !== false,
         autoHide: raw?.autoHide !== false,
+        hideControls: raw?.hideControls === true,
         mode: ["once", "ping-pong"].includes(raw?.mode) ? raw.mode : "loop",
     };
 }
@@ -1512,6 +1513,7 @@ async function load() {
       impostor: true,
       cameraType: payload.projection === "orthographic" ? "orthographic" : "perspective",
     });
+    stage.tooltip?.classList.add("atom-tip"); // NGL's label of the atom under the pointer
     if (stage.mouseControls?.remove) {
       stage.mouseControls.remove("scroll-shift");
       stage.mouseControls.remove("drag-middle");
@@ -1611,6 +1613,7 @@ let idleTimer;
 function revealControls() {
   clearTimeout(idleTimer);
   document.body.classList.remove("idle");
+  document.body.classList.toggle("no-controls", presenting && payload.playback.hideControls === true);
   if (presenting && payload.playback.autoHide !== false) {
     idleTimer = setTimeout(() => {
       if (document.getElementById("inspect-panel").hidden) document.body.classList.add("idle");
@@ -1680,6 +1683,7 @@ window.addEventListener("message", async event => {
   if (message.playback) {
     const previous = payload.playback;
     payload.playback = message.playback;
+    revealControls();
     if (speedInput && previous.fps !== payload.playback.fps) {
       speedInput.value = String(payload.playback.fps); speedLabel.textContent = payload.playback.fps + " FPS";
     }
@@ -2025,6 +2029,7 @@ body.presentation-mode .presentation-only{display:flex}
 .presentation-mode .edit-view{display:none}
 .presentation-mode .presentation-controls{top:8px;right:8px}
 .hud{transition:opacity .25s}
+.no-controls :is(.hud,.atom-tip){visibility:hidden}
 .presentation-mode.idle .hud:not(:has(:focus-visible)){opacity:0}
 .presentation-mode.idle .hud:not(:has(:focus-visible)) *{pointer-events:none}
 @media(max-width:420px){

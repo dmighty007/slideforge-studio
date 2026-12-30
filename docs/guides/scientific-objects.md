@@ -91,7 +91,9 @@ Click the timeline to seek or drag at least five pixels across it to save a play
 
 Pause on a frame and adjust the camera. Open **Inspect**, enter a name and choose **Save view**. A view keeps its frame's number in the original file, so it still fits after you import another range or stride. If that frame is left out, the menu says so and the nearest one opens. Repeat for each stop in your talk. Recall a bookmark from **Saved views** or select it and choose **Delete view** in Inspect.
 
-Under **Saved views and presenting**, enable **Click molecule to advance views**. During the talk, close Inspect and click the molecule to visit the next saved frame and camera position. Use the fullscreen button where supported. Idle controls fade after three seconds and return on pointer movement or keyboard input.
+Under **Saved views and presenting**, enable **Click molecule to advance views**. During the talk, close Inspect and click the molecule to visit the next saved frame and camera position. Use the fullscreen button where supported.
+
+During a talk, the buttons and playback bar fade after three seconds without input and return when you move the pointer or press a key. **Controls in talks** changes this: **Always show** keeps them on screen, and **Never show** leaves only the molecule, without the atom label under the pointer. With **Never show** you can still drag and zoom, click through saved views and use the playback keys after clicking the molecule. Turn on **Play on slide entry** if the trajectory should start by itself.
 
 ### Export a structure or trajectory
 
