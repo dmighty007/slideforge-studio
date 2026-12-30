@@ -345,279 +345,277 @@ function _buildSlideWorkspacePanel(panel) {
     `;
   panel.appendChild(notesGrp);
 
-  setTimeout(() => {
-    const layoutSelect = document.getElementById("prop-slide-layout");
-    const applyBtn = document.getElementById("prop-apply-layout");
-    const insertBtn = document.getElementById("prop-insert-layout-slide");
-    const presetSearchInput = document.getElementById("preset-search-input");
-    const presetCategoryFilter = document.getElementById(
-      "preset-category-filter",
-    );
-    const masterSelect = document.getElementById("prop-slide-master");
-    const masterLogoInput = document.getElementById("prop-master-logo");
-    const masterFooterInput = document.getElementById("prop-master-footer");
-    const masterSlideNumberInput = document.getElementById(
-      "prop-master-slide-number",
-    );
-    const bgUrlInput = document.getElementById("prop-slide-bg-url");
-    const bgFitInput = document.getElementById("prop-slide-bg-fit");
-    const bgApplyBtn = document.getElementById("prop-slide-bg-apply");
-    const bgUploadBtn = document.getElementById("prop-slide-bg-upload");
-    const bgClearBtn = document.getElementById("prop-slide-bg-clear");
-    const bgThreeBtn = document.getElementById("prop-slide-bg-three");
-    const bgThreeStyleInput = document.getElementById(
-      "prop-slide-bg-three-style",
-    );
-    const bgAdjustmentInputs = [
-      [
-        "prop-slide-bg-opacity",
-        "prop-slide-bg-opacity-label",
-        "opacity",
-        (value) => Math.max(0, Math.min(100, Number(value) || 0)) / 100,
-        (value) => `${Math.round(value)}%`,
-      ],
-      [
-        "prop-slide-bg-blur",
-        "prop-slide-bg-blur-label",
-        "blur",
-        (value) => Math.max(0, Math.min(40, Number(value) || 0)),
-        (value) => `${Math.round(value)}px`,
-      ],
-      [
-        "prop-slide-bg-brightness",
-        "prop-slide-bg-brightness-label",
-        "brightness",
-        (value) => Math.max(10, Math.min(200, Number(value) || 100)),
-        (value) => `${Math.round(value)}%`,
-      ],
-      [
-        "prop-slide-bg-saturate",
-        "prop-slide-bg-saturate-label",
-        "saturate",
-        (value) => Math.max(0, Math.min(250, Number.isFinite(Number(value)) ? Number(value) : 100)), // 0 = grey
-        (value) => `${Math.round(value)}%`,
-      ],
-    ];
-    const globalTheme = document.getElementById("prop-global-theme");
-    const slideTransitionInput = document.getElementById(
-      "prop-slide-transition",
-    );
-    const applyTransitionAllBtn = document.getElementById(
-      "prop-apply-transition-all",
-    );
-    const globalSize = document.getElementById("prop-global-size");
-    const notesInput = document.getElementById("prop-slide-notes");
+  const layoutSelect = document.getElementById("prop-slide-layout");
+  const applyBtn = document.getElementById("prop-apply-layout");
+  const insertBtn = document.getElementById("prop-insert-layout-slide");
+  const presetSearchInput = document.getElementById("preset-search-input");
+  const presetCategoryFilter = document.getElementById(
+    "preset-category-filter",
+  );
+  const masterSelect = document.getElementById("prop-slide-master");
+  const masterLogoInput = document.getElementById("prop-master-logo");
+  const masterFooterInput = document.getElementById("prop-master-footer");
+  const masterSlideNumberInput = document.getElementById(
+    "prop-master-slide-number",
+  );
+  const bgUrlInput = document.getElementById("prop-slide-bg-url");
+  const bgFitInput = document.getElementById("prop-slide-bg-fit");
+  const bgApplyBtn = document.getElementById("prop-slide-bg-apply");
+  const bgUploadBtn = document.getElementById("prop-slide-bg-upload");
+  const bgClearBtn = document.getElementById("prop-slide-bg-clear");
+  const bgThreeBtn = document.getElementById("prop-slide-bg-three");
+  const bgThreeStyleInput = document.getElementById(
+    "prop-slide-bg-three-style",
+  );
+  const bgAdjustmentInputs = [
+    [
+      "prop-slide-bg-opacity",
+      "prop-slide-bg-opacity-label",
+      "opacity",
+      (value) => Math.max(0, Math.min(100, Number(value) || 0)) / 100,
+      (value) => `${Math.round(value)}%`,
+    ],
+    [
+      "prop-slide-bg-blur",
+      "prop-slide-bg-blur-label",
+      "blur",
+      (value) => Math.max(0, Math.min(40, Number(value) || 0)),
+      (value) => `${Math.round(value)}px`,
+    ],
+    [
+      "prop-slide-bg-brightness",
+      "prop-slide-bg-brightness-label",
+      "brightness",
+      (value) => Math.max(10, Math.min(200, Number(value) || 100)),
+      (value) => `${Math.round(value)}%`,
+    ],
+    [
+      "prop-slide-bg-saturate",
+      "prop-slide-bg-saturate-label",
+      "saturate",
+      (value) => Math.max(0, Math.min(250, Number.isFinite(Number(value)) ? Number(value) : 100)), // 0 = grey
+      (value) => `${Math.round(value)}%`,
+    ],
+  ];
+  const globalTheme = document.getElementById("prop-global-theme");
+  const slideTransitionInput = document.getElementById(
+    "prop-slide-transition",
+  );
+  const applyTransitionAllBtn = document.getElementById(
+    "prop-apply-transition-all",
+  );
+  const globalSize = document.getElementById("prop-global-size");
+  const notesInput = document.getElementById("prop-slide-notes");
 
-    // The theme gallery: every theme as a small cover (the dropdown only listed names).
-    const previewThemes = document.getElementById("sf-preview-themes");
-    const previewLayouts = document.getElementById("sf-preview-layouts");
-    if (previewThemes) previewThemes.onclick = () => {
-      const visible = [...document.querySelectorAll(".sf-theme-swatch:not([hidden])")];
-      openDesignPreview("theme", slide.layoutId, visible.map(button => button.dataset.themeId));
+  // The theme gallery: every theme as a small cover (the dropdown only listed names).
+  const previewThemes = document.getElementById("sf-preview-themes");
+  const previewLayouts = document.getElementById("sf-preview-layouts");
+  if (previewThemes) previewThemes.onclick = () => {
+    const visible = [...document.querySelectorAll(".sf-theme-swatch:not([hidden])")];
+    openDesignPreview("theme", slide.layoutId, visible.map(button => button.dataset.themeId));
+  };
+  if (previewLayouts) previewLayouts.onclick = () => openDesignPreview("layout", layoutSelect.value);
+  const tones = document.querySelectorAll(".sf-theme-tones button");
+  for (const button of tones) button.onclick = () => {
+    for (const choice of tones) choice.setAttribute("aria-pressed", String(choice === button));
+    for (const swatch of document.querySelectorAll(".sf-theme-swatch")) {
+      swatch.hidden = button.dataset.tone !== "all" && button.dataset.tone !== swatch.dataset.tone;
+    }
+  };
+  document.querySelectorAll(".sf-theme-swatch").forEach((swatch) => {
+    swatch.onclick = () => {
+      if (typeof changePresentationTheme === "function") changePresentationTheme(swatch.dataset.themeId);
+      else applyPresentationTheme(swatch.dataset.themeId);
     };
-    if (previewLayouts) previewLayouts.onclick = () => openDesignPreview("layout", layoutSelect.value);
-    const tones = document.querySelectorAll(".sf-theme-tones button");
-    for (const button of tones) button.onclick = () => {
-      for (const choice of tones) choice.setAttribute("aria-pressed", String(choice === button));
-      for (const swatch of document.querySelectorAll(".sf-theme-swatch")) {
-        swatch.hidden = button.dataset.tone !== "all" && button.dataset.tone !== swatch.dataset.tone;
+  });
+  if (globalTheme) {
+    globalTheme.onchange = (e) => {
+      if (typeof changePresentationTheme === "function")
+        changePresentationTheme(e.target.value);
+      else applyPresentationTheme(e.target.value);
+    };
+  }
+  if (slideTransitionInput) {
+    slideTransitionInput.onchange = (e) => {
+      const activeSlide = state.slides[currentSlideIndex];
+      if (!activeSlide) return;
+      saveStateToUndo?.();
+      activeSlide.presentationTransition = e.target.value;
+      if (typeof schedulePresentationAutosave === "function")
+        schedulePresentationAutosave();
+      buildPropertiesPanel?.();
+      if (
+        typeof Reveal !== "undefined" &&
+        document.body.classList.contains("play-mode-active")
+      ) {
+        const activeTransition = activeSlide.presentationTransition || "none";
+        Reveal.configure({
+          transition: activeTransition,
+          backgroundTransition: activeTransition,
+        });
       }
     };
-    document.querySelectorAll(".sf-theme-swatch").forEach((swatch) => {
-      swatch.onclick = () => {
-        if (typeof changePresentationTheme === "function") changePresentationTheme(swatch.dataset.themeId);
-        else applyPresentationTheme(swatch.dataset.themeId);
-      };
+  }
+  if (applyTransitionAllBtn) {
+    applyTransitionAllBtn.onclick = () => {
+      const activeSlide = state.slides[currentSlideIndex];
+      if (!activeSlide) return;
+      const transition = activeSlide.presentationTransition || "none";
+      saveStateToUndo?.();
+      state.presentationTransition = transition;
+      state.slides.forEach((targetSlide) => {
+        targetSlide.presentationTransition = transition;
+      });
+      if (typeof schedulePresentationAutosave === "function")
+        schedulePresentationAutosave();
+      buildPropertiesPanel?.();
+    };
+  }
+  if (globalSize) {
+    globalSize.onchange = (e) => applyPresentationPageSetup(e.target.value);
+  }
+
+  if (layoutSelect) {
+    layoutSelect.onchange = (e) => {
+      e.target.dataset.pendingLayout = e.target.value || "blank-titled";
+      if (applyBtn) {
+        applyBtn.dataset.pendingLayout = e.target.dataset.pendingLayout;
+        applyBtn.classList.add("ring-2", "ring-indigo-200");
+      }
+    };
+  }
+  if (typeof renderPresetSlidePalette === "function") {
+    renderPresetSlidePalette();
+  }
+  if (presetSearchInput) {
+    presetSearchInput.oninput = () => renderPresetSlidePalette?.();
+  }
+  if (presetCategoryFilter) {
+    presetCategoryFilter.onchange = () => renderPresetSlidePalette?.();
+  }
+
+  if (applyBtn) {
+    applyBtn.onclick = () => {
+      const layoutId =
+        applyBtn.dataset.pendingLayout ||
+        layoutSelect?.value ||
+        "blank-titled";
+      applyPresetLayoutToCurrentSlide?.(layoutId);
+    };
+  }
+  if (insertBtn) {
+    insertBtn.onclick = () => {
+      const layoutId = layoutSelect?.value || "blank-titled";
+      insertPresetSlide?.(layoutId);
+    };
+  }
+  if (masterSelect) {
+    masterSelect.onchange = (e) => setCurrentSlideMaster?.(e.target.value);
+  }
+  const updateCurrentMaster = () => {
+    const nextMasterId = masterSelect?.value || masterId;
+    if (nextMasterId === "none") return;
+    updateMasterSlide?.(nextMasterId, {
+      logoText: masterLogoInput?.value || "",
+      footerText: masterFooterInput?.value || "",
+      showSlideNumber: masterSlideNumberInput?.checked !== false,
     });
-    if (globalTheme) {
-      globalTheme.onchange = (e) => {
-        if (typeof changePresentationTheme === "function")
-          changePresentationTheme(e.target.value);
-        else applyPresentationTheme(e.target.value);
-      };
-    }
-    if (slideTransitionInput) {
-      slideTransitionInput.onchange = (e) => {
-        const activeSlide = state.slides[currentSlideIndex];
-        if (!activeSlide) return;
-        saveStateToUndo?.();
-        activeSlide.presentationTransition = e.target.value;
-        if (typeof schedulePresentationAutosave === "function")
-          schedulePresentationAutosave();
-        buildPropertiesPanel?.();
-        if (
-          typeof Reveal !== "undefined" &&
-          document.body.classList.contains("play-mode-active")
-        ) {
-          const activeTransition = activeSlide.presentationTransition || "none";
-          Reveal.configure({
-            transition: activeTransition,
-            backgroundTransition: activeTransition,
-          });
-        }
-      };
-    }
-    if (applyTransitionAllBtn) {
-      applyTransitionAllBtn.onclick = () => {
-        const activeSlide = state.slides[currentSlideIndex];
-        if (!activeSlide) return;
-        const transition = activeSlide.presentationTransition || "none";
-        saveStateToUndo?.();
-        state.presentationTransition = transition;
-        state.slides.forEach((targetSlide) => {
-          targetSlide.presentationTransition = transition;
-        });
-        if (typeof schedulePresentationAutosave === "function")
-          schedulePresentationAutosave();
-        buildPropertiesPanel?.();
-      };
-    }
-    if (globalSize) {
-      globalSize.onchange = (e) => applyPresentationPageSetup(e.target.value);
-    }
-
-    if (layoutSelect) {
-      layoutSelect.onchange = (e) => {
-        e.target.dataset.pendingLayout = e.target.value || "blank-titled";
-        if (applyBtn) {
-          applyBtn.dataset.pendingLayout = e.target.dataset.pendingLayout;
-          applyBtn.classList.add("ring-2", "ring-indigo-200");
-        }
-      };
-    }
-    if (typeof renderPresetSlidePalette === "function") {
-      renderPresetSlidePalette();
-    }
-    if (presetSearchInput) {
-      presetSearchInput.oninput = () => renderPresetSlidePalette?.();
-    }
-    if (presetCategoryFilter) {
-      presetCategoryFilter.onchange = () => renderPresetSlidePalette?.();
-    }
-
-    if (applyBtn) {
-      applyBtn.onclick = () => {
-        const layoutId =
-          applyBtn.dataset.pendingLayout ||
-          layoutSelect?.value ||
-          "blank-titled";
-        applyPresetLayoutToCurrentSlide?.(layoutId);
-      };
-    }
-    if (insertBtn) {
-      insertBtn.onclick = () => {
-        const layoutId = layoutSelect?.value || "blank-titled";
-        insertPresetSlide?.(layoutId);
-      };
-    }
-    if (masterSelect) {
-      masterSelect.onchange = (e) => setCurrentSlideMaster?.(e.target.value);
-    }
-    const updateCurrentMaster = () => {
-      const nextMasterId = masterSelect?.value || masterId;
-      if (nextMasterId === "none") return;
-      updateMasterSlide?.(nextMasterId, {
-        logoText: masterLogoInput?.value || "",
-        footerText: masterFooterInput?.value || "",
-        showSlideNumber: masterSlideNumberInput?.checked !== false,
+  };
+  if (masterLogoInput) masterLogoInput.onchange = updateCurrentMaster;
+  if (masterFooterInput) masterFooterInput.onchange = updateCurrentMaster;
+  if (masterSlideNumberInput)
+    masterSlideNumberInput.onchange = updateCurrentMaster;
+  if (bgApplyBtn) {
+    bgApplyBtn.onclick = () => {
+      setCurrentSlideBackgroundFromUrl?.(bgUrlInput?.value || "");
+    };
+  }
+  if (bgFitInput) {
+    bgFitInput.onchange = (e) => {
+      setCurrentSlideBackgroundFit?.(e.target.value || "cover");
+    };
+  }
+  if (bgUploadBtn) {
+    bgUploadBtn.onclick = () => {
+      pickCurrentSlideBackgroundFile?.();
+    };
+  }
+  if (bgThreeBtn) {
+    // A real toggle: on again turns it off (it used to read "Active" and do nothing visible).
+    bgThreeBtn.onclick = () => {
+      const activeType = normalizeSlideBackground(state.slides[currentSlideIndex]?.background)?.type;
+      const active = activeType === "three" || activeType === "3d";
+      if (active) clearCurrentSlideBackground?.();
+      else setCurrentSlideBackgroundThree?.(bgThreeStyleInput?.value || "orbital");
+    };
+  }
+  if (bgThreeStyleInput) {
+    bgThreeStyleInput.onchange = (e) => {
+      setCurrentSlideBackgroundThree?.(e.target.value || "orbital");
+    };
+  }
+  [
+    ["prop-slide-bg-three-side", "side"],
+    ["prop-slide-bg-three-strength", "strength"],
+    ["prop-slide-bg-three-motion", "motion"],
+  ].forEach(([inputId, key]) => {
+    const input = document.getElementById(inputId);
+    if (input) input.onchange = (e) => setCurrentSlideBackgroundThree?.({ [key]: e.target.value });
+  });
+  const bgThreeCalmInput = document.getElementById("prop-slide-bg-three-calm");
+  if (bgThreeCalmInput) {
+    bgThreeCalmInput.onchange = (e) => setCurrentSlideBackgroundThree?.({ calm: e.target.checked });
+  }
+  const bgThreeShuffleBtn = document.getElementById("prop-slide-bg-three-shuffle");
+  if (bgThreeShuffleBtn) {
+    bgThreeShuffleBtn.onclick = () => setCurrentSlideBackgroundThree?.({ seed: 1 + Math.floor(Math.random() * 99999) });
+  }
+  if (bgClearBtn) {
+    bgClearBtn.onclick = () => {
+      clearCurrentSlideBackground?.();
+    };
+  }
+  const bgAllBtn = document.getElementById("prop-slide-bg-all");
+  if (bgAllBtn) {
+    bgAllBtn.onclick = () => {
+      applyCurrentSlideBackgroundToAllSlides?.();
+    };
+  }
+  bgAdjustmentInputs.forEach(([inputId, labelId, key, normalize, format]) => {
+    const input = document.getElementById(inputId);
+    const label = document.getElementById(labelId);
+    if (!input) return;
+    input.oninput = (e) => {
+      const value = Number(e.target.value);
+      if (label) label.textContent = format(value);
+      const normalized = normalize(value);
+      const bgNode = document.querySelector(
+        ".reveal .slides section.present .slide-background-media",
+      );
+      if (!bgNode) return;
+      if (key === "opacity") bgNode.style.opacity = String(normalized);
+      else {
+        const currentBackground = normalizeSlideBackground(
+          state.slides[currentSlideIndex]?.background,
+        );
+        const nextBackground = { ...currentBackground, [key]: normalized };
+        applySlideBackgroundAdjustments(bgNode, nextBackground);
+      }
+    };
+    input.onchange = (e) => {
+      setCurrentSlideBackgroundAdjustments?.({
+        [key]: normalize(e.target.value),
       });
     };
-    if (masterLogoInput) masterLogoInput.onchange = updateCurrentMaster;
-    if (masterFooterInput) masterFooterInput.onchange = updateCurrentMaster;
-    if (masterSlideNumberInput)
-      masterSlideNumberInput.onchange = updateCurrentMaster;
-    if (bgApplyBtn) {
-      bgApplyBtn.onclick = () => {
-        setCurrentSlideBackgroundFromUrl?.(bgUrlInput?.value || "");
-      };
-    }
-    if (bgFitInput) {
-      bgFitInput.onchange = (e) => {
-        setCurrentSlideBackgroundFit?.(e.target.value || "cover");
-      };
-    }
-    if (bgUploadBtn) {
-      bgUploadBtn.onclick = () => {
-        pickCurrentSlideBackgroundFile?.();
-      };
-    }
-    if (bgThreeBtn) {
-      // A real toggle: on again turns it off (it used to read "Active" and do nothing visible).
-      bgThreeBtn.onclick = () => {
-        const activeType = normalizeSlideBackground(state.slides[currentSlideIndex]?.background)?.type;
-        const active = activeType === "three" || activeType === "3d";
-        if (active) clearCurrentSlideBackground?.();
-        else setCurrentSlideBackgroundThree?.(bgThreeStyleInput?.value || "orbital");
-      };
-    }
-    if (bgThreeStyleInput) {
-      bgThreeStyleInput.onchange = (e) => {
-        setCurrentSlideBackgroundThree?.(e.target.value || "orbital");
-      };
-    }
-    [
-      ["prop-slide-bg-three-side", "side"],
-      ["prop-slide-bg-three-strength", "strength"],
-      ["prop-slide-bg-three-motion", "motion"],
-    ].forEach(([inputId, key]) => {
-      const input = document.getElementById(inputId);
-      if (input) input.onchange = (e) => setCurrentSlideBackgroundThree?.({ [key]: e.target.value });
-    });
-    const bgThreeCalmInput = document.getElementById("prop-slide-bg-three-calm");
-    if (bgThreeCalmInput) {
-      bgThreeCalmInput.onchange = (e) => setCurrentSlideBackgroundThree?.({ calm: e.target.checked });
-    }
-    const bgThreeShuffleBtn = document.getElementById("prop-slide-bg-three-shuffle");
-    if (bgThreeShuffleBtn) {
-      bgThreeShuffleBtn.onclick = () => setCurrentSlideBackgroundThree?.({ seed: 1 + Math.floor(Math.random() * 99999) });
-    }
-    if (bgClearBtn) {
-      bgClearBtn.onclick = () => {
-        clearCurrentSlideBackground?.();
-      };
-    }
-    const bgAllBtn = document.getElementById("prop-slide-bg-all");
-    if (bgAllBtn) {
-      bgAllBtn.onclick = () => {
-        applyCurrentSlideBackgroundToAllSlides?.();
-      };
-    }
-    bgAdjustmentInputs.forEach(([inputId, labelId, key, normalize, format]) => {
-      const input = document.getElementById(inputId);
-      const label = document.getElementById(labelId);
-      if (!input) return;
-      input.oninput = (e) => {
-        const value = Number(e.target.value);
-        if (label) label.textContent = format(value);
-        const normalized = normalize(value);
-        const bgNode = document.querySelector(
-          ".reveal .slides section.present .slide-background-media",
-        );
-        if (!bgNode) return;
-        if (key === "opacity") bgNode.style.opacity = String(normalized);
-        else {
-          const currentBackground = normalizeSlideBackground(
-            state.slides[currentSlideIndex]?.background,
-          );
-          const nextBackground = { ...currentBackground, [key]: normalized };
-          applySlideBackgroundAdjustments(bgNode, nextBackground);
-        }
-      };
-      input.onchange = (e) => {
-        setCurrentSlideBackgroundAdjustments?.({
-          [key]: normalize(e.target.value),
-        });
-      };
-    });
-    if (notesInput) {
-      let lastValue = notesInput.value;
-      notesInput.oninput = (e) => updateCurrentSlideNotes(e.target.value);
-      notesInput.onchange = (e) => {
-        if (e.target.value === lastValue) return;
-        saveStateToUndo();
-        updateCurrentSlideNotes(e.target.value);
-        lastValue = e.target.value;
-      };
-    }
   });
+  if (notesInput) {
+    let lastValue = notesInput.value;
+    notesInput.oninput = (e) => updateCurrentSlideNotes(e.target.value);
+    notesInput.onchange = (e) => {
+      if (e.target.value === lastValue) return;
+      saveStateToUndo();
+      updateCurrentSlideNotes(e.target.value);
+      lastValue = e.target.value;
+    };
+  }
 }

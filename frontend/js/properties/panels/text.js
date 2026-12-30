@@ -1022,42 +1022,40 @@ function buildIconPanel(panel, data) {
       </label>
     </div>`;
   panel.appendChild(group);
-  setTimeout(() => {
-    document.getElementById("prop-icon-change")?.addEventListener("click", () => {
-      window._iconPickerReplaceId = data.id;
-      openIconPicker();
+  document.getElementById("prop-icon-change")?.addEventListener("click", () => {
+    window._iconPickerReplaceId = data.id;
+    openIconPicker();
+  });
+  const sizeInput = document.getElementById("prop-icon-size");
+  sizeInput?.addEventListener("change", () => {
+    const live = state.slides[currentSlideIndex]?.elements.find((item) => item.id === data.id);
+    if (!live) return;
+    const next = Math.max(12, Math.min(400, Math.round(Number(sizeInput.value) || 64)));
+    const box = Math.round(next * 1.5625);
+    const oldW = parseFloat(live.width) || box;
+    const oldH = parseFloat(live.height) || box;
+    saveStateToUndo();
+    // The box grows about its centre, so the icon stays where it was.
+    updateElementState(live.id, {
+      styles: { ...live.styles, fontSize: `${next}px` },
+      width: `${box}px`,
+      height: `${box}px`,
+      x: Math.round((Number(live.x) || 0) + (oldW - box) / 2),
+      y: Math.round((Number(live.y) || 0) + (oldH - box) / 2),
     });
-    const sizeInput = document.getElementById("prop-icon-size");
-    sizeInput?.addEventListener("change", () => {
+    renderSlidesFromState();
+    selectElement(live.id, "replace");
+    schedulePresentationAutosave?.(150);
+  });
+  const colorInput = document.getElementById("prop-icon-color");
+  if (colorInput && typeof bindUndoableContinuousInput === "function") {
+    bindUndoableContinuousInput(colorInput, (event) => {
       const live = state.slides[currentSlideIndex]?.elements.find((item) => item.id === data.id);
       if (!live) return;
-      const next = Math.max(12, Math.min(400, Math.round(Number(sizeInput.value) || 64)));
-      const box = Math.round(next * 1.5625);
-      const oldW = parseFloat(live.width) || box;
-      const oldH = parseFloat(live.height) || box;
-      saveStateToUndo();
-      // The box grows about its centre, so the icon stays where it was.
-      updateElementState(live.id, {
-        styles: { ...live.styles, fontSize: `${next}px` },
-        width: `${box}px`,
-        height: `${box}px`,
-        x: Math.round((Number(live.x) || 0) + (oldW - box) / 2),
-        y: Math.round((Number(live.y) || 0) + (oldH - box) / 2),
-      });
-      renderSlidesFromState();
-      selectElement(live.id, "replace");
+      updateElementState(live.id, { styles: { ...live.styles, color: event.target.value } });
+      const node = [...document.querySelectorAll(`[id="${live.id}"]`)].find((n) => !n.closest("#slide-previews"));
+      if (node) node.style.color = event.target.value;
       schedulePresentationAutosave?.(150);
     });
-    const colorInput = document.getElementById("prop-icon-color");
-    if (colorInput && typeof bindUndoableContinuousInput === "function") {
-      bindUndoableContinuousInput(colorInput, (event) => {
-        const live = state.slides[currentSlideIndex]?.elements.find((item) => item.id === data.id);
-        if (!live) return;
-        updateElementState(live.id, { styles: { ...live.styles, color: event.target.value } });
-        const node = [...document.querySelectorAll(`[id="${live.id}"]`)].find((n) => !n.closest("#slide-previews"));
-        if (node) node.style.color = event.target.value;
-        schedulePresentationAutosave?.(150);
-      });
-    }
-  }, 0);
+  }
 }

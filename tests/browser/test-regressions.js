@@ -430,7 +430,9 @@ async function test(name, fn) {
         async function checkPlayback(tab) {
             const picture = tab.locator('[id="' + id + '"]').first();
             const colors = new Set();
-            for (let i = 0; i < 18 && colors.size < 2; i++) {
+            // The waits differ: with equal ones a slow runner could take every picture at the same point of the 370 ms loop.
+            const end = Date.now() + 15000;
+            for (let i = 0; colors.size < 2 && Date.now() < end; i++) {
                 const png = await picture.screenshot();
                 const color = await tab.evaluate(async data => {
                     const img = new Image();
@@ -442,7 +444,7 @@ async function test(name, fn) {
                     return r > 200 && g < 40 && b < 40 ? "red" : b > 200 && g < 40 && r < 40 ? "blue" : null;
                 }, png.toString("base64"));
                 if (color) colors.add(color);
-                await tab.waitForTimeout(65);
+                await tab.waitForTimeout(40 + (i * 97) % 370);
             }
             assert(colors.size === 2, "Both GIF frames must appear on screen");
         }
@@ -7717,6 +7719,43 @@ async function test(name, fn) {
         await page.waitForTimeout(400);
         const after = await page.evaluate(() => ({ data: getSelectedElementData().tableData.headerRow, box: document.getElementById("prop-table-header-row")?.checked }));
         assert(after.data === !before.data && after.box === after.data, `Space toggles it: ${JSON.stringify({ before, after })}`);
+        await page.close();
+    });
+
+    await test("properties: a control works from the moment the panel shows it, and once per click after several rebuilds", async () => {
+        const { page } = await openFreshEditor(context);
+        // All in one turn of the browser: controls that got their listeners a moment later missed this input.
+        const table = await page.evaluate(() => {
+            addSlide(); addElement("table"); setPropertiesPanelVisible(true);
+            buildPropertiesPanel(); buildPropertiesPanel(); buildPropertiesPanel();
+            const read = () => getSelectedElementData().tableData;
+            const before = { header: read().headerRow, rows: read().rows };
+            document.getElementById("prop-table-header-row").click();
+            const header = read().headerRow;
+            buildPropertiesPanel(); buildPropertiesPanel();
+            document.getElementById("prop-table-add-row").click();
+            return { before, header, rows: read().rows };
+        });
+        assert(table.header === !table.before.header, `the header switch did nothing: ${JSON.stringify(table)}`);
+        assert(table.rows === table.before.rows + 1, `Add row added other than one row: ${JSON.stringify(table)}`);
+        const others = await page.evaluate(() => {
+            clearSelection();
+            buildPropertiesPanel();
+            const notes = document.getElementById("prop-slide-notes");
+            notes.value = "typed at once";
+            notes.dispatchEvent(new Event("input", { bubbles: true }));
+            const slide = state.slides[currentSlideIndex];
+            const icon = { id: generateId("el"), type: "text", iconMode: true, content: '<i class="fa-solid fa-star"></i>', x: 100, y: 100, width: "100px", height: "100px", styles: { fontSize: "64px", color: "#0f172a" } };
+            slide.elements.push(icon);
+            renderSlidesFromState();
+            selectElement(icon.id, "replace");
+            const size = document.getElementById("prop-icon-size");
+            size.value = "96";
+            size.dispatchEvent(new Event("change", { bubbles: true }));
+            return { notes: slide.notes, icon: slide.elements.find(el => el.id === icon.id).styles.fontSize };
+        });
+        assert(others.notes === "typed at once", `the slide's notes were not kept: ${JSON.stringify(others)}`);
+        assert(others.icon === "96px", `the icon kept its size: ${JSON.stringify(others)}`);
         await page.close();
     });
 
