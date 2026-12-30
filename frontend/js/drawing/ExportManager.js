@@ -206,7 +206,7 @@ export class ExportManager {
             viewport: { panX: viewport.panX || 0, panY: viewport.panY || 0, zoom: viewport.zoom || 1 },
             objects: elements || [],
             assets: [],
-            metadata: { title: "SlideForge Whiteboard Layer", exportedAt: new Date().toISOString() },
+            metadata: { title: "SlideHelix Whiteboard Layer", exportedAt: new Date().toISOString() },
         }, null, 2);
     }
 }

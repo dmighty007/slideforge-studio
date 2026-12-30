@@ -249,7 +249,9 @@ const SECTIONS = {
             createdAt: new Date(Date.now() - hours * 36e5).toISOString(), updatedAt: new Date(Date.now() - hours * 36e5).toISOString() });
         await page.route("**/api/presentations/", route => route.request().method() !== "GET" ? route.continue() : route.fulfill({ json: { presentations: [["Protein structure, group meeting", "editorial", 5, 1],
             ["Enzyme kinetics lecture", "horizon", 24, 20], ["Thesis committee, third year", "sage", 31, 50], ["Journal club: folding pathways", "monograph", 12, 90], ["Conference talk", "graphite", 16, 200], ["Outreach: how proteins move", "tidepool", 9, 400]].map(project) } }));
-        await page.evaluate(() => { __openStartScreen(); });
+        // It opens for a signed-in user only; the server the site is built with has no accounts.
+        const opened = await page.evaluate(() => { currentAuthUser ||= { username: "docs" }; return __openStartScreen(); });
+        if (!opened) throw new Error("the start screen did not open");
         await page.waitForTimeout(900);
         await page.screenshot({ path: shot("start-screen") });
         await page.evaluate(() => closeStartScreen({ force: true }));
@@ -346,7 +348,7 @@ const SECTIONS = {
             p{position:absolute;left:72px;bottom:70px;margin:0;display:flex;align-items:center;gap:18px;font-size:32px;letter-spacing:-.02em}
             p img{width:52px}.m{position:absolute;right:0;top:36px;height:540px}</style>
             <img class="m" src="${data("current/molecule-open.webp", "image/webp")}"><h1>Scientific figures. Presentation ready.</h1>
-            <p><img src="${data("logo.svg", "image/svg+xml")}">SlideForge</p>`);
+            <p><img src="${data("logo.svg", "image/svg+xml")}">SlideHelix</p>`);
         await page.evaluate(() => Promise.all([document.fonts.load("700 20px SG"), ...[...document.images].map(i => i.decode())]));
         await page.screenshot({ path: path.join(OUT, "social.jpg"), type: "jpeg", quality: 88 });
         await page.close();

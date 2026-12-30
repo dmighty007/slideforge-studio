@@ -1046,7 +1046,7 @@ window.exportWhiteboardSVG = function () {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `slideforge-whiteboard-${Date.now()}.svg`;
+    a.download = `slidehelix-whiteboard-${Date.now()}.svg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

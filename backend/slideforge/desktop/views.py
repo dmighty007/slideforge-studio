@@ -62,7 +62,7 @@ def app_update(request):
         updater.check()
     elif action == "install":
         if not updater.start_update():
-            return JsonResponse({**updater.status(), "error": "This copy of SlideForge cannot update itself"}, status=409)
+            return JsonResponse({**updater.status(), "error": "This copy of SlideHelix cannot update itself"}, status=409)
     elif action == "skip":
         updater.skip(str(payload.get("version") or ""))
     elif action == "autoCheck":

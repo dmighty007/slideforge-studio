@@ -78,7 +78,7 @@ function sfDeckFontFamilies(slides = state.slides) {
     return [...families.entries()].sort((a, b) => b[1] - a[1]).map(([family]) => family);
 }
 
-// Whether the browser has the family (installed, bundled with SlideForge, or downloaded): text measured in it differs
+// Whether the browser has the family (installed, bundled with SlideHelix, or downloaded): text measured in it differs
 // from text in the fallbacks. Bundled and downloaded web fonts are loaded first so they count.
 const _sfFontCanvas = document.createElement("canvas").getContext("2d");
 async function sfFontAvailable(family) {

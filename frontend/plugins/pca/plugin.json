@@ -4,5 +4,5 @@
     "version": "1.0.0",
     "description": "Plot two principal components from numeric features or existing projection scores.",
     "icon": "fa-solid fa-chart-simple",
-    "author": "SlideForge"
+    "author": "SlideHelix"
 }

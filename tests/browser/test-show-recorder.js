@@ -82,7 +82,7 @@ async function startRecordingFromEditor(page, { audioOnly = false } = {}) {
         args: [
             "--use-fake-ui-for-media-stream",
             "--use-fake-device-for-media-stream",
-            "--auto-select-desktop-capture-source=SlideForge",
+            "--auto-select-desktop-capture-source=SlideHelix",
             "--autoplay-policy=no-user-gesture-required",
         ],
     });

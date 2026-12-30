@@ -1,6 +1,6 @@
 ---
 title: Slides, text and pictures
-description: Themes, layouts, tables, charts, equations, diagrams and pictures in the SlideForge editor.
+description: Themes, layouts, tables, charts, equations, diagrams and pictures in the SlideHelix editor.
 ---
 
 # Slides, text and pictures

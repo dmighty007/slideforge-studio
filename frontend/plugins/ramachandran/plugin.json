@@ -4,5 +4,5 @@
     "version": "1.0.0",
     "description": "Inspect backbone φ and ψ angles from a PDB structure, a table or an XVG file.",
     "icon": "fa-solid fa-circle-nodes",
-    "author": "SlideForge"
+    "author": "SlideHelix"
 }

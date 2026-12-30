@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut a SlideForge release: bump the version, commit "SlideForge X.Y.Z" and tag it vX.Y.Z.
+"""Cut a SlideHelix release: bump the version, commit "SlideHelix X.Y.Z" and tag it vX.Y.Z.
 
     python tools/release.py patch            # 0.8.3 -> 0.8.4 (also: minor, major, or an exact 0.9.0)
     python tools/release.py patch --push     # and push the branch and the tag
@@ -60,7 +60,7 @@ def ensure_notes(version, dry_run):
         if not dry_run:
             today = datetime.date.today()
             notes.write_text(
-                f"# SlideForge {version}\n\nReleased {today.day} {today:%B %Y}.\n\n{STUB_MARK}\n", encoding="utf-8"
+                f"# SlideHelix {version}\n\nReleased {today.day} {today:%B %Y}.\n\n{STUB_MARK}\n", encoding="utf-8"
             )
         pending.append(notes)
     elif STUB_MARK in notes.read_text(encoding="utf-8"):
@@ -115,14 +115,14 @@ def main():
         print(f"release: {verb} the {version} notes ({names}), replacing '{STUB_MARK}', then run this again")
         sys.exit(0 if args.dry_run else 1)
 
-    print(f"release: {'.'.join(map(str, current))} -> {version}, commit 'SlideForge {version}', tag {tag} on {branch}")
+    print(f"release: {'.'.join(map(str, current))} -> {version}, commit 'SlideHelix {version}', tag {tag} on {branch}")
     if args.dry_run:
         return
 
     VERSION_FILE.write_text(VERSION_RE.sub(f'__version__ = "{version}"', text, count=1), encoding="utf-8")
     git("add", "--", *sorted(release_files))
-    git("commit", "-m", f"SlideForge {version}")
-    git("tag", "-a", tag, "-m", f"SlideForge {version}")
+    git("commit", "-m", f"SlideHelix {version}")
+    git("tag", "-a", tag, "-m", f"SlideHelix {version}")
     if args.push:
         git("push", "origin", branch)
         git("push", "origin", tag)

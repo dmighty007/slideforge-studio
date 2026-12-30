@@ -1,21 +1,24 @@
 <div align="center">
 
-# SlideForge
+# SlideHelix
 
 **Scientific figures. Presentation ready.**
 
 The free desktop presentation app for researchers, teachers and students.
 Build charts, equations and molecular views directly on your slides, then present or export to PowerPoint and PDF.
 
-[**Install SlideForge**](#install) · [Documentation](https://dmighty007.github.io/slideforge-studio/) · [Live showcase](https://dmighty007.github.io/slideforge-studio/showcase/) · [Figure gallery](https://dmighty007.github.io/slideforge-studio/figures/) · [Desktop guide](docs/DESKTOP.md)
+[**Install SlideHelix**](#install) · [Documentation](https://dmighty007.github.io/slideforge-studio/) · [Live showcase](https://dmighty007.github.io/slideforge-studio/showcase/) · [Figure gallery](https://dmighty007.github.io/slideforge-studio/figures/) · [Desktop guide](docs/DESKTOP.md)
 
 Free & open source · Local deck storage · Linux, macOS & Windows
 
-![The SlideForge editor showing an editable Kaplan–Meier survival plot, under the headline "Scientific figures. Presentation ready."](docs/images/readme-hero.webp)
+![The SlideHelix editor showing an editable Kaplan–Meier survival plot, under the headline "Scientific figures. Presentation ready."](docs/images/readme-hero.webp)
 
 </div>
 
-## Why SlideForge
+> **SlideHelix was called SlideForge until version 0.9.1.** Your presentations, plugins and settings carry over, and the
+> `slideforge` command still works. The PyPI package and this repository keep the name `slideforge-studio`.
+
+## Why SlideHelix
 
 Your next lab meeting, lecture or conference talk starts with your data. Paste a table to build a chart,
 type LaTeX for an equation, or open a structure file for a molecule you can rotate during your talk.
@@ -29,10 +32,10 @@ Keep the figure and the story together as your slides take shape.
 
 ## What you can make
 
-![Four slides from one research story, all made in SlideForge: a plasmid map, an MIC heatmap, an enzyme-kinetics curve fit with its equation, and a mechanism diagram](docs/images/readme-gallery.webp)
+![Four slides from one research story, all made in SlideHelix: a plasmid map, an MIC heatmap, an enzyme-kinetics curve fit with its equation, and a mechanism diagram](docs/images/readme-gallery.webp)
 
 **See it play:** the [showcase](https://dmighty007.github.io/slideforge-studio/showcase/) has two decks made in
-SlideForge that run in your browser through its web export, with charts, fits, plugins and a protein you can turn.
+SlideHelix that run in your browser through its web export, with charts, fits, plugins and a protein you can turn.
 
 **Start with your data.** Paste spreadsheet values for a chart, enter an equation, or load a molecular structure.
 Then arrange your slide and present it.
@@ -71,7 +74,7 @@ Then arrange your slide and present it.
 Open a PowerPoint (.pptx) or Keynote (.key) file and keep working on it. Text keeps its fonts, sizes, spacing and
 bullets; pictures keep their crops; and the template's logos and bars, shapes, transitions, builds, videos and
 sounds come along, with PowerPoint's SmartArt diagrams, tables and charts too. When a deck uses a font this
-computer doesn't have, SlideForge uses the fonts the file carries, offers to download it from Google Fonts, or
+computer doesn't have, SlideHelix uses the fonts the file carries, offers to download it from Google Fonts, or
 takes a font file you have, so lines break where the author's did. Computer Modern (CMU) and a stand-in for Cambria
 Math come with the app.
 
@@ -81,7 +84,7 @@ notes, laser pointer and anything you add over a page work as on any slide.
 
 Import results depend on the source deck. Check layout, fonts, media and builds before a talk, especially for
 complex templates. Exported PowerPoint keeps supported text, shapes, tables and charts editable; specialized
-scientific visuals may export as images. Keep the SlideForge deck to continue editing those visuals.
+scientific visuals may export as images. Keep the SlideHelix deck to continue editing those visuals.
 
 ## Install
 
@@ -97,13 +100,13 @@ curl -fsSL https://raw.githubusercontent.com/dmighty007/slideforge-studio/main/i
 irm https://raw.githubusercontent.com/dmighty007/slideforge-studio/main/install.ps1 | iex
 ```
 
-That's all: SlideForge appears in your applications menu and as an icon on your desktop. No administrator rights,
+That's all: SlideHelix appears in your applications menu and as an icon on your desktop. No administrator rights,
 no Python to set up first. It installs the latest version from this repository. When a newer one comes out,
-SlideForge says so and updates itself (or run the same line again). Add `--uninstall` (`... | sh -s -- --uninstall`)
+SlideHelix says so and updates itself (or run the same line again). Add `--uninstall` (`... | sh -s -- --uninstall`)
 to remove it. Your presentations stay on your computer either way.
 
 Prefer pip? `pip install "slideforge-studio[qt]"` (drop `[qt]` on Windows) installs the latest release
-from PyPI, then `slideforge`, and `slideforge --install-shortcut` for the icons. More in
+from PyPI, then `slidehelix`, and `slidehelix --install-shortcut` for the icons (`slideforge` in version 0.9.1). More in
 [docs/DESKTOP.md](docs/DESKTOP.md).
 
 To run it from this repository instead, or to help build it, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
@@ -209,6 +212,6 @@ New kinds of slide objects are plugins: a small JavaScript file that draws from 
 
 ## License
 
-SlideForge is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). It builds on
+SlideHelix is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). It builds on
 PyMuPDF, which is offered under the same licence. Bundled libraries and fonts, and their licences, are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

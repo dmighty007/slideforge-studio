@@ -2,7 +2,7 @@
 
 The command line puts each file in a queue (<data dir>/open-requests/, one small JSON per file); the editor page asks
 for the queue when it starts and every few seconds after, fetches each file once and imports it into a new project,
-as Import on the start screen would. A second `slideforge other.key` while SlideForge runs only adds to the queue,
+as Import on the start screen would. A second `slidehelix other.key` while SlideHelix runs only adds to the queue,
 and the window already open picks it up: no second copy starts.
 
 The page sees only the file's name and contents, by a random id; nothing outside the queue can be read through this.
@@ -43,7 +43,7 @@ def check(path: str) -> Path:
     if not target.is_file():
         raise OpenFileError(f"No such file: {path}")
     if target.suffix.lower() not in OPENABLE:
-        raise OpenFileError(f"Cannot open {target.name}: SlideForge opens PowerPoint (.pptx), Keynote (.key), PDF (.pdf) and SlideForge (.json) files")
+        raise OpenFileError(f"Cannot open {target.name}: SlideHelix opens PowerPoint (.pptx), Keynote (.key), PDF (.pdf) and SlideHelix (.json) files")
     if target.stat().st_size > MAX_BYTES:
         raise OpenFileError(f"{target.name} is too large to open")
     return target.resolve()

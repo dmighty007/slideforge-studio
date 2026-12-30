@@ -1,10 +1,10 @@
-# Presenting SlideForge
+# Presenting SlideHelix
 
 ## The pitch
 
 **Scientific figures. Presentation ready.**
 
-SlideForge is a free desktop presentation app for researchers, teachers and students. Build charts, equations
+SlideHelix is a free desktop presentation app for researchers, teachers and students. Build charts, equations
 and molecular views directly on your slides, then present or export to PowerPoint and PDF.
 
 Lead with a task people recognize: preparing a lab meeting, explaining a mechanism in a lecture, or turning
@@ -32,7 +32,7 @@ theme. Avoid patient information, unpublished results and decks that cannot be r
 | Chart workflow | Data can be changed inside the app | Same chart before and after changing one value; preserve axes and framing |
 | Molecular view | A structure can be explored during a talk | Large molecule, contrasting background, minimal labels; use motion for the actual rotation |
 | Mechanism | A complex idea can unfold in steps | Three successive build states with the same camera and layout |
-| Export | The deck can continue in another workflow | The same slide in SlideForge and the exported file opened in PowerPoint; describe which objects stay editable |
+| Export | The deck can continue in another workflow | The same slide in SlideHelix and the exported file opened in PowerPoint; describe which objects stay editable |
 
 Keep screenshot widths, theme, type scale and margins consistent. Use PNG for UI text. Keep full-size source
 captures; compress published images without making labels unreadable. Use a dark navy surround, teal accent
@@ -50,7 +50,7 @@ four-slide gallery farther down so it can be understood after the pitch.
 | 5–13 s | Paste chart data and change a value | “Build the figure on the slide.” |
 | 13–20 s | Add an equation or rotate a molecule | “Explain the science.” |
 | 20–26 s | Present a short diagram build | “Tell the story one step at a time.” |
-| 26–30 s | Show export and the install destination | “Take it to PowerPoint. Try SlideForge.” |
+| 26–30 s | Show export and the install destination | “Take it to PowerPoint. Try SlideHelix.” |
 
 Record real interactions. Cut waiting time, keep the pointer deliberate, and use short captions so the demo
 works without sound. Link an accessible video and use a short preview in the README once a recording exists.

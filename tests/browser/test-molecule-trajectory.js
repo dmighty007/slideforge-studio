@@ -20,7 +20,7 @@ function createFixture(directory) {
     header.write("CORD"); header.writeInt32LE(frames, 4);
     header.writeInt32LE(1, 12); header.writeFloatLE(1, 40); header.writeInt32LE(24, 80);
     const title = Buffer.alloc(84, 32); title.writeInt32LE(1);
-    title.write("SlideForge generated trajectory test", 4);
+    title.write("SlideHelix generated trajectory test", 4);
     const count = Buffer.alloc(4); count.writeInt32LE(atoms);
     const records = [record(header), record(title), record(count)];
     for (let frame = 0; frame < frames; frame++) {

@@ -45,7 +45,7 @@ def check_platform() -> None:
     if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
         raise QtPlatformError(
             "There is no desktop here to open a window on (a remote or text-only session?). "
-            "slideforge --browser or slideforge --no-open runs SlideForge without a window."
+            "slidehelix --browser or slidehelix --no-open runs SlideHelix without a window."
         )
     chosen = os.environ.get("QT_QPA_PLATFORM", "")
     for platform in ("wayland", "xcb"):
@@ -57,8 +57,8 @@ def check_platform() -> None:
             return
     if _xcb_cursor_missing():
         raise QtPlatformError(
-            "SlideForge's window needs the library libxcb-cursor, which is not installed. Install it and start "
-            "SlideForge again:\n"
+            "SlideHelix's window needs the library libxcb-cursor, which is not installed. Install it and start "
+            "SlideHelix again:\n"
             "  sudo apt install libxcb-cursor0      (Ubuntu, Debian)\n"
             "  sudo dnf install xcb-util-cursor     (Fedora)\n"
             "  sudo pacman -S xcb-util-cursor       (Arch)\n"
@@ -212,7 +212,7 @@ def _configure_window(window) -> None:
 def _choose_desktop_source(request, window_title) -> None:
     """Answer getDisplayMedia() (the show recorder): the app's own window (its exact title now), else the first
     screen, where the show is fullscreen. Qt lists every window on the desktop: a looser match picked a web browser
-    with "SlideForge" in a tab's title. Never raises: an exception escaping a Qt slot aborts the app."""
+    with "SlideHelix" in a tab's title. Never raises: an exception escaping a Qt slot aborts the app."""
     try:
         from qtpy.QtCore import Qt
 
@@ -376,10 +376,10 @@ def _patch_popups() -> None:
         _follow_fullscreen(popup, view)
         _answer_desktop_media(popup, view)
         popup.windowCloseRequested.connect(view.close)
-        # The page's own title ("Presenter View"): the editor's window stays the only "SlideForge" to record.
-        popup.titleChanged.connect(lambda title: view.setWindowTitle(title or "SlideForge"))
+        # The page's own title ("Presenter View"): the editor's window stays the only "SlideHelix" to record.
+        popup.titleChanged.connect(lambda title: view.setWindowTitle(title or "SlideHelix"))
         view.destroyed.connect(lambda *_: _popups.remove(view) if view in _popups else None)
-        view.setWindowTitle("SlideForge")
+        view.setWindowTitle("SlideHelix")
         view.resize(1400, 900)
         view.show()
         _popups.append(view)

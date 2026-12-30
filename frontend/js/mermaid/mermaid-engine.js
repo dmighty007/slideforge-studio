@@ -18,7 +18,7 @@ function normalizeColor(value, fallback) {
     return /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : fallback;
 }
 
-// What each theme sets the diagram's colours to. Flowcharts are drawn by SlideForge from these colours, so the
+// What each theme sets the diagram's colours to. Flowcharts are drawn by SlideHelix from these colours, so the
 // theme on its own changed nothing for them; picking a theme now sets the Fill, Text and Line colours (for every
 // diagram type, so they also agree with Mermaid's own theme).
 export const MERMAID_THEME_PALETTES = {
@@ -30,7 +30,7 @@ export const MERMAID_THEME_PALETTES = {
 };
 if (typeof window !== "undefined") window.MERMAID_THEME_PALETTES = MERMAID_THEME_PALETTES;
 
-// Which hand-drawn looks a diagram type has. Flowcharts are drawn by SlideForge (Draw and Sketch); of the types
+// Which hand-drawn looks a diagram type has. Flowcharts are drawn by SlideHelix (Draw and Sketch); of the types
 // Mermaid draws, version 11.4 has a hand-drawn look for state and class diagrams only (sequence, ER, Gantt, journey
 // and mind map ignore it, so Draw and Sketch looked exactly like Real for them).
 const MERMAID_HAND_DRAWN_TYPES = new Set(["stateDiagram-v2", "classDiagram"]);

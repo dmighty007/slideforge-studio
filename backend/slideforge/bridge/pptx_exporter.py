@@ -261,7 +261,7 @@ class PPTXExporter:
         self.prs = Presentation()
         self.project_root = self._resolve_project_root(project_root)
 
-        # Mapping from SlideForge page setup to PPTX dimensions
+        # Mapping from SlideHelix page setup to PPTX dimensions
         # The editor's page sizes (frontend/js/core/pageSetup.js), in canvas pixels at 96 per inch. Only the two
         # legacy widescreen names were known here, so "Talk 16:9" and "Lecture 16:10" decks came out as 4:3.
         setup = str(state.get("pageSetup") or "standard-4-3")
@@ -665,7 +665,7 @@ class PPTXExporter:
 
     def _get_bullet_char(self, style: str, level: int) -> str:
         """Get the appropriate bullet character for the given style and level."""
-        # CRITICAL FIX #5: Bullet character mapping based on SlideForge theme
+        # CRITICAL FIX #5: Bullet character mapping based on SlideHelix theme
         bullet_chars = {
             "default": ["•", "◦", "▪"],
             "square": ["■", "□", "▪"],
@@ -842,7 +842,7 @@ class PPTXExporter:
                 "id": "content",
                 "enabled": True,
                 "footerText": "Presentation",
-                "logoText": "SlideForge",
+                "logoText": "SlideHelix",
                 "showSlideNumber": True,
                 "showFooter": True,
                 "showTopRule": True,
@@ -851,7 +851,7 @@ class PPTXExporter:
                 "id": "title",
                 "enabled": True,
                 "footerText": "",
-                "logoText": "SlideForge",
+                "logoText": "SlideHelix",
                 "showSlideNumber": False,
                 "showFooter": False,
                 "showTopRule": True,
@@ -860,7 +860,7 @@ class PPTXExporter:
                 "id": "section",
                 "enabled": True,
                 "footerText": "Section",
-                "logoText": "SlideForge",
+                "logoText": "SlideHelix",
                 "showSlideNumber": True,
                 "showFooter": True,
                 "showTopRule": False,

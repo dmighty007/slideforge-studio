@@ -9,7 +9,7 @@ title: Animation deck
 Builds bring a slide on one idea at a time. Click the slide, then press <kbd>→</kbd> to play each effect.
 
 <div class="sf-deck">
-  <iframe src="../decks/animations/index.html" title="SlideForge animation showcase" loading="lazy" tabindex="0" allowfullscreen></iframe>
+  <iframe src="../decks/animations/index.html" title="SlideHelix animation showcase" loading="lazy" tabindex="0" allowfullscreen></iframe>
 </div>
 <div class="sf-deck-actions">
   <a href="../decks/animations/index.html" target="_blank" rel="noopener">Open presentation in a new tab ↗</a>

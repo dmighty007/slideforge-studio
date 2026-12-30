@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds frontend/vendor/fonts/stand-in-fonts.css: free fonts drawn in place of commercial fonts that imported decks
-name (Arial, Calibri, Garamond...), which SlideForge may not ship.
+name (Arial, Calibri, Garamond...), which SlideHelix may not ship.
 
 Each commercial name gets @font-face rules that use an installed copy first (local()) and the free font otherwise:
   * same letter widths (lines break as in PowerPoint): Arimo for Arial and Helvetica, Tinos for Times New Roman and

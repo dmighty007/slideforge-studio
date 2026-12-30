@@ -51,7 +51,7 @@ class LaunchTokenMiddleware:
             response = HttpResponseRedirect(target)
             response.set_cookie(cookie_name, token, httponly=True, samesite="Strict")
             return response
-        return HttpResponseForbidden("Open SlideForge from its launcher (run the `slideforge` command).")
+        return HttpResponseForbidden("Open SlideHelix from its launcher (run the `slidehelix` command).")
 
 
 def get_local_user():

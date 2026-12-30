@@ -8,7 +8,7 @@
  * take it from the slide layout; text without its own font, size or colour takes the layout's, the master's and the
  * theme's, and a slide without its own background takes its layout's or master's. Pictures keep their cropping and
  * transparency; freeform shapes, arcs and gradient fills are drawn as SVG pictures; rotated groups turn their contents.
- * Builds (entrance and exit effects, paragraph by paragraph for lists) become SlideForge animations in click order.
+ * Builds (entrance and exit effects, paragraph by paragraph for lists) become SlideHelix animations in click order.
  * Not imported: SmartArt, video, motion paths and emphasis effects, and shapes drawn on the master or layout.
  */
 
@@ -834,7 +834,7 @@ function _pptxTextElement(sp, box, { fontScale, placeholder, zIndex, links, desi
         }).join("");
     }
     const lineHeight = paragraphs.find(p => p.lineHeight)?.lineHeight || null;
-    // A list's gap between paragraphs: their own space before and after (SlideForge's lists add 0.35 em otherwise,
+    // A list's gap between paragraphs: their own space before and after (SlideHelix's lists add 0.35 em otherwise,
     // which made imported lists taller than their boxes).
     const listGap = isList ? Math.round((filled.slice(1).reduce((sum, p) => sum + p.spaceAroundPx, 0) / Math.max(1, filled.length - 1) / style.size) * 100) / 100 : null;
 
@@ -946,7 +946,7 @@ function _pptxRgba(hex, alpha) {
     return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${Math.round(alpha * 1000) / 1000})`;
 }
 
-// Presets drawn as SVG instead of a SlideForge shape: a rectangle stood in for them (an arc became a filled box, a
+// Presets drawn as SVG instead of a SlideHelix shape: a rectangle stood in for them (an arc became a filled box, a
 // donut ringing a picture a solid square that hid it, a brace an empty box).
 // Whether a preset shape is drawn as a picture of its outline rather than made one of the editor's own shapes:
 // every preset the editor has no exact shape for (a lightning bolt, a heart, a cloud, a can, brackets, flowchart
@@ -2065,7 +2065,7 @@ async function _pptxPictureElement(pkg, pic, rels, box, zIndex, pictureFill = nu
         height: `${Math.max(8, box.h)}px`,
         lockAspectRatio: true,
         imageAspectRatio: box.w / Math.max(1, box.h),
-        // PowerPoint stretches a picture to its box. Without a crop SlideForge fills the box by trimming the picture
+        // PowerPoint stretches a picture to its box. Without a crop SlideHelix fills the box by trimming the picture
         // (object-fit: cover) and resets the box's height to the picture's own shape when it loads: the whole
         // crop draws it stretched, as a cropped one is, and keeps the box.
         cropTransform: crop || { widthPercent: 100, heightPercent: 100, leftPercent: 0, topPercent: 0 },
@@ -2075,7 +2075,7 @@ async function _pptxPictureElement(pkg, pic, rels, box, zIndex, pictureFill = nu
     };
 }
 
-// A picture's cropping (<a:srcRect l t r b>, in thousandths of a percent of the picture) as SlideForge's
+// A picture's cropping (<a:srcRect l t r b>, in thousandths of a percent of the picture) as SlideHelix's
 // cropTransform: the whole picture's size and offset as percentages of the box. Cropped pictures came in whole,
 // squeezed into their box or spilling over the text next to them.
 function _pptxCrop(blipFill) {
@@ -2493,7 +2493,7 @@ async function _pptxThemeColors(pkg) {
 
 // A slide's design: its layout and master, and the master's theme. Text without its own font, size or colour takes
 // them from here, and a slide without its own background takes the layout's or the master's. They used to come from
-// SlideForge's own default theme: a navy deck in Georgia came in white, in Manrope, with dark text.
+// SlideHelix's own default theme: a navy deck in Georgia came in white, in Manrope, with dark text.
 async function _pptxSlideDesign(pkg, slidePath) {
     const slideRels = await pkg.rels(slidePath);
     const layoutPath = Object.values(slideRels).find(rel => rel.type === "slideLayout")?.path || null;
@@ -2806,12 +2806,12 @@ function _pptxPlaceShapeText(sp, text, box, themeColors) {
 
 }
 
-// PowerPoint's entrance effects (presetID) as SlideForge's; anything else fades in. Appear (1) is a very short fade.
+// PowerPoint's entrance effects (presetID) as SlideHelix's; anything else fades in. Appear (1) is a very short fade.
 const PPTX_ENTRANCES = { 1: ["fade-in", 100], 10: ["fade-in", 0], 2: ["slide-up", 0], 12: ["slide-up", 0], 22: ["wipe-in", 0], 53: ["zoom-in", 0], 23: ["zoom-in", 0], 21: ["wipe-in", 0], 16: ["wipe-in", 0] };
 // Fly-in directions (presetSubtype): from the bottom, left, top, right.
 const PPTX_FLY_FROM = { 4: "slide-up", 8: "slide-right", 1: "slide-down", 2: "slide-left" };
 
-// The slide's builds (<p:timing>, its main sequence) as SlideForge animations on the elements made from each target:
+// The slide's builds (<p:timing>, its main sequence) as SlideHelix animations on the elements made from each target:
 // one click per PowerPoint click, "with previous" in the same click, "after previous" in it with a delay, effects
 // before the first click when the slide opens. Paragraph-by-paragraph builds of a list reveal it bullet by bullet;
 // exits fade the element out on their click. Builds were dropped: every object was on the slide from the start.
@@ -2861,7 +2861,7 @@ function _pptxApplyBuilds(doc, byShapeId) {
         });
     });
     entrances.forEach((entrance, element) => {
-        // A list built paragraph by paragraph shows one bullet per click (SlideForge reveals bullets before the other
+        // A list built paragraph by paragraph shows one bullet per click (SlideHelix reveals bullets before the other
         // builds of the slide); any other text box appears whole on its first paragraph's click.
         const paragraphs = paragraphBuilds.get(element);
         const steppable = Array.isArray(element.content) || /<p\b/.test(String(element.content || ""));
@@ -2880,7 +2880,7 @@ function _pptxApplyBuilds(doc, byShapeId) {
         };
     });
     exits.forEach((exit, element) => {
-        // SlideForge's basic builds are entrances only: an exit is an advanced timeline (fade out on its click),
+        // SlideHelix's basic builds are entrances only: an exit is an advanced timeline (fade out on its click),
         // after the element's entrance when it has one.
         const make = (type, overrides) =>
             typeof createAnimation === "function"
@@ -2905,7 +2905,7 @@ function _pptxApplyBuilds(doc, byShapeId) {
     });
 }
 
-// PowerPoint's slide transitions as the nearest of SlideForge's (fade, diffuse, slide, convex, concave, zoom): every
+// PowerPoint's slide transitions as the nearest of SlideHelix's (fade, diffuse, slide, convex, concave, zoom): every
 // imported slide came in with none. Newer ones (p14:, in mc:AlternateContent) fall back to their older choice.
 const PPTX_TRANSITIONS = {
     fade: "fade", flash: "fade", morph: "fade",

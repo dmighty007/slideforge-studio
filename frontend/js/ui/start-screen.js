@@ -288,7 +288,7 @@ function _buildStartScreen() {
     logo.src = "assets/favicon.svg";
     logo.alt = "";
     const brand = _startEl("div", "sf-start__brand");
-    const heading = _startEl("h1", "", "SlideForge");
+    const heading = _startEl("h1", "", "SlideHelix");
     heading.id = "sf-start-title";
     brand.append(
         heading,
@@ -404,7 +404,7 @@ function _buildStartScreen() {
         ["fa-regular fa-file-powerpoint", "PowerPoint", ".pptx file", () => triggerImportPptx()],
         ["fa-regular fa-file-image", "Keynote", ".key file", () => triggerImportKeynote()],
         ["fa-regular fa-file-pdf", "PDF", "pages as slides", () => triggerImportPdfSlides()],
-        ["fa-regular fa-file-code", "SlideForge file", ".json export", () => importPresentationJson()],
+        ["fa-regular fa-file-code", "SlideHelix file", ".json export", () => importPresentationJson()],
     ].forEach(([icon, label, hint, action]) => {
         const button = _startEl("button", "sf-import");
         button.type = "button";
@@ -513,7 +513,7 @@ function isStartScreenOpen() {
     return Boolean(root && !root.hidden);
 }
 
-// Where the user left off: on the start screen, or in a deck. Started again, SlideForge goes back there: with a
+// Where the user left off: on the start screen, or in a deck. Started again, SlideHelix goes back there: with a
 // deck in progress it opened on the start screen every time, one click away from the deck.
 const START_SCREEN_LAST_VIEW_KEY = "slideforge_last_view";
 

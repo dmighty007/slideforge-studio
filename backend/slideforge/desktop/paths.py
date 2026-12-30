@@ -21,7 +21,9 @@ ICON_PATH = FRONTEND_DIR / "assets" / "favicon_icon.png"
 
 def default_data_dir() -> Path:
     """Where the data lives when neither --data-dir nor SLIDEFORGE_DATA_DIR says otherwise."""
-    return Path(user_data_dir("SlideForge", appauthor=False))
+    # The app was called SlideForge until 0.9.1: a computer that has that folder keeps using it.
+    old = Path(user_data_dir("SlideForge", appauthor=False))
+    return old if old.is_dir() else Path(user_data_dir("SlideHelix", appauthor=False))
 
 
 def data_dir() -> Path:

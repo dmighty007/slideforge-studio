@@ -9,7 +9,7 @@ function _installModernPresetBuilders() {
                     theme,
                     "Plan the work. Show the progress.",
                     "A crisp project snapshot layout for research, product, or team updates.",
-                    "SlideForge preset",
+                    "SlideHelix preset",
                 ),
                 _text(68, 256, 390, "Deck Title Goes Here", {
                     color: p.ink,
@@ -747,7 +747,7 @@ function _installModernPresetBuilders() {
                     fontWeight: "800",
                     textAlign: "center",
                 }),
-                _text(282, 406, 460, "name@company.com · slideforge.ai", {
+                _text(282, 406, 460, "name@company.com · company.com", {
                     color: p.a,
                     fontSize: "17px",
                     fontFamily: p.bf,

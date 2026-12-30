@@ -94,7 +94,7 @@
                 ${plugin.description ? `<p class="plugin-row__text">${escapeHtml(plugin.description)}</p>` : ""}
                 ${notes.length ? `<p class="plugin-row__meta">${notes.join(" · ")}</p>` : ""}
                 ${plugin.error ? `<p class="share-error plugin-row__error">${escapeHtml(plugin.error)}</p>` : ""}
-                ${replaced.has(plugin.id) ? `<p class="plugin-row__meta"><i class="fa-solid fa-rotate"></i> Reload SlideForge to use the version you just installed.</p>` : ""}
+                ${replaced.has(plugin.id) ? `<p class="plugin-row__meta"><i class="fa-solid fa-rotate"></i> Reload SlideHelix to use the version you just installed.</p>` : ""}
                 ${
                     canManage && plugin.source === "user"
                         ? `<div class="plugin-row__actions">
@@ -165,7 +165,7 @@
                 ${
                     listing.userDir
                         ? `<div class="share-section">
-                            <p class="share-text">Your own plugins go in this folder (one folder per plugin, with a <code>plugin.js</code>). They are kept when SlideForge is updated.</p>
+                            <p class="share-text">Your own plugins go in this folder (one folder per plugin, with a <code>plugin.js</code>). They are kept when SlideHelix is updated.</p>
                             <div class="share-link-row">
                                 <input id="plugin-manager-dir" class="share-link-input" type="text" readonly value="${escapeHtml(listing.userDir)}" aria-label="Your plugins folder">
                                 <button type="button" class="share-btn" data-plugin-action="copy-dir"><i class="fa-regular fa-copy"></i> Copy</button>
@@ -182,7 +182,7 @@
                             : ""
                     }
                 </div>
-                <p class="share-hint">Plugins run inside SlideForge with full access to your presentations. Only install plugins you trust. How to write one: docs/PLUGINS.md.</p>`;
+                <p class="share-hint">Plugins run inside SlideHelix with full access to your presentations. Only install plugins you trust. How to write one: docs/PLUGINS.md.</p>`;
         }
         el.querySelector("#plugin-manager-body").innerHTML = `
             <div class="share-head">

@@ -48,25 +48,25 @@ function _sfUpdateShow(status, { manual = false } = {}) {
     let details = "";
     if (status.state === "updating") {
         icon = "fa-spinner fa-spin";
-        title = `Updating to SlideForge ${_sfEscape(status.latest)}…`;
+        title = `Updating to SlideHelix ${_sfEscape(status.latest)}…`;
         text = "This takes a minute or two. You can keep working.";
         const last = (status.output || []).filter(Boolean).slice(-1)[0];
         if (last) details = `<div class="sf-update__log">${_sfEscape(last)}</div>`;
     } else if (status.state === "updated") {
         icon = "fa-circle-check";
-        title = `SlideForge ${_sfEscape(status.installedVersion || status.latest)} is installed`;
+        title = `SlideHelix ${_sfEscape(status.installedVersion || status.latest)} is installed`;
         text = "Restart to start using it. Your work is saved first.";
         buttons.push('<button type="button" class="sf-update__btn sf-update__btn--primary" data-update="restart">Restart now</button>');
         buttons.push('<button type="button" class="sf-update__btn" data-update="later">Later</button>');
     } else if (status.state === "failed") {
         icon = "fa-triangle-exclamation";
         title = "The update did not finish";
-        text = "SlideForge is unchanged. You can try again, or run the installer.";
+        text = "SlideHelix is unchanged. You can try again, or run the installer.";
         details = `<details class="sf-update__details"><summary>Details</summary><pre>${_sfEscape((status.output || []).join("\n"))}</pre></details>`;
         buttons.push('<button type="button" class="sf-update__btn sf-update__btn--primary" data-update="install">Try again</button>');
         buttons.push('<button type="button" class="sf-update__btn" data-update="later">Close</button>');
     } else if (status.available && (manual || !status.skipped)) {
-        title = `SlideForge ${_sfEscape(status.latest)} is available`;
+        title = `SlideHelix ${_sfEscape(status.latest)} is available`;
         text = `You have ${_sfEscape(status.current)}.`;
         if (status.canUpdate) {
             buttons.push('<button type="button" class="sf-update__btn sf-update__btn--primary" data-update="install">Update</button>');
@@ -77,7 +77,7 @@ function _sfUpdateShow(status, { manual = false } = {}) {
         if (!manual) buttons.push(`<button type="button" class="sf-update__btn sf-update__btn--quiet" data-update="skip" data-version="${_sfEscape(status.latest)}">Skip this version</button>`);
     } else if (manual) {
         icon = status.checkError ? "fa-wifi" : "fa-circle-check";
-        title = status.checkError ? "Could not check for updates" : "SlideForge is up to date";
+        title = status.checkError ? "Could not check for updates" : "SlideHelix is up to date";
         text = status.checkError ? _sfEscape(status.checkError) : `You have the latest version, ${_sfEscape(status.current)}.`;
         buttons.push('<button type="button" class="sf-update__btn" data-update="later">Close</button>');
     } else {
@@ -133,7 +133,7 @@ async function _sfUpdateAction(event, status) {
         try {
             if (typeof window.sfFlushBeforeClose === "function") await window.sfFlushBeforeClose();
         } catch (_error) {}
-        window.sfBusyStart?.({ title: "Restarting SlideForge…", detail: "The new version opens in a moment.", delay: 0 });
+        window.sfBusyStart?.({ title: "Restarting SlideHelix…", detail: "The new version opens in a moment.", delay: 0 });
         _sfUpdateRequest({ action: "restart" }).catch(() => {});
     }
 }

@@ -2264,7 +2264,7 @@ function openAuthModal(mode = "login") {
         // server run without accounts keeps one local deck and has no saved projects to show.
         setProjectSaveHint(
             _authReady && !currentAuthUser
-                ? "This server keeps one local presentation; saved projects need the SlideForge app or an account"
+                ? "This server keeps one local presentation; saved projects need the SlideHelix app or an account"
                 : "Local server not ready yet. Try again in a moment.",
             "warn",
         );

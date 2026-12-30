@@ -1023,7 +1023,7 @@ const SLIDE_PRESETS = {
                     fontFamily: bf,
                     textAlign: "center",
                 }),
-                _text(190, 452, 644, "name@company.com · slideforge.ai", {
+                _text(190, 452, 644, "name@company.com · company.com", {
                     color: a2,
                     fontSize: "16px",
                     fontFamily: bf,

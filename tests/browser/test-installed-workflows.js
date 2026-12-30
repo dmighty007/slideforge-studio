@@ -134,7 +134,7 @@ async function checkImport(page, work, { format, file, expectedChanges, elementT
             format: 'PowerPoint', file: 'Calibration.pptx', elementType: 'chart',
             expectedChanges: [
                 'This slide could not be read and was skipped.', 'A picture could not be imported.',
-                'Drawings were imported as pictures.', 'SlideForge Fixture Font',
+                'Drawings were imported as pictures.', 'SlideHelix Fixture Font',
             ],
         });
         await checkImport(page, work, {

@@ -1,6 +1,6 @@
 ---
-title: SlideForge
-description: Paste a table, type an equation or open a trajectory, and SlideForge turns it into a figure you can still edit on the slide where you present it. Free, open source, for Linux, macOS and Windows.
+title: SlideHelix
+description: Paste a table, type an equation or open a trajectory, and SlideHelix turns it into a figure you can still edit on the slide where you present it. Free, open source, for Linux, macOS and Windows.
 hide:
   - navigation
   - toc
@@ -15,11 +15,11 @@ hide:
 
 # Scientific figures. Presentation ready.
 
-Paste a table, type an equation or open a trajectory. SlideForge turns it into a figure you can still edit, on the slide where you present it.
+Paste a table, type an equation or open a trajectory. SlideHelix turns it into a figure you can still edit, on the slide where you present it.
 
 <div class="sf-actions" markdown="1">
 
-[Install SlideForge](install.md){ .md-button .md-button--primary }
+[Install SlideHelix](install.md){ .md-button .md-button--primary }
 [Play a deck](showcase/index.md){ .md-button }
 
 </div>
@@ -52,7 +52,7 @@ Here one PDB file gives the ribbons and the Ramachandran plot. Select either one
 [Make your first presentation](getting-started.md){ .sf-more }
 
 </div>
-<figure class="sf-figure"><a class="sf-zoom" href="images/current/editor.webp"><img src="images/current/editor.webp#only-light" alt="The SlideForge editor: ubiquitin as ribbons beside its Ramachandran plot, slide thumbnails on the left and the molecule's settings on the right" width="2000" height="1250"><img src="images/current/editor-dark.webp#only-dark" alt="The SlideForge editor in dark mode: ubiquitin as ribbons beside its Ramachandran plot, slide thumbnails on the left and the molecule's settings on the right" width="2000" height="1250"></a></figure>
+<figure class="sf-figure"><a class="sf-zoom" href="images/current/editor.webp"><img src="images/current/editor.webp#only-light" alt="The SlideHelix editor: ubiquitin as ribbons beside its Ramachandran plot, slide thumbnails on the left and the molecule's settings on the right" width="2000" height="1250"><img src="images/current/editor-dark.webp#only-dark" alt="The SlideHelix editor in dark mode: ubiquitin as ribbons beside its Ramachandran plot, slide thumbnails on the left and the molecule's settings on the right" width="2000" height="1250"></a></figure>
 </div>
 
 <div class="sf-split sf-split--flip" markdown="1">
@@ -97,7 +97,7 @@ Reveal a mechanism one step at a time, draw on the slide, or put a laser pointer
 | A PDF or Beamer talk, one page per slide, links working | **PDF**, with searchable text |
 | CSV, XVG, PLUMED, PDB, GRO, CIF, SMILES, Newick | **Web (ZIP)**, which plays offline in any browser |
 
-Plots, molecules and equations go into PowerPoint as pictures, so keep the SlideForge deck to edit them later. [What survives each format](guides/import-export.md)
+Plots, molecules and equations go into PowerPoint as pictures, so keep the SlideHelix deck to edit them later. [What survives each format](guides/import-export.md)
 
 <div class="sf-get" markdown="1">
 

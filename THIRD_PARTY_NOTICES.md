@@ -1,12 +1,12 @@
 # Third-party notices
 
-SlideForge is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`). It depends on
+SlideHelix is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`). It depends on
 **PyMuPDF** (https://pymupdf.readthedocs.io), which Artifex offers under the AGPL-3.0 or a commercial licence;
-SlideForge uses it under the AGPL-3.0, which is why SlideForge itself is AGPL-licensed. PyMuPDF is installed as a
+SlideHelix uses it under the AGPL-3.0, which is why SlideHelix itself is AGPL-licensed. PyMuPDF is installed as a
 Python package, not copied into this repository. The other Python dependencies are listed in `pyproject.toml` with
 permissive licences (BSD, MIT, Apache-2.0 and similar).
 
-SlideForge ships copies of the following libraries and fonts in `frontend/vendor/`, `frontend/js/mermaid/vendor/` and `frontend/plugins/*/vendor/`. Their licenses follow.
+SlideHelix ships copies of the following libraries and fonts in `frontend/vendor/`, `frontend/js/mermaid/vendor/` and `frontend/plugins/*/vendor/`. Their licenses follow.
 The Excalidraw build bundles further open-source modules; their notices are in `frontend/vendor/excalidraw/*.LICENSE.txt`.
 
 | Package | Version | License | Homepage |

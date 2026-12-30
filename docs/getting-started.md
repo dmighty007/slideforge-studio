@@ -7,7 +7,7 @@ description: Make one figure, reveal it in steps, rehearse with a timer and expo
 
 <p class="sf-page-lead">Make one figure, reveal it in steps, and present it. This takes a few minutes and needs no data of your own.</p>
 
-[Install SlideForge](install.md) first, then open it from your applications menu.
+[Install SlideHelix](install.md) first, then open it from your applications menu.
 
 ## 1. Start a deck
 
@@ -43,4 +43,4 @@ Press the green play button. ++arrow-right++ takes the next step, ++esc++ return
 | PDF | Reading and printing | One still page per slide, with searchable text |
 | Web (ZIP) | Presenting on any computer | Unzip it and open the HTML file. It plays offline, with builds and live molecules |
 
-Keep the SlideForge deck. It is the copy in which every figure can still be changed.
+Keep the SlideHelix deck. It is the copy in which every figure can still be changed.

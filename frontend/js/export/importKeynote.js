@@ -73,7 +73,7 @@ function _keynoteTextElement(el, scale, zIndex) {
     };
     const filled = paragraphs.filter(p => p.runs.length);
     const bulleted = filled.filter(p => p.bullet !== "none");
-    // Laid out paragraph by paragraph when the box needs what a SlideForge list cannot hold: space between
+    // Laid out paragraph by paragraph when the box needs what a SlideHelix list cannot hold: space between
     // paragraphs, a bullet of its own (an orange arrow), or a heading line above bullets (all lost: the list came in
     // packed together, with no bullets at all).
     // Keynote leaves out space before a box's first paragraph and after its last: only space between paragraphs
@@ -187,7 +187,7 @@ function _keynotePictureElement(el, scale, zIndex) {
         height: `${Math.max(8, b.h)}px`,
         lockAspectRatio: true,
         imageAspectRatio: b.w / Math.max(1, b.h),
-        // Stretched to its box as in Keynote (without a crop SlideForge trims the picture and resets the box's height).
+        // Stretched to its box as in Keynote (without a crop SlideHelix trims the picture and resets the box's height).
         cropTransform: el.crop ? { ...el.crop } : { widthPercent: 100, heightPercent: 100, leftPercent: 0, topPercent: 0 },
         heightSetManually: true,
         ...(b.rot ? { rotation: b.rot } : {}),
@@ -257,7 +257,7 @@ function _keynoteShapeElement(el, scale, zIndex) {
     };
 }
 
-// Keynote's transitions as the nearest of SlideForge's (they all came in as none). By name, so newer effects find
+// Keynote's transitions as the nearest of SlideHelix's (they all came in as none). By name, so newer effects find
 // their family; anything unrecognised fades.
 // A Keynote table (from the server's TST reader): its columns and rows at the deck's scale, each cell with its text,
 // fill, font, colour and alignment, and its merged cells. Tables were left out of the slide.
@@ -330,7 +330,7 @@ function _keynoteTransition(transition) {
     return "fade";
 }
 
-// A Keynote build in as a SlideForge entrance: its effect by name, on its click (0: when the slide opens).
+// A Keynote build in as a SlideHelix entrance: its effect by name, on its click (0: when the slide opens).
 function _keynoteEntrance(build) {
     const effect = String(build?.effect || "").toLowerCase();
     const name = /wipe|reveal/.test(effect) ? "wipe-in" : /scale|zoom|pop|grow|bounce/.test(effect) ? "zoom-in" : /move|fly|push|slide|drop/.test(effect) ? "slide-up" : "fade-in";
@@ -500,7 +500,7 @@ async function importKeynote(file) {
             const background = source.background || {};
             // The slide's own background, never an object on it: a full-slide rectangle took the drags meant for
             // the text boxes and pictures above it. A colour becomes a tiny picture of that colour (slide
-            // backgrounds are pictures, videos or 3D scenes in SlideForge), stretched over the slide.
+            // backgrounds are pictures, videos or 3D scenes in SlideHelix), stretched over the slide.
             const picture = background.src || (background.color && _keynoteColorPicture(background.color));
             const fit = background.src ? { stretch: "fill", tile: "cover" }[background.fit] || background.fit || "cover" : "fill";
             if (changes.size) entries.push({ slideId, sourceNumber, changes: [...changes] });

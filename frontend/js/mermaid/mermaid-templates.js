@@ -137,7 +137,7 @@ export const MERMAID_TEMPLATES = [
         name: "Mind Map",
         type: "mindmap",
         source: `mindmap
-  root((SlideForge))
+  root((SlideHelix))
     Editor
       Canvas
       Properties

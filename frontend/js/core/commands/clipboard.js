@@ -28,7 +28,7 @@ function _clipboardTextSummary(selectedElements) {
 function copyElement(clipboardEvent = null) {
     const selectedElements = _cloneSelectedElements();
     if (!selectedElements.length) return;
-    const textSummary = _clipboardTextSummary(selectedElements) || "[SlideForge elements]";
+    const textSummary = _clipboardTextSummary(selectedElements) || "[SlideHelix elements]";
     _clipboard = { elements: selectedElements, text: textSummary };
 
     if (clipboardEvent?.clipboardData) {

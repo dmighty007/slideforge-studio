@@ -77,13 +77,13 @@ function addSlide(targetIndex = null) {
     state.slides.splice(activeIndex + 1, 0, {
         id: generateId("slide"),
         layoutId: "blank-titled",
-        // The master of the slide it follows: in an imported deck (no master) a new slide got the SlideForge footer.
+        // The master of the slide it follows: in an imported deck (no master) a new slide got the SlideHelix footer.
         // A slide added after the title slide is a content slide: it does not copy the Title master.
         masterId: reference?.masterId && reference.masterId !== "title" ? reference.masterId : "content",
         notes: "",
         presentationTransition: "none",
         // In an imported deck, the deck's background (a colour, gradient or picture from its master) too: a new slide
-        // came in on SlideForge's default theme between the imported ones.
+        // came in on SlideHelix's default theme between the imported ones.
         ...(reference?.masterId === "none" && reference.background ? { background: JSON.parse(JSON.stringify(reference.background)) } : {}),
         // A background every slide shares (as "Use this background on all slides" leaves it) goes on new slides too.
         ...(!(reference?.masterId === "none") && _sharedDeckBackground() ? { background: _sharedDeckBackground() } : {}),
