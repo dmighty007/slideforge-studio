@@ -7,7 +7,7 @@
 The free desktop presentation app for researchers, teachers and students.
 Build charts, equations and molecular views directly on your slides, then present or export to PowerPoint and PDF.
 
-[**Install SlideForge**](#install) · [Documentation](https://dmighty007.github.io/slideforge-studio/) · [Live showcase](https://dmighty007.github.io/slideforge-studio/showcase/) · [Desktop guide](docs/DESKTOP.md)
+[**Install SlideForge**](#install) · [Documentation](https://dmighty007.github.io/slideforge-studio/) · [Live showcase](https://dmighty007.github.io/slideforge-studio/showcase/) · [Figure gallery](https://dmighty007.github.io/slideforge-studio/figures/) · [Desktop guide](docs/DESKTOP.md)
 
 Free & open source · Local deck storage · Linux, macOS & Windows
 

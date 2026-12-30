@@ -1,0 +1,74 @@
+[
+ {
+  "id": "blank",
+  "label": "Blank"
+ },
+ {
+  "id": "editorial",
+  "label": "Editorial"
+ },
+ {
+  "id": "blueprint",
+  "label": "Blueprint"
+ },
+ {
+  "id": "fieldnotes",
+  "label": "Field Notes"
+ },
+ {
+  "id": "monograph",
+  "label": "Monograph"
+ },
+ {
+  "id": "graphite",
+  "label": "Graphite"
+ },
+ {
+  "id": "horizon",
+  "label": "Horizon"
+ },
+ {
+  "id": "chalkboard",
+  "label": "Chalkboard"
+ },
+ {
+  "id": "circuit",
+  "label": "Circuit"
+ },
+ {
+  "id": "afterglow",
+  "label": "Afterglow"
+ },
+ {
+  "id": "sage",
+  "label": "Sage Calm"
+ },
+ {
+  "id": "porcelain",
+  "label": "Porcelain"
+ },
+ {
+  "id": "rosewater",
+  "label": "Rosewater"
+ },
+ {
+  "id": "buttercup",
+  "label": "Buttercup"
+ },
+ {
+  "id": "tidepool",
+  "label": "Tidepool"
+ },
+ {
+  "id": "lavender",
+  "label": "Lavender Mist"
+ },
+ {
+  "id": "midnightGarden",
+  "label": "Midnight Garden"
+ },
+ {
+  "id": "retroPop",
+  "label": "Retro Pop"
+ }
+]

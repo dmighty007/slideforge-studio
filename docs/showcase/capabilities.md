@@ -6,8 +6,6 @@ title: Capabilities deck
 
 # Capabilities deck
 
-<p class="sf-kicker">Scientific objects / playable examples</p>
-
 One kind of figure on each slide, every one of them editable in SlideForge. Click the slide, then use
 <kbd>→</kbd> and <kbd>←</kbd> to step through. On the protein slide, drag the structure to turn it.
 
@@ -33,9 +31,11 @@ On a phone or tablet, open the presentation in a new tab for more space. Use the
   <figure class="sf-slide"><img src="../decks/capabilities/slides/07.png" alt="Plasmid map of pUC19" loading="lazy"><figcaption><strong>Plasmid maps</strong>Features, strands and restriction sites from a list.</figcaption></figure>
   <figure class="sf-slide"><img src="../decks/capabilities/slides/08.png" alt="Phylogenetic tree" loading="lazy"><figcaption><strong>Phylogenetic trees</strong>Newick text drawn as a phylogram with support values and a scale bar.</figcaption></figure>
   <figure class="sf-slide"><img src="../decks/capabilities/slides/09.png" alt="A chemical structure and a reaction energy profile" loading="lazy"><figcaption><strong>Chemistry</strong>A structure from SMILES with its stereocentre, and a reaction energy profile.</figcaption></figure>
-  <figure class="sf-slide"><img src="../decks/capabilities/slides/10.png" alt="Ubiquitin protein structure" loading="lazy"><figcaption><strong>Molecules</strong>Ubiquitin (PDB 1UBQ) as a cartoon you can rotate while presenting.</figcaption></figure>
-  <figure class="sf-slide"><img src="../decks/capabilities/slides/11.png" alt="A Feynman diagram and an RC circuit" loading="lazy"><figcaption><strong>Physics</strong>Feynman diagrams and circuit schematics from a short description.</figcaption></figure>
-  <figure class="sf-slide"><img src="../decks/capabilities/slides/12.png" alt="Closing slide" loading="lazy"><figcaption><strong>And out again</strong>Editable PowerPoint, searchable PDF, or this web page.</figcaption></figure>
+  <figure class="sf-slide"><img src="../decks/capabilities/slides/10.png" alt="Ubiquitin protein structure" loading="lazy"><figcaption><strong>Molecules</strong>Ubiquitin (PDB 1UBQ) as ribbons you can turn while presenting.</figcaption></figure>
+  <figure class="sf-slide"><img src="../decks/capabilities/slides/11.png" alt="Contact map and Ramachandran plot of ubiquitin" loading="lazy"><figcaption><strong>Structure analysis</strong>Contacts within 8 Å and the backbone angles, computed from the same PDB file.</figcaption></figure>
+  <figure class="sf-slide"><img src="../decks/capabilities/slides/12.png" alt="A time series and a free energy profile" loading="lazy"><figcaption><strong>Simulation output</strong>Traces and free energies from XVG, PLUMED or CSV files. The values here are illustrative.</figcaption></figure>
+  <figure class="sf-slide"><img src="../decks/capabilities/slides/13.png" alt="A Feynman diagram and an RC circuit" loading="lazy"><figcaption><strong>Physics</strong>Feynman diagrams and circuit schematics from a short description.</figcaption></figure>
+  <figure class="sf-slide"><img src="../decks/capabilities/slides/14.png" alt="Closing slide" loading="lazy"><figcaption><strong>And out again</strong>Editable PowerPoint, searchable PDF, or this web page.</figcaption></figure>
 </div>
 
 !!! note "In PowerPoint"
