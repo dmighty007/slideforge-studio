@@ -120,7 +120,7 @@ function installMoleculeTools(api) {
         const res = component.structure.getResidueProxy();
         for (let i = 0; i < component.structure.residueStore.count && residues.length <= 100; i++) {
             res.index = i;
-            const title = [res.chainname, res.resname + res.resno + (res.inscode || "")].filter(Boolean).join(" · ");
+            const title = [res.chainname, res.resname + res.resno + (res.inscode || ""), api.secondaryType(res)].filter(Boolean).join(" · ");
             if (tokens.every(token => title.toLowerCase().includes(token))) residues.add(new Option(title, String(i)));
         }
         if (residues.length === 1) residues.options[0].text = "No matches";
@@ -208,7 +208,7 @@ function installMoleculeTools(api) {
         atom = a.index;
         focus.disabled = label.disabled = false;
         const info = describe(a);
-        result.textContent = info + " · " + a.element + " · #" + a.serial;
+        result.textContent = [info, a.element, "#" + a.serial, api.secondaryType(a)].filter(Boolean).join(" · ");
         if (mode.value === "inspect") return;
         if (chosen.includes(atom)) { result.textContent = "Choose a different atom."; return; }
         chosen.push(atom);

@@ -16,6 +16,7 @@ function buildMoleculePanel(panel, data) {
     "#020617",
   );
   const backgroundMode = data.moleculeBackgroundMode || (moleculeBackground === "transparent" ? "transparent" : "custom");
+  const ribbons = data.moleculeDefaultStyle === "cartoon" && data.moleculeDefaultColor === "secondary";
   const moleculeLayers = (
     Array.isArray(data.moleculeRepresentationLayers)
       ? data.moleculeRepresentationLayers
@@ -31,6 +32,14 @@ function buildMoleculePanel(panel, data) {
                 <div class="mol-files">
                     <input type="text" id="prop-molecule-name" class="w-full text-xs" value="${moleculeName}" placeholder="Molecule name" aria-label="Molecule name">
                     <div class="mol-info" id="prop-molecule-info" data-element-id="${escapeHtml(data.id)}" role="status"></div>
+                    <button type="button" id="prop-molecule-secondary" aria-pressed="${ribbons}" title="Show protein cartoon ribbons. Arrows point from N to C.">
+                        Secondary structure
+                        <span class="mol-ribbon-key">
+                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M2 9 Q5 0 12 6 T22 3" stroke="#7794ae" stroke-width="3" fill="none" stroke-linecap="round"/></svg>Loop</span>
+                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M1 8 L5 1 H11 L7 8 Z M13 11 L17 4 H23 L19 11 Z" fill="#a12b40"/><path d="M5 1 H11 L19 11 H13 Z" fill="#e85256"/></svg>Helix</span>
+                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M1 3 H14 V0 L24 6 L14 12 V9 H1 Z" fill="#e9a923"/></svg>β-sheet</span>
+                        </span>
+                    </button>
                     <button type="button" onclick="document.getElementById('molecule-file-upload').click()" title="Select a structure, optionally together with a trajectory">
                         <i class="fa-solid fa-rotate" aria-hidden="true"></i> Replace structure
                     </button>
@@ -120,6 +129,7 @@ function buildMoleculePanel(panel, data) {
                             <option value="default" ${data.moleculeDefaultColor === "default" ? "selected" : ""}>Element</option>
                             <option value="chain" ${data.moleculeDefaultColor === "chain" ? "selected" : ""}>Chain</option>
                             <option value="amino" ${data.moleculeDefaultColor === "amino" ? "selected" : ""}>Residue</option>
+                            <option value="secondary" ${data.moleculeDefaultColor === "secondary" ? "selected" : ""}>Structure</option>
                             <option value="ssJmol" ${data.moleculeDefaultColor === "ssJmol" ? "selected" : ""}>SS Jmol</option>
                         </select>
                     </label>
@@ -163,6 +173,7 @@ function buildMoleculePanel(panel, data) {
                             <option value="default">Element</option>
                             <option value="chain">Chain</option>
                             <option value="amino">Residue</option>
+                            <option value="secondary">Structure</option>
                             <option value="ssJmol">SS Jmol</option>
                             <option value="custom">Custom</option>
                         </select>
@@ -410,45 +421,23 @@ function bindMoleculePanel(data, onCommit) {
   }
 
   const styleField = document.getElementById("prop-molecule-style");
-  if (styleField) {
-    styleField.onchange = (e) => {
-      onCommit(() => {
-        const next = [
-          "cartoon",
-          "stick",
-          "sphere",
-          "line",
-          "surface",
-        ].includes(e.target.value)
-          ? e.target.value
-          : "cartoon";
-        data.moleculeDefaultStyle = next;
-        updateElementState(data.id, { moleculeDefaultStyle: next });
-        refreshMoleculeDom({ moleculeDefaultStyle: next });
-      });
-    };
-  }
-
   const colorField = document.getElementById("prop-molecule-color");
-  if (colorField) {
-    colorField.onchange = (e) => {
-      onCommit(() => {
-        const next = [
-          "default",
-          "chain",
-          "amino",
-          "accessible",
-          "ssJmol",
-          "spectrum",
-        ].includes(e.target.value)
-          ? e.target.value
-          : "spectrum";
-        data.moleculeDefaultColor = next;
-        updateElementState(data.id, { moleculeDefaultColor: next });
-        refreshMoleculeDom({ moleculeDefaultColor: next });
-      });
-    };
-  }
+  const secondary = document.getElementById("prop-molecule-secondary");
+  const setAppearance = (style, color) => {
+    if (data.moleculeDefaultStyle === style && data.moleculeDefaultColor === color) return;
+    onCommit(() => {
+      const updates = { moleculeDefaultStyle: style, moleculeDefaultColor: color };
+      Object.assign(data, updates);
+      styleField.value = style;
+      colorField.value = color;
+      secondary.setAttribute("aria-pressed", String(style === "cartoon" && color === "secondary"));
+      updateElementState(data.id, updates);
+      refreshMoleculeDom(updates);
+    });
+  };
+  secondary.onclick = () => setAppearance("cartoon", "secondary");
+  styleField.onchange = () => setAppearance(styleField.value, data.moleculeDefaultColor || "spectrum");
+  colorField.onchange = () => setAppearance(data.moleculeDefaultStyle || "cartoon", colorField.value);
 
   const rotateBtn = document.getElementById("prop-molecule-rotate");
   if (rotateBtn) {

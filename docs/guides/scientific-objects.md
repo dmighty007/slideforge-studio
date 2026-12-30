@@ -17,6 +17,12 @@ You can also drop a structure and its optional trajectory onto a slide. Drop a t
 
 Select the molecule to see atom, residue and frame counts in **Molecule Viewer**. You can change the style, colour, projection and background. To style only some atoms, enter a selection such as `chain A and residue 1-3` or `ligand` under **Representation Layer**. Check the matching atom count before choosing **Add Layer**.
 
+Choose **Secondary structure** for a protein cartoon with blue-grey loops, coral helix ribbons and gold β-strands. Arrowheads point along strands from the N terminus towards the C terminus. To apply it to one chain, choose **Cartoon** and **Structure** in a layer. To return to the default colouring, choose **Spectrum**.
+
+Under **Inspect → Browse residues**, search for `helix`, `sheet` or `loop` together with a chain or residue name. The viewer groups turns and other unassigned protein residues with loops. Helices and strands come from the `HELIX` and `SHEET` records of a PDB file (or their mmCIF equivalents). A file without them, such as a GRO file or a frame from a simulation, is assigned with DSSP from its backbone hydrogen bonds, and so is a file with several frames. A chain with only Cα atoms gets an estimate from their distances.
+
+The assignment is made once, on the loaded structure, and stays fixed during trajectory playback while the ribbon follows the moving backbone. A helix that unfolds later in the trajectory is still drawn as a helix.
+
 <figure class="sf-figure">
 <img src="../../images/current/molecule.webp" alt="Ubiquitin, PDB 1UBQ, rendered in the current SlideForge molecular viewer" loading="lazy" width="1280" height="720">
 <figcaption>A native molecular view of Ubiquitin, PDB 1UBQ. This is a structure example, not a simulated trajectory.</figcaption>
