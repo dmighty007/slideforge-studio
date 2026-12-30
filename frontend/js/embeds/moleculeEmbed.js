@@ -791,17 +791,18 @@ function secondaryType(residue) {
 // NGL samples the backbone at "steps" intervals per residue. A profile holds until
 // the secondary structure changes (showStructure).
 let ribbonProfiles = new WeakMap();
-function ribbonProfile(polymer, steps) {
+function ribbonProfile(polymer, steps, changes) {
   const count = polymer.residueCount, cyclic = polymer.isCyclic;
   const residue = polymer.structure.getResidueProxy();
+  const typeOf = r => changes?.get(r.index) || secondaryType(r);
   const types = Array.from({length: count}, (_, i) => {
     residue.index = polymer.residueIndexStart + i;
-    return secondaryType(residue);
+    return typeOf(residue);
   });
   // A layer or a hidden range can cut a strand short. Only place an arrow
   // at a real strand end, never at the selection boundary.
   const next = residue.getNextConnectedResidue();
-  const continues = !cyclic && next && secondaryType(next) === "β-sheet";
+  const continues = !cyclic && next && !assigner.chainBreaks.has(next.index) && typeOf(next) === "β-sheet";
   const typeAt = i => types[cyclic ? (i + count) % count : i];
   const samples = (cyclic ? count : count - 1) * steps + 1;
   const loop = 0.26;
@@ -839,6 +840,16 @@ function registerSecondaryCartoon() {
   // A single aspect ratio flattens loops too. Scale the two cross-section axes
   // separately in Å before NGL builds the mesh. Leave nucleic acids unchanged.
   class SecondaryCartoon extends NGL.CartoonRepresentation {
+    updateData(what, data) {
+      // Refresh the vertex colours together with the geometry, including
+      // the first exact frame after interpolation stops.
+      if (what?.position) {
+        const mixing = Boolean(preview?.changes);
+        if (mixing || this.wasMixing) what = { ...what, color: true };
+        this.wasMixing = mixing;
+      }
+      super.updateData(what, data);
+    }
     getAspectRatio(polymer) {
       return polymer.isProtein() ? 1 : super.getAspectRatio(polymer);
     }
@@ -850,10 +861,17 @@ function registerSecondaryCartoon() {
       const orientation = spline.getSubdividedOrientation.bind(spline);
       spline.getSubdividedOrientation = () => {
         const axes = orientation();
+        const mix = preview?.changes ? preview.weight : 0;
+        if (mix && !preview.profiles.has(polymer)) {
+          preview.profiles.set(polymer, ribbonProfile(polymer, this.subdiv, preview.changes));
+        }
+        const target = mix && preview.profiles.get(polymer);
         for (let i = 0; i < widths.length; i++) {
+          const width = target ? widths[i] + (target.widths[i] - widths[i]) * mix : widths[i];
+          const depth = target ? depths[i] + (target.depths[i] - depths[i]) * mix : depths[i];
           for (let j = i * 3; j < i * 3 + 3; j++) {
-            axes.normal[j] *= widths[i];
-            axes.binormal[j] *= depths[i];
+            axes.normal[j] *= width;
+            axes.binormal[j] *= depth;
           }
         }
         return axes;
@@ -884,8 +902,16 @@ function schemeFor(base, shaded) {
     const plain = registry.getScheme({ ...params, scheme: base === "secondary" ? "element" : base });
     const colors = { "Helix": 0xe85256, "β-sheet": 0xe9a923, "Loop": 0x7794ae };
     this.atomColor = atom => {
-      const rgb = base === "accessible" ? palette[atom.chainIndex % palette.length]
+      let rgb = base === "accessible" ? palette[atom.chainIndex % palette.length]
         : base === "secondary" ? colors[secondaryType(atom)] ?? plain.atomColor(atom) : plain.atomColor(atom);
+      if (base === "secondary" && preview?.weight && preview.changes) {
+        const target = colors[preview.changes.get(atom.residueIndex)];
+        if (target !== undefined) {
+          const channel = shift => Math.round(((rgb >> shift) & 255) * (1 - preview.weight) +
+            ((target >> shift) & 255) * preview.weight);
+          rgb = (channel(16) << 16) | (channel(8) << 8) | channel(0);
+        }
+      }
       if (!shaded) return rgb;
       // Approximate ambient occlusion from local packing and shade contacts
       // under a fixed directional light. Sample once when building the mesh.
@@ -1151,7 +1177,7 @@ function requestedFrame() {
   return pendingFrame ?? frameRequest?.index ?? currentFrame;
 }
 function bondUnwrapper(cell) {
-  return unwrap ||= moleculeBondUnwrapper(component.structure, reference, textCells[0] || cell);
+  return unwrap ||= moleculeBondUnwrapper(component.structure, reference, textCells[0] || cell, assigner.chainBreaks);
 }
 // The atoms and coordinates every frame is fitted to, rebuilt only when a setting they depend on changes.
 function currentAlignment() {
@@ -1216,9 +1242,26 @@ async function processedCoordinates(i) {
 }
 // The next frame with every atom at its periodic image nearest to where it is drawn now. An atom that leaves
 // through one side of the cell then moves a little, instead of sweeping across to the other side.
-async function nextCoordinates(i, from) {
+async function nextCoordinates(job, from) {
+  const i = job.index;
   const xyz = checkCoordinates(await readCoordinates(i, false), i);
   const cell = await cellOf(i);
+  // Preview just the visual transition. Picking, searches and selections
+  // continue to use the last confirmed frame's unmodified DSSP assignment.
+  if (job === preview && assigner.residues && component.reprList.some(r => r.repr.smoothSheet)) {
+    if (!frameStructures.has(i)) cacheStructure(i, xyz, payload.playback.correctPbc ? null : cell);
+    const codes = frameStructures.get(i);
+    const changes = new Map();
+    assigner.protein.forEach((r, k) => {
+      if (component.structure.residueStore.sstruc[r] === codes[k]) return;
+      const code = String.fromCharCode(codes[k]);
+      changes.set(r, code === "e" ? "β-sheet" : code === "l" ? "Loop" : "Helix");
+    });
+    if (changes.size) {
+      job.changes = changes;
+      job.profiles = new WeakMap();
+    }
+  }
   const fit = currentAlignment();
   // The cell turns with the fitted atoms: its corners are fitted along with them.
   const all = new Float32Array(xyz.length + 12);
@@ -1231,9 +1274,9 @@ async function nextCoordinates(i, from) {
   return next;
 }
 function restoreFrame() {
+  preview = null;
   if (blended && trajectory?.frameCache[currentFrame]) component.structure.updatePosition(trajectory.frameCache[currentFrame]);
   blended = null;
-  preview = null;
 }
 function interpolate(fraction) {
   if (!payload.playback.smooth || currentFrame === terminalFrame() || snapshotting || frameRequest) return;
@@ -1241,10 +1284,11 @@ function interpolate(fraction) {
   if (!from) return;
   if (!preview || preview.index !== next) {
     const job = preview = { index: next };
-    nextCoordinates(next, from).then(xyz => { job.xyz = xyz; }).catch(() => {});
+    nextCoordinates(job, from).then(xyz => { job.xyz = xyz; }).catch(() => {});
   }
   const to = preview.xyz;
   if (!to) return;
+  preview.weight = fraction;
   blended ||= new Float32Array(from.length);
   for (let i = 0; i < from.length; i++) blended[i] = from[i] + (to[i] - from[i]) * fraction;
   component.structure.updatePosition(blended);
@@ -1258,13 +1302,13 @@ async function loadPendingFrame() {
   try {
     restoreFrame();
     configureTransform();
-    if (!trajectory.frameCache[request.index]) {
+    if (!trajectory.frameCache[request.index] || (assigner.residues && !frameStructures.has(request.index))) {
       const raw = readCoordinates(request.index);
       const xyz = checkCoordinates(raw instanceof Promise ? await raw : raw, request.index);
       const assigned = assignFrame(request.index, xyz);
       if (assigned) await assigned;
       // Cache through NGL so its fit and frame bookkeeping run exactly once.
-      trajectory._process(request.index, undefined, xyz, frameCount);
+      if (!trajectory.frameCache[request.index]) trajectory._process(request.index, undefined, xyz, frameCount);
     }
     showStructure(frameStructures.get(request.index));
     trajectory.setFrame(request.index, () => {
@@ -1468,12 +1512,12 @@ function showLoadedStructure(multi = false) {
 // any; frames all go through DSSP, so that the ribbons change with the structure and by one rule.
 let assigner = null;
 const frameStructures = new Map();
-function assignStructure(data) {
-  assigner = moleculeStructureAssigner(component.structure);
+function assignStructure(data, format) {
+  assigner = moleculeStructureAssigner(component.structure, format, data);
   if (/^(HELIX |SHEET |_struct_conf\\.|_struct_sheet_range\\.)/m.test(data)) return;
   const { position } = component.structure.getAtomData({ what: { position: true } });
   // A chain split across the periodic box has its hydrogen bonds split too.
-  if (textCells[0]) moleculeBondUnwrapper(component.structure, position, textCells[0])(position, textCells[0]);
+  if (textCells[0]) moleculeBondUnwrapper(component.structure, position, textCells[0], assigner.chainBreaks)(position, textCells[0]);
   showStructure(assigner.assign(position));
 }
 // Assigned once for each frame, from its coordinates as read (before the fit turns them away from the cell), and
@@ -1481,19 +1525,21 @@ function assignStructure(data) {
 function assignFrame(index, xyz) {
   if (!assigner?.residues || frameStructures.has(index)) return;
   const box = payload.playback.correctPbc ? null : cellOf(index);
-  function assign(cell) {
-    let whole = xyz;
-    if (cell) bondUnwrapper(cell)(whole = xyz.slice(), cell);
-    const codes = assigner.assign(whole);
-    frameStructures.set(index, codes);
-    if (frameStructures.size > Math.max(16, 33554432 / codes.length)) frameStructures.delete(frameStructures.keys().next().value);
-  }
-  return box instanceof Promise ? box.then(assign) : assign(box);
+  if (box instanceof Promise) return box.then(cell => cacheStructure(index, xyz, cell));
+  cacheStructure(index, xyz, box);
+}
+function cacheStructure(index, xyz, cell) {
+  let whole = xyz;
+  if (cell) bondUnwrapper(cell)(whole = xyz.slice(), cell);
+  const codes = assigner.assign(whole);
+  frameStructures.set(index, codes);
+  if (frameStructures.size > Math.max(16, 33554432 / codes.length)) frameStructures.delete(frameStructures.keys().next().value);
 }
 // Before the frame's positions are drawn: they rebuild the ribbon with its new widths. Colours need asking for.
 function showStructure(codes) {
   if (!codes || !assigner.apply(codes)) return;
   ribbonProfiles = new WeakMap();
+  tools?.structureChanged();
   for (const element of component.reprList || []) {
     if (/secondary|sstruc/.test(element.repr.colorScheme)) element.update({ color: true });
   }
@@ -1540,7 +1586,7 @@ async function load() {
     const blob = new Blob([moleculeData], { type: "text/plain" });
     component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi });
     if (!structureAtomCount()) throw new Error("no atoms were found in it");
-    assignStructure(moleculeData);
+    assignStructure(moleculeData, format);
     if (multi || payload.trajectory?.url) reference = component.structure.getAtomData({ what: { position: true } }).position.slice();
     if (multi && component?.addTrajectory) {
       trajectory = getTrajectoryFromComponent(component.addTrajectory("", { sele: "not hydrogen" }));

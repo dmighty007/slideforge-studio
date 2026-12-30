@@ -114,19 +114,33 @@ function installMoleculeTools(api) {
         manager.onchange();
     };
     const residues = byId("mol-residues"), query = byId("mol-search");
-    query.oninput = () => {
+    const browser = query.closest("details");
+    let resultsStale = true;
+    function refreshResidues() {
+        resultsStale = false;
+        const selected = residues.value;
         const tokens = query.value.trim().toLowerCase().split(/\s+/);
-        residues.replaceChildren(new Option("Fit a residue…", ""));
+        const matches = [];
         const res = component.structure.getResidueProxy();
-        for (let i = 0; i < component.structure.residueStore.count && residues.length <= 100; i++) {
+        for (let i = 0; i < component.structure.residueStore.count && matches.length < 100; i++) {
             res.index = i;
             const title = [res.chainname, res.resname + res.resno + (res.inscode || ""), api.secondaryType(res)].filter(Boolean).join(" · ");
-            if (tokens.every(token => title.toLowerCase().includes(token))) residues.add(new Option(title, String(i)));
+            const lower = title.toLowerCase();
+            if (tokens.every(token => lower.includes(token))) matches.push({ title, value: String(i) });
         }
-        if (residues.length === 1) residues.options[0].text = "No matches";
-    };
-    // Frames change the secondary structure: a search for "helix" is made again when it is used again.
-    query.onfocus = () => { if (query.value) query.oninput(); };
+        // Keep the active choice and avoid rebuilding the menu during playback
+        // if the changed residues are outside these results.
+        if (residues.length === matches.length + 1 && matches.every(({title, value}, i) =>
+            residues.options[i + 1].value === value && residues.options[i + 1].text === title)) return;
+        residues.replaceChildren(new Option(matches.length ? "Fit a residue…" : "No matches", ""),
+            ...matches.map(({ title, value }) => new Option(title, value)));
+        if (matches.some(match => match.value === selected)) residues.value = selected;
+    }
+    function refreshIfOpen() {
+        if (resultsStale && !panel.hidden && browser.open) refreshResidues();
+    }
+    query.oninput = refreshResidues;
+    browser.ontoggle = refreshIfOpen;
     residues.onchange = () => {
         if (!residues.value) return;
         api.pause();
@@ -235,7 +249,7 @@ function installMoleculeTools(api) {
     toggle.hidden = false;
     toggle.onclick = () => {
         panel.hidden = !panel.hidden;
-        if (!panel.hidden && !residues.length) query.oninput();
+        refreshIfOpen();
         toggle.setAttribute("aria-expanded", String(!panel.hidden));
         resetPicks();
     };
@@ -284,6 +298,10 @@ function installMoleculeTools(api) {
     draw();
     return {
         draw, updateFrame, layoutLabels,
+        structureChanged() {
+            resultsStale = true;
+            refreshIfOpen();
+        },
         updateViews,
         reset() {
             activeView = -1;

@@ -57,7 +57,7 @@ function moleculeNearestImage(box) {
 
 // Bonds NGL could not see because the loaded structure is itself split across its cell: atoms of one residue, or
 // the ends of neighbouring residues, whose nearest images are a bond length apart.
-function moleculeBondsAcrossCell(structure, coords, cell) {
+function moleculeBondsAcrossCell(structure, coords, cell, chainBreaks) {
     const { bondStore: bonds, residueStore: residues, atomCount } = structure;
     const nearest = coords && residues && moleculeNearestImage(cell);
     if (!nearest) return [];
@@ -93,9 +93,11 @@ function moleculeBondsAcrossCell(structure, coords, cell) {
         if (!whole && last - first <= 1000) {
             for (let i = first; i < last; i++) for (let j = i + 1; j < last; j++) link(i, j, 2.2);
         }
-        // Not only within a chain: without chain names (GRO), NGL starts a new one at the break.
-        if (ends.C >= 0 && starts.N >= 0) link(ends.C, starts.N, 2);
-        if (ends["O3'"] >= 0 && starts.P >= 0) link(ends["O3'"], starts.P, 2.2);
+        // NGL can split a wrapped GRO chain. Only an explicit break rules out repair.
+        if (!chainBreaks?.has(r)) {
+            if (ends.C >= 0 && starts.N >= 0) link(ends.C, starts.N, 2);
+            if (ends["O3'"] >= 0 && starts.P >= 0) link(ends["O3'"], starts.P, 2.2);
+        }
         ends = next;
     }
     return found;
@@ -104,9 +106,9 @@ function moleculeBondsAcrossCell(structure, coords, cell) {
 // Traverse a spanning forest once. A child's nearest periodic image is chosen
 // relative to its already placed parent, even across a chain of wrapped bonds.
 // coords and cell are the loaded structure's own.
-function moleculeBondUnwrapper(structure, coords, cell) {
+function moleculeBondUnwrapper(structure, coords, cell, chainBreaks) {
     const { atomCount, bondStore: bonds } = structure;
-    const extra = moleculeBondsAcrossCell(structure, coords, cell);
+    const extra = moleculeBondsAcrossCell(structure, coords, cell, chainBreaks);
     const edges = new Int32Array(2 * (bonds.count + extra.length));
     const next = new Int32Array(edges.length);
     const head = new Int32Array(atomCount).fill(-1);

@@ -2302,6 +2302,25 @@ async function test(name, fn) {
         const plain = await insertMoleculeFile(page, save("plain.pdb", [...atoms, "END"]));
         const seen = await read(await plain.viewer());
         assert(seen === dssp, "PDB: " + seen);
+        // Split the helix between residues 28 and 29 without moving an atom.
+        // A short C–N distance cannot override a chain change or a TER record,
+        // even if the parser assigns the same chain name to both halves.
+        const fragment = atoms.filter(l => +l.slice(22, 26) >= 21 && +l.slice(22, 26) <= 36);
+        for (const [name, left, right, ter] of [
+            ["renamed", "A", "B", false], ["reused", "A", "A", true], ["blank", " ", " ", true],
+        ]) {
+            const parts = fragment.map(l => l.slice(0, 21) + (+l.slice(22, 26) <= 28 ? left : right) + l.slice(22));
+            if (ter) parts.splice(parts.findIndex(l => +l.slice(22, 26) === 29), 0, "TER");
+            const splitHelix = await insertMoleculeFile(page, save(name + ".pdb", [...parts, "END"]));
+            const types = await read(await splitHelix.viewer());
+            assert(types === "--HHHHH--HHHHH--", name + " chain boundary: " + types);
+        }
+        // A break in the connecting loop still allows the strands on its
+        // two sides to form a sheet through inter-chain hydrogen bonds.
+        const strands = atoms.filter(l => +l.slice(22, 26) <= 18)
+            .map(l => +l.slice(22, 26) <= 9 ? l : l.slice(0, 21) + "B" + l.slice(22));
+        const sheet = await insertMoleculeFile(page, save("two-chains.pdb", [...strands, "END"]));
+        assert(await read(await sheet.viewer()) === "-EEEEE-----EEEEE--", "Lost inter-chain sheet");
         // Two fragments with a π-helix, β-bulges, prolines and strands both ways, again as MDTraj has them.
         const cases = path.join(__dirname, "dssp-cases.pdb");
         const mixed = await read(await (await insertMoleculeFile(page, cases)).viewer());
@@ -2392,6 +2411,12 @@ async function test(name, fn) {
         const folded = await show(0);
         assert(folded.types === "-EEEEEE----EEEEE------HHHHHHHHHHHH---HHHEEEEE--EE-------HHH------EEEEEE-----", folded.types);
         assert(folded.drawn > 1.1 && folded.red, JSON.stringify(folded));
+        const browse = frame.getByText("Browse residues", { exact: true });
+        const query = frame.locator("#mol-search"), results = frame.locator("#mol-residues");
+        await browse.click();
+        await query.fill("helix");
+        assert(await results.locator("option").count() === 19, "Missing folded helix matches");
+        await results.focus();
         await frame.evaluate(() => {
             const component = sfMoleculeViewer.component();
             const atom = component.structure.getAtomProxy([...component.structure.getAtomIndices(new NGL.Selection("26.CA"))][0]);
@@ -2400,9 +2425,43 @@ async function test(name, fn) {
         assert(/Helix/.test(await frame.locator("#inspect-result").textContent()), "the atom clicked is not in a helix");
         const open = await show(1);
         assert(/^-+$/.test(open.types) && open.drawn < 0.3 && !open.red && /Loop/.test(open.text), JSON.stringify(open));
+        assert(await results.textContent() === "No matches", "Search still lists helices in the unfolded frame");
         const again = await show(2);
         assert(again.types === folded.types && again.drawn > 1.1 && again.red && /Helix/.test(again.text), JSON.stringify(again));
+        assert(await results.locator("option").count() === 19, "Search missed the refolded helix");
+        await query.fill("VAL26");
+        await results.selectOption("25");
+        await browse.click();
         assert(/^-+$/.test((await show(1)).types), "a frame seen before lost its structure");
+        await browse.click();
+        await results.locator("option").filter({ hasText: "VAL26 · Loop" }).waitFor({ state: "attached" });
+        assert(await results.inputValue() === "25", "A still-matching residue lost its selection");
+        // Interpolation changes only the picture. Check the mesh during
+        // playback and immediately after pausing between two recorded frames.
+        await page.locator("#prop-molecule-smooth").check();
+        await page.locator("#prop-molecule-fps").fill("1");
+        await page.locator("#prop-molecule-fps").blur();
+        await frame.waitForFunction(() => document.querySelector("#traj-speed").value === "1");
+        await show(0);
+        await frame.locator("#inspect-toggle").click();
+        await frame.locator("#traj-play").click();
+        const sample = await frame.waitForFunction(() => {
+            const c = sfMoleculeViewer.component();
+            const repr = c.reprList.find(r => r.repr.smoothSheet).repr;
+            const mesh = repr.dataList[0].bufferList[0], n = mesh.parameters.radialSegments;
+            const { position, color } = mesh.geometry.attributes;
+            const at = 25 * repr.subdiv * n * 3;
+            const width = () => Math.hypot(...[0,1,2].map(k =>
+                position.array[at+k] - position.array[at+k+n*1.5])) / 2;
+            const red = color.array[at];
+            if (sfMoleculeViewer.trajectory().currentFrame !== 0 || width() < 0.4 || width() > 1.05) return false;
+            const helix = c.structure.getResidueProxy(25).isHelix();
+            document.querySelector("#traj-play").click();
+            return { red, helix, pausedWidth: width(), pausedRed: color.array[at] };
+        }, null, { timeout: 10000 });
+        const mid = await sample.jsonValue();
+        assert(mid.helix && mid.red < mid.pausedRed && mid.red > 0.46 && mid.pausedRed > 0.89 &&
+            Math.abs(mid.pausedWidth - folded.drawn) < 0.001, JSON.stringify(mid));
         assert(!errors.length, errors.join("; "));
         await page.close();
         fs.rmSync(dir, { recursive: true, force: true });
