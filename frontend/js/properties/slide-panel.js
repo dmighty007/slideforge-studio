@@ -73,7 +73,7 @@ function _buildSlideWorkspacePanel(panel) {
   globalGrp.innerHTML += `
         <div class="space-y-3">
             <div class="flex flex-col gap-1">
-                <label class="text-xs font-bold text-slate-600 uppercase tracking-wide">Theme</label>
+                <label class="text-xs font-bold text-slate-600 uppercase tracking-wide" for="prop-global-theme">Theme</label>
                 <select id="prop-global-theme" class="prop-select">
                     ${Object.entries(
                       typeof PRESENTATION_THEMES !== "undefined"
@@ -87,14 +87,22 @@ function _buildSlideWorkspacePanel(panel) {
                       .join("")}
                 </select>
                 <details class="sf-theme-picker"><summary>Browse theme previews</summary>
-                <div class="sf-theme-gallery" role="list" aria-label="Themes">
+                <button type="button" id="sf-preview-themes" class="prop-action-btn prop-action-secondary"><i class="fa-solid fa-expand" aria-hidden="true"></i> Preview on a slide</button>
+                <div class="sf-theme-tones" role="group" aria-label="Filter themes">
+                    <button type="button" data-tone="all" aria-pressed="true">All</button>
+                    <button type="button" data-tone="light" aria-pressed="false">Light</button>
+                    <button type="button" data-tone="dark" aria-pressed="false">Dark</button>
+                </div>
+                <div class="sf-theme-gallery" role="group" aria-label="Themes">
                     ${Object.entries(typeof PRESENTATION_THEMES !== "undefined" ? PRESENTATION_THEMES : {})
                       .map(([themeId, theme]) => {
                         const bg = theme.cssVars?.["--slide-bg"] || "#fff";
                         const fg = theme.cssVars?.["--slide-fg"] || theme.defaultTextColor || "#0f172a";
                         const accent = theme.cssVars?.["--slide-accent"] || theme.accentStrong || "#4f46e5";
-                        return `<button type="button" role="listitem" class="sf-theme-swatch ${state.presentationTheme === themeId ? "is-active" : ""}" data-theme-id="${escapeHtml(themeId)}" title="${escapeHtml(theme.label || themeId)}" aria-pressed="${state.presentationTheme === themeId}">
-                            <span class="sf-theme-swatch__cover" style="background:${escapeHtml(bg)};color:${escapeHtml(fg)};--swatch-accent:${escapeHtml(accent)};font-family:${escapeHtml(theme.headingFont || "inherit")}">Aa</span>
+                        const tone = theme.system?.variants?.preferred || "light";
+                        const fonts = [...new Set([theme.headingFont, theme.bodyFont].map(font => font.split(",")[0].replace(/["']/g, "")))];
+                        return `<button type="button" data-tone="${tone}" class="sf-theme-swatch ${state.presentationTheme === themeId ? "is-active" : ""}" data-theme-id="${escapeHtml(themeId)}" title="${escapeHtml(theme.label + " · " + fonts.join(" / "))}" aria-pressed="${state.presentationTheme === themeId}">
+                            <span class="sf-theme-swatch__cover" aria-hidden="true" style="background:${escapeHtml(bg)};color:${escapeHtml(fg)};--swatch-accent:${escapeHtml(accent)};--swatch-secondary:${escapeHtml(theme.cssVars["--slide-accent-2"])};font-family:${escapeHtml(theme.headingFont || "inherit")}">Aa</span>
                             <span class="sf-theme-swatch__name">${escapeHtml(theme.label || themeId)}</span>
                         </button>`;
                       })
@@ -183,7 +191,8 @@ function _buildSlideWorkspacePanel(panel) {
                     <span>Layout</span>
                     <small>Preset</small>
                 </div>
-                <select id="prop-slide-layout" class="w-full text-xs">${presetOptions}</select>
+                <select aria-label="Slide layout" id="prop-slide-layout" class="w-full text-xs">${presetOptions}</select>
+                <button type="button" id="sf-preview-layouts" class="prop-action-btn prop-action-secondary"><i class="fa-solid fa-expand" aria-hidden="true"></i> Preview layouts</button>
                 <div class="grid grid-cols-2 gap-2">
                     <button id="prop-apply-layout" class="prop-action-btn prop-action-primary">Apply</button>
                     <button id="prop-insert-layout-slide" class="prop-action-btn prop-action-secondary">New</button>
@@ -195,11 +204,12 @@ function _buildSlideWorkspacePanel(panel) {
                     <small>Browse</small>
                 </summary>
                 <div class="sf-preset-tools">
-                    <input id="preset-search-input" type="search" placeholder="Search presets..." autocomplete="off">
-                    <select id="preset-category-filter">
+                    <input id="preset-search-input" type="search" aria-label="Search layouts" placeholder="Search layouts…" autocomplete="off">
+                    <select id="preset-category-filter" aria-label="Layout category">
                         ${presetCategories.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
                     </select>
                 </div>
+                <div class="sf-preset-hint"><span id="preset-result-count" role="status"></span><span>Click to insert</span></div>
                 <div id="preset-slides-list" class="sf-preset-results"></div>
             </details>
         </div>
@@ -399,6 +409,20 @@ function _buildSlideWorkspacePanel(panel) {
     const notesInput = document.getElementById("prop-slide-notes");
 
     // The theme gallery: every theme as a small cover (the dropdown only listed names).
+    const previewThemes = document.getElementById("sf-preview-themes");
+    const previewLayouts = document.getElementById("sf-preview-layouts");
+    if (previewThemes) previewThemes.onclick = () => {
+      const visible = [...document.querySelectorAll(".sf-theme-swatch:not([hidden])")];
+      openDesignPreview("theme", slide.layoutId, visible.map(button => button.dataset.themeId));
+    };
+    if (previewLayouts) previewLayouts.onclick = () => openDesignPreview("layout", layoutSelect.value);
+    const tones = document.querySelectorAll(".sf-theme-tones button");
+    for (const button of tones) button.onclick = () => {
+      for (const choice of tones) choice.setAttribute("aria-pressed", String(choice === button));
+      for (const swatch of document.querySelectorAll(".sf-theme-swatch")) {
+        swatch.hidden = button.dataset.tone !== "all" && button.dataset.tone !== swatch.dataset.tone;
+      }
+    };
     document.querySelectorAll(".sf-theme-swatch").forEach((swatch) => {
       swatch.onclick = () => {
         if (typeof changePresentationTheme === "function") changePresentationTheme(swatch.dataset.themeId);

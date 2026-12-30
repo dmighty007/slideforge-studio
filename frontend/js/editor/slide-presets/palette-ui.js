@@ -26,7 +26,7 @@ function presetPreviewSvg(presetId, theme = getPresentationTheme()) {
     const W = Number(page.width) || 1024;
     const H = Number(page.height) || 768;
     const palette = typeof _modernPalette === "function" ? _modernPalette(theme) : { canvas: "#F8FAFC" };
-    const parts = [`<rect x="0" y="0" width="${W}" height="${H}" fill="${_presetPreviewEscape(palette.canvas)}"/>`];
+    const parts = [];
     const px = value => parseFloat(value) || 0;
     [...(slide?.elements || [])]
         .filter(el => !el.footerRole && !el.presetBackground)
@@ -37,11 +37,15 @@ function presetPreviewSvg(presetId, theme = getPresentationTheme()) {
             const w = px(el.width);
             const h = px(el.height);
             const st = el.styles || {};
+            if (el.shapeType === "arrow-down") {
+                parts.push(`<path transform="translate(${x} ${y}) scale(${w/10} ${h/10})" d="M3 0h4v5h3l-5 5-5-5h3z" fill="${_presetPreviewEscape(st.backgroundColor)}"/>`);
+                return;
+            }
             if (el.type === "shape" || el.type === "image" || el.type === "chart") {
                 const fill = el.type === "image" ? (palette.isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.08)") : st.backgroundColor || "transparent";
                 const border = String(st.border || "").match(/(#[0-9a-f]{3,8}|rgba?\([^)]*\))/i);
                 const radius = Math.min(px(st.borderRadius), Math.min(w, h) / 2);
-                parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${_presetPreviewEscape(fill)}"${border ? ` stroke="${_presetPreviewEscape(border[1])}" stroke-width="2"` : ""}/>`);
+                parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${_presetPreviewEscape(fill)}"${border ? ` stroke="${_presetPreviewEscape(border[1])}" stroke-width="4"` : ""} opacity="${Number(st.opacity ?? 1)}"/>`);
                 return;
             }
             if (el.type === "table" && el.tableData) {
@@ -58,17 +62,18 @@ function presetPreviewSvg(presetId, theme = getPresentationTheme()) {
                 if (!text) return;
                 const size = Math.max(10, px(st.fontSize) || 18);
                 const perLine = Math.max(4, Math.floor(w / (size * 0.55)));
-                const lines = Math.min(4, Math.ceil(text.length / perLine));
+                const bullets = Array.isArray(el.content) ? el.content : null;
+                const lines = Math.min(6, bullets ? bullets.length : Math.ceil(text.length / perLine));
                 const color = _presetPreviewEscape(st.color || "#334155");
                 for (let line = 0; line < lines; line += 1) {
-                    const chars = line === lines - 1 ? text.length - perLine * (lines - 1) : perLine;
+                    const chars = bullets ? String(bullets[line].text || "").length : line === lines - 1 ? text.length - perLine * (lines - 1) : perLine;
                     const barW = Math.min(w, Math.max(size, chars * size * 0.5));
                     const align = st.textAlign === "center" ? (w - barW) / 2 : st.textAlign === "right" ? w - barW : 0;
                     parts.push(`<rect x="${x + align}" y="${y + line * size * 1.3 + size * 0.2}" width="${barW}" height="${size * 0.62}" rx="${size * 0.2}" fill="${color}" opacity="0.85"/>`);
                 }
             }
         });
-    const svg = `<svg class="preset-preview-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${parts.join("")}</svg>`;
+    const svg = `<svg class="preset-preview-svg" viewBox="0 0 ${W} ${H}" style="background:${_presetPreviewEscape(palette.canvasBackground || palette.canvas)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${parts.join("")}</svg>`;
     _presetPreviewCache.set(key, svg);
     return svg;
 }
@@ -78,79 +83,200 @@ function renderPresetSlidePalette() {
     if (!container) return;
     const query = String(document.getElementById("preset-search-input")?.value || "").trim().toLowerCase();
     const categoryFilter = String(document.getElementById("preset-category-filter")?.value || "recommended");
-    const activeTheme = typeof getPresentationTheme === "function" ? getPresentationTheme() : null;
-    const activePalette = activeTheme ? _modernPalette(activeTheme) : null;
-    const palette = activePalette
-        ? activePalette.accents.map((accent, index) => ({
-              tint: activePalette.pastels[index % activePalette.pastels.length],
-              accent,
-              chip: activePalette.isLight ? "rgba(255,255,255,0.82)" : activePalette.raisedPanel,
-          }))
-        : [
-              { tint: "#DBEAFE", accent: "#2563EB", chip: "#EFF6FF" },
-              { tint: "#CCFBF1", accent: "#0F766E", chip: "#F0FDFA" },
-              { tint: "#DCFCE7", accent: "#15803D", chip: "#F0FDF4" },
-              { tint: "#E0E7FF", accent: "#4F46E5", chip: "#EEF2FF" },
-          ];
-    const recommendations = recommendSlidePresets();
-    const recommendedIds = new Set(recommendations.map(item => item.id));
-    const entries = Object.entries(SLIDE_PRESETS).filter(([id, preset]) => {
-        if (preset.hiddenInPalette) return false;
+    const theme = getPresentationTheme();
+    const normalize = value => value.toLowerCase().replace(/[-_+]+/g, " ").trim();
+    const terms = normalize(query).split(/\s+/);
+    const recent = getPresetRecentList();
+    const recommended = recommendSlidePresets().map(item => item.id);
+    // Search across the catalogue from the default view. Explicit category
+    // filters (including Recent) still narrow the search.
+    const filter = query && categoryFilter === "recommended" ? "all" : categoryFilter;
+    const order = filter === "recommended" ? recommended : filter === "recent" ? recent : null;
+    const groups = new Map();
+    let count = 0;
+    for (const id of order || Object.keys(SLIDE_PRESETS)) {
+        const preset = SLIDE_PRESETS[id];
+        if (!preset || preset.hiddenInPalette) continue;
         const meta = preset.metadata || {};
-        const searchable = [id, preset.name, meta.category, meta.narrativeRole, ...(meta.keywords || []), ...(meta.contentTypes || [])]
-            .join(" ")
-            .toLowerCase();
-        if (query && !searchable.includes(query)) return false;
-        if (categoryFilter === "recommended") return recommendedIds.has(id);
-        if (categoryFilter === "recent") return getPresetRecentList().includes(id);
-        if (categoryFilter && categoryFilter !== "all") return meta.category === categoryFilter;
-        return true;
-    });
-    const grouped = entries.reduce((groups, entry) => {
-        const category = entry[1].metadata?.category || "narrative";
-        if (!groups[category]) groups[category] = [];
-        groups[category].push(entry);
-        return groups;
-    }, {});
-    const html = value => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? ""));
-    const renderCard = ([id, preset], index) => {
-            const theme = palette[index % palette.length];
-            const shortName = preset.name.length > 17 ? preset.name.slice(0, 16) + "..." : preset.name;
-            const meta = preset.metadata || {};
-            const recommended = recommendedIds.has(id);
-            return `
-            <button onclick="insertPresetSlide('${id}')" class="preset-card ${recommended ? "preset-card-recommended" : ""}" title="${html(preset.name)}" data-category="${html(meta.category || "narrative")}" style="--preset-tint:${theme.tint}; --preset-accent:${theme.accent}; --preset-chip:${theme.chip};">
-                <span class="preset-preview preset-preview--live" aria-hidden="true">${presetPreviewSvg(id, activeTheme)}</span>
-                <span class="preset-card-footer">
-                    <span class="preset-card-icon"><i class="${preset.icon}"></i></span>
-                    <span class="preset-card-copy">
-                        <span class="preset-card-name">${html(shortName)}</span>
-                        <span class="preset-card-meta">${html(PRESET_CATEGORY_LABELS[meta.category] || meta.category || "Layout")} - ${html(meta.narrativeRole || "context")}</span>
-                    </span>
-                </span>
-            </button>
-        `;
-    };
-    if (!entries.length) {
-        container.innerHTML = `<div class="preset-empty-state">No matching presets. Try a broader search or switch to All.</div>`;
-        return;
+        const category = meta.category || "narrative";
+        if (!order && filter !== "all" && category !== filter) continue;
+        const searchable = normalize([id, preset.name, preset.previousName, category, PRESET_CATEGORY_LABELS[category],
+            meta.narrativeRole, ...(meta.keywords || []), ...(meta.contentTypes || [])].join(" "));
+        if (!terms.every(term => searchable.includes(term))) continue;
+        const group = order ? filter : category;
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push([id, preset]);
+        count++;
     }
-    container.innerHTML = Object.entries(grouped)
-        .map(([category, groupEntries]) => {
-            const label = categoryFilter === "recommended" ? "Recommended for this slide" : PRESET_CATEGORY_LABELS[category] || category;
-            return `
-                <section class="preset-group" data-preset-group="${category}">
-                    <div class="preset-group-header">
-                        <span>${escapeHtml(label)}</span>
-                        <small>${groupEntries.length}</small>
-                    </div>
-                    <div class="preset-palette">
-                        ${groupEntries.map((entry, index) => renderCard(entry, index)).join("")}
-                    </div>
-                </section>
-            `;
-        })
-        .join("");
+    const page = getPresentationPageSetupConfig();
+    const card = ([id, preset]) => {
+        const name = escapeHtml(preset.name);
+        return `<div class="sf-preset-choice">
+            <button type="button" onclick="insertPresetSlide('${id}')" class="preset-card" title="Insert ${name} as a new slide" aria-label="Insert ${name}" data-category="${preset.metadata.category}">
+                <span class="preset-preview preset-preview--live" style="--preset-ratio:${page.width}/${page.height}" aria-hidden="true">${presetPreviewSvg(id, theme)}</span>
+                <span class="preset-card-name">${name}</span>
+            </button>
+            <button type="button" class="sf-preset-zoom" data-preview-id="${id}" title="Preview ${name}" aria-label="Preview ${name}">
+                <i class="fa-solid fa-expand" aria-hidden="true"></i>
+            </button>
+        </div>`;
+    };
+    const labels = { ...PRESET_CATEGORY_LABELS, recommended: "Recommended for this slide", recent: "Recently used" };
+    const status = document.getElementById("preset-result-count");
+    if (status) status.textContent = count + (count === 1 ? " layout" : " layouts") +
+        (query && categoryFilter === "recommended" ? " · All categories" : "");
+    container.scrollTop = 0;
+    container.innerHTML = count ? [...groups].map(([category, items]) => `
+        <section class="preset-group" data-preset-group="${category}">
+            <div class="preset-group-header"><span>${escapeHtml(labels[category] || category)}</span><small>${items.length}</small></div>
+            <div class="preset-palette">${items.map(card).join("")}</div>
+        </section>`).join("") : `
+        <div class="preset-empty-state">
+            ${filter === "recent" && !recent.length ? "Layouts you use will appear here." : "No matching layouts."}
+            <button type="button" data-show-all>Show all layouts</button>
+        </div>`;
+    container.onclick = event => {
+        if (event.target.closest("[data-show-all]")) {
+            document.getElementById("preset-category-filter").value = "all";
+            document.getElementById("preset-search-input").value = "";
+            renderPresetSlidePalette();
+            document.getElementById("preset-search-input").focus();
+        }
+        const preview = event.target.closest("[data-preview-id]");
+        if (preview) openDesignPreview("layout", preview.dataset.previewId,
+            [...container.querySelectorAll("[data-preview-id]")].map(button => button.dataset.previewId));
+    };
 }
 
 window.renderPresetSlidePalette = renderPresetSlidePalette;
+
+// Render built-in samples at slide coordinates. Keeping this outside the
+// editor renderer avoids selection handles, media loading and undo entries.
+function renderDesignSample(canvas, layoutId, theme) {
+    const { width, height } = getPresentationPageSetupConfig();
+    const sample = buildPresetSlideState(layoutId, theme, { slideId: "design-preview" });
+    Object.assign(canvas.style, { width: width + "px", height: height + "px",
+        background: theme.cssVars["--slide-bg"], color: theme.defaultTextColor, fontFamily: theme.bodyFont });
+    canvas.replaceChildren();
+    for (const el of sample.elements) {
+        if (el.presetBackground || el.footerRole) continue;
+        const node = document.createElement("div");
+        Object.assign(node.style, el.styles, { position: "absolute", left: el.x + "px", top: el.y + "px",
+            width: el.width, height: el.height });
+        if (el.shapeType === "arrow-down") node.style.clipPath = "polygon(30% 0,70% 0,70% 50%,100% 50%,50% 100%,0 50%,30% 50%)";
+        if (el.type === "text") {
+            if (Array.isArray(el.content)) {
+                for (const item of el.content) {
+                    const line = document.createElement("div");
+                    line.style.paddingLeft = (Number(item.level) || 0) + "em";
+                    line.textContent = "•  " + item.text;
+                    node.append(line);
+                }
+            } else node.textContent = _presetPreviewText(el.content);
+        }
+        if (el.type === "table" && el.tableData) {
+            const table = document.createElement("table");
+            table.style.cssText = "width:100%;height:100%;table-layout:fixed;border-collapse:collapse";
+            const t = el.tableData;
+            t.cells.forEach((row, i) => {
+                const tr = table.insertRow();
+                const header = i === 0 && t.headerRow;
+                tr.style.color = header ? t.headerTextColor : t.textColor;
+                tr.style.background = header ? t.headerFill : t.zebra && i % 2 === 0 ? t.altFill : t.bodyFill;
+                tr.style.fontWeight = header ? "700" : "400";
+                for (const cell of row) {
+                    const td = tr.insertCell();
+                    td.textContent = cell.text;
+                    td.style.padding = t.cellPadding + "px";
+                    td.style.border = "1px solid " + t.borderColor;
+                }
+            });
+            node.append(table);
+        }
+        canvas.append(node);
+    }
+}
+
+function openDesignPreview(mode, layoutId, choices) {
+    const themes = mode === "theme";
+    const themeId = state.presentationTheme || "blank";
+    const layouts = Object.keys(SLIDE_PRESETS).filter(id => !SLIDE_PRESETS[id].hiddenInPalette);
+    const ids = choices?.length ? choices : themes ? Object.keys(PRESENTATION_THEMES) : layouts;
+    const dialog = document.createElement("dialog");
+    dialog.className = "sf-design-preview";
+    dialog.setAttribute("aria-labelledby", "sf-design-title");
+    dialog.innerHTML = `
+        <header><strong id="sf-design-title">${themes ? "Preview themes" : "Preview layouts"}</strong>
+            <button type="button" data-close aria-label="Close preview"><i class="fa-solid fa-xmark"></i></button></header>
+        <div class="sf-design-tools">
+            <button data-step="-1" aria-label="Previous ${mode}"><i class="fa-solid fa-chevron-left"></i></button>
+            <select aria-label="${themes ? "Theme" : "Layout"} to preview"></select>
+            <button data-step="1" aria-label="Next ${mode}"><i class="fa-solid fa-chevron-right"></i></button>
+            ${themes ? '<label>Sample <select aria-label="Sample layout"></select></label>' : ""}
+        </div>
+        <div class="sf-design-stage"><div class="sf-design-canvas"></div></div>
+        <div class="sf-design-info" aria-live="polite"></div>
+        <footer><button data-close>Cancel</button>
+            ${themes ? "" : '<button data-apply>Apply to slide</button>'}
+            <button class="sf-design-confirm">${themes ? "Apply theme to deck" : "Insert new slide"}</button>
+        </footer>`;
+    const [picker, sample] = dialog.querySelectorAll("select");
+    ids.forEach(id => picker.add(new Option(themes ? PRESENTATION_THEMES[id].label : SLIDE_PRESETS[id].name, id)));
+    const initial = themes ? themeId : layoutId;
+    picker.value = ids.includes(initial) ? initial : ids[0];
+    if (sample) {
+        layouts.forEach(id => sample.add(new Option(SLIDE_PRESETS[id].name, id)));
+        sample.value = layouts.includes(layoutId) && layoutId !== "blank-titled" ? layoutId : "title-page";
+    }
+    const stage = dialog.querySelector(".sf-design-stage");
+    const canvas = stage.firstElementChild;
+    const { width, height } = getPresentationPageSetupConfig();
+    stage.style.aspectRatio = width + " / " + height;
+    const fit = () => {
+        const scale = Math.min(stage.clientWidth / width, stage.clientHeight / height);
+        canvas.style.transform = `translate(-50%,-50%) scale(${scale})`;
+    };
+    const refresh = () => {
+        const theme = getPresentationTheme(themes ? picker.value : themeId);
+        const id = themes ? sample.value : picker.value;
+        renderDesignSample(canvas, id, theme);
+        const fonts = [...new Set([theme.headingFont, theme.bodyFont].map(font => font.split(",")[0].replace(/["']/g, "")))];
+        dialog.querySelector(".sf-design-info").textContent = [
+            (picker.selectedIndex + 1) + " of " + ids.length, theme.label, fonts.join(" / "), getPresentationPageSetupConfig().label,
+        ].join(" · ");
+        fit();
+    };
+    const step = n => {
+        picker.selectedIndex = (picker.selectedIndex + n + ids.length) % ids.length;
+        refresh();
+    };
+    for (const button of dialog.querySelectorAll("[data-step]")) {
+        button.disabled = ids.length < 2;
+        button.onclick = () => step(Number(button.dataset.step));
+    }
+    for (const button of dialog.querySelectorAll("[data-close]")) button.onclick = () => dialog.close();
+    dialog.onchange = refresh;
+    dialog.onkeydown = event => {
+        event.stopPropagation();
+        if (event.target.tagName === "SELECT" || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            step(event.key === "ArrowLeft" ? -1 : 1);
+        }
+    };
+    dialog.querySelector(".sf-design-confirm").onclick = () => {
+        dialog.close();
+        if (themes) changePresentationTheme(picker.value);
+        else insertPresetSlide(picker.value);
+    };
+    if (!themes) dialog.querySelector("[data-apply]").onclick = () => {
+        dialog.close();
+        applyPresetLayoutToCurrentSlide(picker.value);
+    };
+    const observer = new ResizeObserver(fit);
+    dialog.onclose = () => { observer.disconnect(); dialog.remove(); };
+    document.body.append(dialog);
+    dialog.showModal();
+    refresh();
+    observer.observe(stage);
+}

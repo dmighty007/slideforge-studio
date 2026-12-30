@@ -4830,6 +4830,77 @@ async function test(name, fn) {
         await page.close();
     });
 
+    await test("design gallery: theme and layout previews are reversible and use the chosen design", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        await page.evaluate(() => { setPropertiesPanelVisible(true); clearSelection(); buildPropertiesPanel(); });
+        await page.locator('.properties-tab[data-properties-tab="overview"]').click();
+        await page.locator(".sf-theme-picker summary").click();
+        await page.locator('.sf-theme-tones [data-tone="dark"]').click();
+        assert(await page.locator('.sf-theme-swatch[data-theme-id="horizon"]').isVisible(), "No dark theme");
+        assert(await page.locator('.sf-theme-swatch[data-theme-id="blank"]').isHidden(), "Light theme in dark filter");
+        const snapshot = () => page.evaluate(() => JSON.stringify(getPersistableState()));
+        const before = await snapshot();
+        const dialog = page.locator(".sf-design-preview");
+        await page.locator("#sf-preview-themes").click();
+        assert(await dialog.locator('option[value="blank"]').count() === 0, "Theme preview dropped the dark filter");
+        await dialog.getByLabel("Theme to preview").selectOption("horizon");
+        await dialog.getByLabel("Sample layout").selectOption("dashboard");
+        assert((await dialog.locator(".sf-design-canvas").innerText()).includes("Executive snapshot"), "Wrong sample");
+        assert(await dialog.locator(".sf-design-canvas").evaluate(el => el.style.background.includes("gradient")), "Missing theme background");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({state: "detached"});
+        assert(await snapshot() === before, "Browsing the gallery changed the project");
+        await page.locator("#sf-preview-themes").click();
+        await dialog.getByLabel("Theme to preview").selectOption("horizon");
+        await dialog.getByText("Apply theme to deck").click();
+        assert(await page.evaluate(() => state.presentationTheme === "horizon"), "Wrong theme applied");
+        await page.locator('.properties-tab[data-properties-tab="layout"]').click();
+        await page.locator(".sf-preset-browser-shell summary").click();
+        const search = page.locator("#preset-search-input");
+        await search.fill("methods paper");
+        const cards = page.locator("#preset-slides-list .preset-card");
+        assert(await cards.count() === 1 && (await cards.innerText()).includes("Paper Methods"), "Search stayed in recommendations");
+        await search.fill("missing_layout");
+        await page.locator("[data-show-all]").click();
+        assert(await cards.count() === await page.evaluate(() => Object.keys(SLIDE_PRESETS).length), "Reset did not restore all layouts");
+        await page.evaluate(() => {
+            localStorage.setItem("slideforge_recent_presets", "null");
+            rememberPresetUsage("agenda");
+            rememberPresetUsage("comparison-table");
+        });
+        await page.selectOption("#preset-category-filter", "recent");
+        const names = await cards.allInnerTexts();
+        assert(names.join(",") === "Comparison Table,Agenda", "Recent order " + JSON.stringify(names));
+        const slideCount = () => page.evaluate(() => state.slides.length);
+        const initial = await slideCount();
+        await page.locator(".sf-preset-zoom").first().click();
+        assert(await dialog.locator("table td").count() === 20, "Table preview missing its cells");
+        await dialog.getByLabel("Next layout").click();
+        assert(await slideCount() === initial, "Preview inserted a slide");
+        await dialog.getByText("Insert new slide").click();
+        assert(await slideCount() === initial + 1 && await page.evaluate(() => state.slides[currentSlideIndex].layoutId === "agenda"), "Unexpected inserted layout");
+        assert(!errors.length, errors.join("; "));
+        await page.close();
+    });
+
+    await test("design gallery: secondary text contrasts with every theme gradient stop", async () => {
+        const { page } = await openFreshEditor(context);
+        const failures = await page.evaluate(() => {
+            const problems = [];
+            for (const theme of Object.values(PRESENTATION_THEMES)) {
+                const muted = theme.defaultMutedColor;
+                if (theme.cssVars["--slide-muted"] !== muted) problems.push(theme.label + " muted token");
+                for (const stop of theme.cssVars["--slide-bg"].match(/#[0-9a-f]{6}/ig) || []) {
+                    const a = _themeRelativeLuminance(muted) + 0.05, b = _themeRelativeLuminance(stop) + 0.05;
+                    if (Math.max(a / b, b / a) < 4.5) problems.push(theme.label + " on " + stop);
+                }
+            }
+            return problems;
+        });
+        assert(!failures.length, failures.join(", "));
+        await page.close();
+    });
+
     await test("review: round 4: every preset can be picked, previews show the layouts, themes have a gallery, labels read", async () => {
         const { page } = await openFreshEditor(context);
         await page.evaluate(() => { changePresentationTheme("buttercup"); state.selectedIds = []; renderSlidesFromState(); });
