@@ -18,6 +18,7 @@ function presentationShownSlideFrom(from, step) {
 function presentationGoToSlide(index) {
     const safeIndex = Math.max(0, Math.min(Number(index) || 0, Math.max(0, (state.slides?.length || 1) - 1)));
     currentSlideIndex = safeIndex;
+    _showStartMovedTo = safeIndex;
     if (typeof Reveal !== "undefined" && typeof Reveal.slide === "function") {
         if (document.body.classList.contains("play-mode-active") && typeof Reveal.configure === "function") {
             const revealTransition = _getRevealPresentationSlideTransition(safeIndex);
@@ -63,6 +64,10 @@ function presentationPrevStep() {
     presentationGoToSlide(prevIndex);
     return true;
 }
+
+// The slide the presenter moved to since the show was started; null before that. Opening fullscreen can take a while,
+// and the start then selected its own slide again: a clicker pressed early was undone.
+let _showStartMovedTo = null;
 
 let _playModeExiting = false;
 let _playModeEntering = false;
@@ -120,6 +125,8 @@ async function _togglePlayModeNow(willPlay) {
     // Starting play mode at fragment 0 makes the first text/object reveal
     // appear already visible instead of animating on the first advance.
     const targetF = willPlay ? -1 : Number.isInteger(indices.f) ? indices.f : -1;
+    _showStartMovedTo = null;
+    const shownH = () => (willPlay ? (_showStartMovedTo ?? targetH) : targetH);
 
     // CRITICAL: requestFullscreen() must be called SYNCHRONOUSLY within the
     // user gesture call stack. Any await/microtask before it will invalidate
@@ -191,7 +198,7 @@ async function _togglePlayModeNow(willPlay) {
     }
 
     if (typeof Reveal !== "undefined" && typeof Reveal.configure === "function") {
-        const activeTransition = isPlaying ? _getRevealPresentationSlideTransition(targetH) : "none";
+        const activeTransition = isPlaying ? _getRevealPresentationSlideTransition(shownH()) : "none";
         Reveal.configure({
             controls: false,
             progress: false,
@@ -207,14 +214,14 @@ async function _togglePlayModeNow(willPlay) {
         if (isPlaying && typeof suspendEditorZoom === "function") suspendEditorZoom();
         if (!isPlaying) Reveal.layout?.();
         if (isPlaying) _resetRevealPresentationTransform();
-        Reveal.slide?.(targetH, targetV, targetF);
+        Reveal.slide?.(shownH(), targetV, targetF);
         if (isPlaying) _resetRevealPresentationTransform();
         if (isPlaying && typeof _resizePresentationChalkboard === "function") {
             _syncPresentationViewportLayout();
             requestAnimationFrame(() => _syncPresentationViewportLayout());
         }
         if (isPlaying) {
-            _schedulePresentationSlideAnimations(targetH);
+            _schedulePresentationSlideAnimations(shownH);
         }
 
         updatePresentButtonState(isPlaying);
@@ -224,7 +231,7 @@ async function _togglePlayModeNow(willPlay) {
         _syncPresentationViewportLayout();
         _ensurePresenterMessaging();
         _presentationRuntimeState.presenterStartTs = Date.now();
-        if (typeof showTimerOnShowStart === "function") showTimerOnShowStart(targetH);
+        if (typeof showTimerOnShowStart === "function") showTimerOnShowStart(shownH());
     } else {
         resetPresentationTools();
         _clearPresentationViewportLayout();

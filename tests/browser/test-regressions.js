@@ -327,6 +327,49 @@ async function test(name, fn) {
         await page.close();
     });
 
+    await test("a slide change while the show is still opening is kept", async () => {
+        const { page, errors } = await openEditor(context);
+        await page.evaluate(() => {
+            while (state.slides.length < 4) addSlide();
+            state.slides[3].elements = [{ id: "late-step", type: "text", content: "Step", x: 80, y: 80, width: "300px", height: "80px", animation: { effect: "fade-in", trigger: "on-click" }, styles: {} }];
+            renderSlidesFromState();
+        });
+        // Fullscreen that takes `opening` ms. The presenter jumps at the times in `moves` (ms after the start, or a
+        // number of frames after fullscreen opened); the show starts on the second slide.
+        const present = (opening, moves) => page.evaluate(async ({ opening, moves }) => {
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const original = Element.prototype.requestFullscreen;
+            let opened;
+            const fullscreen = new Promise(resolve => { opened = resolve; });
+            Element.prototype.requestFullscreen = () => { setTimeout(opened, opening); return fullscreen; };
+            Reveal.slide(1);
+            await wait(100);
+            try {
+                const started = togglePlayMode();
+                for (const { after, frames, to } of moves) {
+                    if (frames === undefined) await wait(after);
+                    else { await started; for (let i = 0; i < frames; i++) await new Promise(requestAnimationFrame); }
+                    presentationGoToSlide(to);
+                }
+                await started;
+                await wait(700);
+                return { h: Reveal.getIndices().h, current: currentSlideIndex, timer: showTimer.slideIndex, prepared: _presentationRuntimeState.slideIndex, clicks: _presentationRuntimeState.clickGroups.length + _presentationRuntimeState.advancedClickGroups.length };
+            } finally {
+                Element.prototype.requestFullscreen = original;
+                await togglePlayMode();
+                while (_playModeExiting) await wait(30);
+            }
+        }, { opening, moves });
+        const at = (result, index, label) => assert(result.h === index && result.current === index && result.timer === index && result.prepared === index && result.clicks === (index === 3 ? 1 : 0), `${label}: ${JSON.stringify(result)}`);
+        at(await present(0, []), 1, "no move");
+        at(await present(500, [{ after: 200, to: 3 }]), 3, "moved while fullscreen was opening");
+        at(await present(500, [{ after: 100, to: 2 }, { after: 100, to: 1 }]), 1, "moved there and back");
+        for (const frames of [0, 1, 2, 3]) at(await present(0, [{ frames, to: 3 }]), 3, `moved ${frames} frames after the start`);
+        at(await present(0, []), 1, "the next show starts on its own slide");
+        assert(!errors.length, errors.join("; "));
+        await page.close();
+    });
+
     await test("new slides get title and content placeholders that never show when presenting or exporting", async () => {
         const { page } = await openEditor(context);
         const hints = await page.evaluate(() => {

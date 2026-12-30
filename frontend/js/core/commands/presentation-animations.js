@@ -415,15 +415,17 @@ function _runPresentationSlideAnimations(slideIndex) {
     _preparePresentationSlideAnimations(slideIndex);
 }
 
-function _schedulePresentationSlideAnimations(slideIndex) {
+// `shownSlide` returns the slide to show: the presenter may move on between these frames.
+function _schedulePresentationSlideAnimations(shownSlide) {
     window.requestAnimationFrame(() => {
         if (!document.body.classList.contains("play-mode-active")) return;
-        const safeIndex = Math.max(0, Math.min(Number(slideIndex) || 0, Math.max(0, (state.slides?.length || 1) - 1)));
+        const safeIndex = Math.max(0, Math.min(Number(shownSlide()) || 0, Math.max(0, (state.slides?.length || 1) - 1)));
         if (typeof Reveal !== "undefined" && typeof Reveal.slide === "function") {
             Reveal.slide(safeIndex, 0, -1);
         }
         window.requestAnimationFrame(() => {
-            if (!document.body.classList.contains("play-mode-active")) return;
+            // After a move the new slide has prepared its own animations.
+            if (!document.body.classList.contains("play-mode-active") || currentSlideIndex !== safeIndex) return;
             _preparePresentationSlideAnimations(safeIndex);
         });
     });
