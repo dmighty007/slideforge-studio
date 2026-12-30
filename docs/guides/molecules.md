@@ -36,7 +36,7 @@ Select the molecule to see atom, residue and frame counts in **Molecule Viewer**
 
 Use **Show** to isolate protein, ligand, solvent or the binding site (whole residues within 5 Å of a ligand when the view is built). Choose **All layers** to restore the original styles. Toggle layers on or off and reorder them with the arrows. Later layers take precedence for the same style.
 
-Choose **Publication** for finer meshes and brighter lighting or **Contact shading** for approximate shadows based on local atom packing when the mesh is built. **Chain · colorblind safe** cycles through seven distinct chain colours.
+Under **Lighting**, choose **Publication** for finer meshes and brighter lighting or **Contact shading** for approximate shadows based on local atom packing when the mesh is built. **Chain · colorblind safe** cycles through seven distinct chain colours.
 
 In the editor, use **Orbit** to rotate the structure and **Select** to move its slide box. Double-click the molecule or choose **Reset view** to restore the initial view. During a talk, use **Rotate** to start or stop automatic rotation.
 
@@ -50,7 +50,11 @@ Under **Inspect → Browse residues**, search for `helix`, `sheet` or `loop` tog
 
 The viewer respects PDB chain changes and `TER` records even when the two ends are close together. Strands from separate chains can still form a sheet.
 
-During playback, DSSP assigns each recorded frame, so ribbons fold and unfold with the structure. The open residue browser updates its labels and matches, keeping the selected residue while it still matches. A layer selected with `helix` or `sheet` keeps the residues it had when it was drawn.
+Open **Ribbons and surface** to change the colours of helices, sheets and loops independently. Try **Rounded** to thicken the helices or **Cylinder** to show their axes. Cylinders bend with kinked and curved helices. Helices shorter than five residues stay rounded. **Outline ribbons** helps separate overlapping chains. Set **Protein surface opacity** above zero to add a translucent surface over a cartoon. The surface is rebuilt for every frame, which slowed hemoglobin (about 4,800 atoms) to 1 or 2 frames per second in our test. Hide it before you play a trajectory.
+
+**Auto orient** fits the molecule and rotates the camera along its principal axes. The **Publication** button sets a white background, orthographic projection, finer meshes, brighter lighting and antialiasing.
+
+During playback, DSSP assigns each recorded frame, so ribbons fold and unfold with the structure. The open residue browser updates its labels and matches, keeping the selected residue while it still matches. Representation layers selected with `helix`, `sheet` or `loop` follow those changes. Combine selections with `and`, `or` and `not`, for example `chain A and helix` or `helix or loop`.
 
 If helix ends or short strands flicker, enable **Interpolate motion between frames**. The secondary structure preset blends ribbon widths and colours while the atoms move. Inspection and search use the last recorded frame. Pause or step to see its exact ribbon shapes and colours.
 
@@ -62,7 +66,7 @@ If helix ends or short strands flicker, enable **Interpolate motion between fram
 
 The structure and every frame must have the **same atoms in the same order**. SlideForge checks the atom count. If a frame in a PDB, GRO, XYZ or XTC file is cut off or has other atoms, the frames before it are used and a message says what was left out. Binary coordinates alone cannot confirm atom identity or order. For example, a trajectory containing solvent needs the matching structure with solvent.
 
-Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
+Use **Replace trajectory** beside the filename to check another file before switching. A rejected replacement keeps the existing trajectory. An XTC with an unfinished last frame, as from a run still in progress, is accepted up to that frame. When you replace a structure and trajectory together, SlideForge parses the structure, checks the atom count and decodes the first selected frame before changing the slide. A failed check keeps your original files, marks and saved views. A successful **Replace structure** retains your representation layers, colours and projection. It resets the camera, saved views, atom marks and previous trajectory. If a download fails, choose **Retry trajectory** in the viewer.
 
 ### Work with large files
 
@@ -106,7 +110,18 @@ The **Presentation playback** settings in the properties panel are saved with th
 
 ### Plot along the trajectory
 
-Click the timeline to seek or drag at least five pixels across it to save a playback range. **All** resets the range. Gold marks show saved views. Choose **RMSD** for the deviation of the alignment atoms from the loaded structure, or **Distance** for the first saved atom pair. Plots sample up to 200 recorded frames across the range and report the nearest sample and sampled peak in ångströms. They use the active alignment and periodic corrections.
+Click the timeline to seek or drag at least five pixels across it to save a playback range. **All** resets the range. Gold marks show saved views. Plots sample up to 200 recorded frames across the range. Hover to read the nearest sample without seeking. The vertical white line follows playback.
+
+- **RMSD** measures deviation from the loaded structure using your alignment selection. Enable alignment to remove rigid translation and rotation.
+- **Radius of gyration** reports the root mean square distance of those atoms from their geometric centre. Each selected atom has equal weight.
+- **Distance** follows the first measured atom pair. Further pairs appear by name or number in the plot menu.
+- **Secondary structure** shows the proportions of helix, sheet and loop from top to bottom. The readout gives the number of protein residues in each group.
+
+The first three plots show distances and sampled peaks in ångströms and use the active periodic corrections.
+
+### Compare trajectories
+
+With two unlocked trajectories on a slide, choose the other viewer under **Compare with** and click **Side by side**. SlideForge resizes and aligns both viewers across the slide and enables synchronized seeking and playback. Undo restores both boxes. Other viewers with sync enabled on the slide stay linked.
 
 ### Follow simulation time
 
@@ -114,7 +129,7 @@ Click the timeline to seek or drag at least five pixels across it to save a play
 
 ## Measure and label
 
-Choose **Expand** to work fullscreen where available. In **Inspect → Browse residues**, search by chain, residue name or number and select a result to fit it. The list shows up to 100 matches.
+Choose **Expand** to work fullscreen where available. In **Inspect → Browse residues**, search by chain, residue name or number and select a result to fit it. Search for `helix`, `sheet` or `loop` to filter by secondary structure. The arrows page through all matches in groups of 100. The sequence shows the protein residues on the current page. Hover over a letter to preview a residue, click to pin its highlight or click again to unpin it. You can save up to 64 highlights per viewer.
 
 Choose **Inspect** in the viewer and click an atom to see its chain, residue, atom name, element and serial. **Fit residue** zooms to its residue. You can also type a query in **Representation Layer** and choose **Fit selection**.
 
@@ -123,9 +138,13 @@ Choose **Inspect** in the viewer and click an atom to see its chain, residue, at
 - **Manage marks and views** lets you rename, reorder or delete individual items. Select a distance or angle to follow its value during playback.
 - Marks made in the editor follow their atoms during playback and are saved with the deck. Marks added while presenting are temporary.
 
+Under **Inspect → Contacts and coordinates**, choose **Hydrogen bonds** or **All contacts** to see interactions inferred by the viewer, excluding water. These overlays are temporary. The readout shows playback speed and memory used by the coordinate and secondary structure caches.
+
+**Save frame as PDB** pauses playback and downloads the displayed coordinates, including any alignment and periodic corrections. The filename includes the original frame number. PDB export supports up to 99,999 atoms. PDB columns are narrow, so residue numbers restart after 9999, longer names are cut to four letters and chains with longer names get a free single letter. The viewer and the file's remarks list these changes.
+
 ## Present it
 
-Pause on a frame and adjust the camera. Open **Inspect**, enter a name and choose **Save view**. A view keeps its frame's number in the original file, so it still fits after you import another range or stride. If that frame is left out, the menu says so and the nearest one opens. Repeat for each stop in your talk. Recall a bookmark from **Saved views** or select it and choose **Delete view** in Inspect.
+Pause on a frame and adjust the camera. Open **Inspect**, enter a name and choose **Save view**. A view keeps its frame's number in the original file, so it still fits after you import another range or stride. If that frame is left out, the menu says so and the nearest one opens. Repeat for each stop in your talk. New bookmarks include small previews under **Inspect → Manage marks and views**. Click a preview or recall a bookmark from **Saved views** or select it and choose **Delete view** in Inspect.
 
 Under **Saved views and presenting**, enable **Click molecule to advance views**. During the talk, close Inspect and click the molecule to visit the next saved frame and camera position. Use the fullscreen button where supported.
 

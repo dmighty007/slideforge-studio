@@ -157,6 +157,7 @@ function installMoleculeTimeline(api) {
     const canvas = byId("traj-plot"), mode = byId("traj-metric"), text = byId("traj-stat");
     const ctx = canvas.getContext("2d");
     const frames = api.count - 1;
+    let hover = null;
     let samples = [], generation = 0, drag, pressed = 0, lastKey, description = "";
     const index = event => Math.max(0, Math.min(frames, Math.round(frames *
         (event.clientX - canvas.getBoundingClientRect().left) / canvas.getBoundingClientRect().width)));
@@ -174,15 +175,36 @@ function installMoleculeTimeline(api) {
         const start = drag ? Math.min(...drag) : api.start(), end = drag ? Math.max(...drag) : api.end();
         ctx.fillStyle = drag ? "#6366f1" : "#334569";
         ctx.fillRect(x(start), 0, x(end) - x(start) + 2, h);
-        if (samples.length) {
+        const nearest = hover ?? api.current();
+        const point = samples.reduce((a,b) => !a || Math.abs(b.i-nearest) < Math.abs(a.i-nearest) ? b : a, null);
+        if (point?.counts) {
+            const { helixColor, sheetColor, loopColor } = api.payload.playback;
+            for (let n = 0; n < samples.length; n++) {
+                const p = samples[n];
+                const left = n ? x((samples[n-1].i + p.i) / 2) : x(p.i);
+                const right = n + 1 < samples.length ? x((p.i + samples[n+1].i) / 2) : x(p.i) + 2;
+                let y = 0;
+                for (const [j, color] of [helixColor, sheetColor, loopColor].entries()) {
+                    const height = h * p.counts[j] / p.total;
+                    ctx.fillStyle = color;
+                    ctx.fillRect(left, y, Math.max(1, right - left), height);
+                    y += height;
+                }
+            }
+            const [helix, sheet, loop] = point.counts;
+            text.textContent = "Frame " + (point.i + 1) + " · Helix " + helix + " · β-sheet " + sheet + " · Loop " + loop + " residues";
+        } else if (point) {
             const max = Math.max(...samples.map(p => p.value), 1e-8);
             ctx.strokeStyle = "#67e8f9";
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             for (const p of samples) ctx.lineTo(x(p.i), h - 3 - (h - 7) * p.value / max);
             ctx.stroke();
-            const point = samples.reduce((a,b) => Math.abs(a.i-api.current()) <= Math.abs(b.i-api.current()) ? a : b);
             text.textContent = description + " · " + point.value.toFixed(2) + " Å at " + (point.i + 1) + " · peak " + max.toFixed(2);
+        }
+        if (hover != null && point) {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(x(point.i), 0, 2, h);
         }
         ctx.fillStyle = "#fbbf24";
         for (const view of api.payload.notes.views) {
@@ -193,16 +215,29 @@ function installMoleculeTimeline(api) {
         ctx.fillRect(x(api.current()), 0, 2, h);
     }
     async function refresh() {
-        const pair = api.payload.notes.marks.find(mark => mark.atoms.length === 2)?.atoms;
+        const pairs = api.payload.notes.marks.filter(mark => mark.atoms.length === 2);
+        const selected = mode.value;
+        for (const option of mode.querySelectorAll("[data-pair]")) option.remove();
+        pairs.forEach((mark, i) => {
+            if (!i) return;
+            const option = new Option(mark.text || "Distance " + (i + 1), "distance-" + i);
+            option.dataset.pair = i;
+            mode.add(option);
+        });
+        mode.value = selected.startsWith("distance-") && !pairs[Number(selected.slice(9))] ? "distance" : selected;
+        const pairIndex = Number(mode.selectedOptions[0]?.dataset.pair || 0);
+        const pair = pairs[pairIndex]?.atoms;
         const { align, fitSelection, correctPbc } = api.payload.playback;
-        const key = JSON.stringify([mode.value, api.start(), api.end(), pair, align, fitSelection, correctPbc]);
+        const key = JSON.stringify([mode.value, api.start(), api.end(), pairs[pairIndex], align, fitSelection, correctPbc]);
         if (key === lastKey) return draw();
         lastKey = key;
         samples = [];
         const token = ++generation;
-        const distance = mode.value === "distance";
+        const distance = mode.value.startsWith("distance");
+        const gyration = mode.value === "gyration";
+        const secondary = mode.value === "structure";
         // The atoms of the fit, so that diffusing solvent does not drown the molecule's own change.
-        const { atoms, reference } = api.fitted();
+        const { atoms, reference, superpose } = api.fitted();
         canvas.classList.toggle("graph", !!mode.value);
         text.hidden = !mode.value;
         draw();
@@ -211,22 +246,38 @@ function installMoleculeTimeline(api) {
             text.textContent = "Measure a distance in Inspect first.";
             return;
         }
-        if (!distance && !atoms.length) {
+        if (!distance && !secondary && !atoms.length) {
             text.textContent = "No atoms match the alignment selection.";
             return;
         }
         text.textContent = "Sampling frames…";
         const points = [], steps = Math.min(199, api.end() - api.start());
-        description = distance ? "First distance"
-            : (align ? "RMSD" : "RMSD without fit") + " of " + atoms.length + (atoms.length === 1 ? " atom" : " atoms");
+        const group = atoms.length + (atoms.length === 1 ? " atom" : " atoms");
+        description = distance ? (pairs[pairIndex].text || (pairIndex ? "Distance " + (pairIndex + 1) : "First distance"))
+            : gyration ? "Rg · equal weights · " + group
+            : (superpose ? "RMSD" : "RMSD without fit") + " of " + group;
         try {
             for (let k = 0; k <= steps; k++) {
                 if (token !== generation) return;
                 const i = api.start() + Math.round((api.end() - api.start()) * k / (steps || 1));
+                if (secondary) {
+                    const codes = await api.structureAt(i);
+                    if (!codes?.length) throw new Error("No protein backbone to analyse.");
+                    const counts = [0,0,0];
+                    for (const code of codes) counts[code === 101 ? 1 : code === 108 ? 2 : 0]++; // e, l, helix
+                    points.push({ i, counts, total: codes.length });
+                    if (k % 4 === 0) await new Promise(requestAnimationFrame);
+                    continue;
+                }
                 const xyz = await api.coordinates(i);
                 let sum = 0;
                 if (distance) {
                     for (let d = 0; d < 3; d++) sum += (xyz[3*pair[0]+d] - xyz[3*pair[1]+d]) ** 2;
+                } else if (gyration) {
+                    const center = [0,0,0];
+                    for (const atom of atoms) for (let d = 0; d < 3; d++) center[d] += xyz[3*atom+d];
+                    for (const atom of atoms) for (let d = 0; d < 3; d++) sum += (xyz[3*atom+d] - center[d] / atoms.length) ** 2;
+                    sum /= atoms.length;
                 } else {
                     for (const atom of atoms) for (let d = 0; d < 3; d++) sum += (xyz[3*atom+d] - reference[3*atom+d]) ** 2;
                     sum /= atoms.length;
@@ -243,16 +294,21 @@ function installMoleculeTimeline(api) {
     mode.onchange = refresh;
     canvas.onpointerdown = event => {
         canvas.setPointerCapture(event.pointerId);
+        hover = null;
         pressed = event.clientX;
         drag = [index(event), index(event)];
     };
     // A click rarely stays on one pixel, and on a long trajectory each pixel is several frames.
     const dragged = event => Math.abs(event.clientX - pressed) >= 5;
     canvas.onpointermove = event => {
-        if (!drag) return;
+        if (!drag) {
+            if (samples.length) { hover = index(event); draw(); }
+            return;
+        }
         drag[1] = dragged(event) ? index(event) : drag[0];
         draw();
     };
+    canvas.onpointerleave = () => { hover = null; draw(); };
     canvas.onpointercancel = () => { drag = null; draw(); };
     canvas.onpointerup = event => {
         if (!drag) return;

@@ -734,6 +734,10 @@ function _upsertMoleculeElement(moleculeData, selectedMoleculeId = null) {
         const target = state.slides[activeIndex].elements.find(el => el.id === selectedMoleculeId);
         delete target.moleculeTrajectory;
         delete target.moleculeNotes;
+        const look = normalizeMoleculePlayback(target.moleculePlayback);
+        for (const key of ["quality", "outline", "helixStyle", "helixColor", "sheetColor", "loopColor", "surfaceOpacity"]) {
+            moleculeData.moleculePlayback[key] = look[key];
+        }
         // Refit the camera and reset file-specific settings while retaining the authored look.
         for (const key of ["content", "moleculeName", "moleculeFormat", "moleculeIsTrajectory", "moleculeSourceType",
             "moleculeTrajectory", "moleculePlayback", "moleculeViewState"]) {
@@ -800,7 +804,6 @@ async function reviewTrajectoryImport(file, format, replacing, chooseFrames, sig
         const info = document.getElementById(replacing.id)?.querySelector(".molecule-embed-frame")?.moleculeInfo;
         if (!info) throw new Error("Wait for the structure to load before replacing its trajectory.");
         if (index.atoms !== info.atoms) throw new Error(`The trajectory has ${index.atoms} atoms per frame but the structure has ${info.atoms}. Choose files with the same atoms in the same order.`);
-        if (index.note) throw new Error(index.note + " The current trajectory has been kept.");
     }
     if (!preview) return {};
     const { count, atoms } = index;
@@ -854,6 +857,36 @@ function removeMoleculeTrajectory(elementId) {
     schedulePresentationAutosave?.(150);
 }
 
+// Use the same sandboxed parser and decoder as the live viewer. Structured
+// cloning passes file handles, so validation needs neither uploads nor WebGL.
+async function validateMoleculePair(structure, motion, format, trajectoryFormat, range, signal) {
+    signal.throwIfAborted();
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    applyMoleculeEmbedSandbox(frame);
+    frame.srcdoc = buildMoleculeEmbedSrcdoc({
+        moleculeValidate: true, moleculeFormat: format,
+        moleculeTrajectory: { url: "local", format: trajectoryFormat, ...range },
+    });
+    const { port1, port2 } = new MessageChannel();
+    let timer, abort;
+    try {
+        await new Promise((resolve, reject) => {
+            abort = () => reject(signal.reason);
+            signal.addEventListener("abort", abort, { once: true });
+            timer = setTimeout(() => reject(new Error("Timed out checking the new files.")), 120000);
+            port1.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve();
+            frame.onload = () => frame.contentWindow.postMessage({ structure, motion }, "*", [port2]);
+            document.body.append(frame);
+        });
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+        port1.close();
+        frame.remove();
+    }
+}
+
 let moleculeImportGeneration = 0;
 
 async function handleMoleculeFileInsert(event, { trajectoryOnly = false, dropId } = {}) {
@@ -900,6 +933,11 @@ async function handleMoleculeFileInsert(event, { trajectoryOnly = false, dropId 
         const trajectoryFormat = motion && (extension(motion) === "ncdf" ? "nc" : extension(motion));
         signal.throwIfAborted();
         const range = motion && await reviewTrajectoryImport(motion, trajectoryFormat, !structure && previousMotion ? target : null, chooseFrames, signal, busy);
+        if (target && structure && motion) {
+            busy.update({ detail: "Checking the new structure and trajectory…" });
+            await validateMoleculePair(structure, motion, format, trajectoryFormat, range, signal);
+            signal.throwIfAborted();
+        }
         if (structure?.size > MOLECULE_INLINE_CONTENT_LIMIT) sourceUrl = await uploadMoleculeAsset(structure, busy, presentationId, signal);
         if (motion) trajectoryUrl = await uploadMoleculeAsset(motion, busy, presentationId, signal);
         signal.throwIfAborted();

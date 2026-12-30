@@ -197,6 +197,18 @@ function createFixture(directory) {
             assert.equal(await viewer.locator("#traj-speed-label").textContent(), "60 FPS");
             await viewer.selectOption("#traj-metric", "rmsd");
             await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("peak"));
+            await viewer.selectOption("#traj-metric", "gyration");
+            await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("equal weights"));
+            const rg = await viewer.evaluate(() => {
+                const xyz = sfMoleculeViewer.trajectory().frameCache[9];
+                let sum = 0;
+                // Independent pair-distance formula for three equal weights.
+                for (let i = 0; i < 3; i++) for (let j = i+1; j < 3; j++) {
+                    for (let k = 0; k < 3; k++) sum += (xyz[3*i+k] - xyz[3*j+k]) ** 2;
+                }
+                return Math.sqrt(sum / 9).toFixed(2);
+            });
+            assert((await viewer.locator("#traj-stat").textContent()).includes(rg + " Å at 10"));
             await viewer.selectOption("#traj-metric", "");
             await update({ fps: 15, startFrame: 7, reverse: true, first: 4, last: 7, mode: "once", sync: true });
             await settled(6);
