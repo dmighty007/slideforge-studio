@@ -6,16 +6,43 @@
 // Atoms are looked up once, so assign() can run on every frame of a trajectory: it returns one code for each protein
 // residue, to keep, and apply() puts such codes on the structure and says whether that changed anything.
 // This function also runs inside the molecule's frame and the exported web viewer, so it uses nothing outside itself.
-function moleculeStructureAssigner(structure) {
+function moleculeStructureAssigner(structure, format, data) {
     const { residueStore } = structure;
     const residue = structure.getResidueProxy(), atom = structure.getAtomProxy();
 
+    // NGL can merge unnamed chains across TER, or split a wrapped chain at
+    // the cell edge. Use the explicit PDB boundaries of the first model.
+    // GRO has no chain identifiers, so rely on the repaired C–N distances.
+    const starts = new Set();
+    let useChainIndex = format !== "gro";
+    if (format === "pdb") {
+        let n = 0, previous = null;
+        for (const [line] of data.matchAll(/^(?:ATOM\b|HETATM|TER\b|ENDMDL\b|END\b|MODEL\b).*$/gm)) {
+            if (line.startsWith("TER")) { previous = null; continue; }
+            if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) {
+                if (n) break;
+                continue;
+            }
+            if (n && previous !== line[21]) starts.add(n);
+            previous = line[21];
+            n++;
+        }
+        // If the parser skipped records, raw atom offsets cannot be used.
+        useChainIndex = n !== structure.atomCount;
+        if (useChainIndex) starts.clear();
+    }
+    const chainBreaks = new Set();
     // The carbonyl O of a last residue has another name in each force field.
     const oxygens = ["O", "OT1", "O1", "OC1", "OT", "OXT"];
     const sites = [], measured = new Set(), protein = [];
     let last = null; // C and O of the residue before, also of a cap (ACE) that is no residue of its own here
     for (let r = 0; r < residueStore.count; r++) {
         residue.index = r;
+        if (r && (starts.has(residueStore.atomOffset[r]) ||
+            (useChainIndex && residueStore.chainIndex[r] !== residueStore.chainIndex[r - 1]))) {
+            chainBreaks.add(r);
+            last = null;
+        }
         const at = {};
         for (let i = residueStore.atomOffset[r], end = i + residueStore.atomCount[r]; i < end; i++) {
             atom.index = i;
@@ -37,8 +64,8 @@ function moleculeStructureAssigner(structure) {
     const guess = new Map(protein.map(r => (residue.index = r, [r, residue.isHelix() ? "h" : residue.isSheet() ? "e" : "l"])));
     function long(r, least) {
         let first = r, end = r + 1;
-        while (guess.get(first - 1) === guess.get(r)) first--;
-        while (guess.get(end) === guess.get(r)) end++;
+        while (end - first < least && !chainBreaks.has(first) && guess.get(first - 1) === guess.get(r)) first--;
+        while (end - first < least && !chainBreaks.has(end) && guess.get(end) === guess.get(r)) end++;
         return end - first >= least;
     }
     const rest = Uint8Array.from(protein, r => {
@@ -57,7 +84,7 @@ function moleculeStructureAssigner(structure) {
         });
         return changed;
     }
-    return { assign, apply, residues: sites.length };
+    return { assign, apply, chainBreaks, protein, residues: sites.length };
 
     function assign(coords) {
         const codes = rest.slice();
@@ -107,7 +134,7 @@ function moleculeStructureAssigner(structure) {
         near.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
         for (const [i, j] of near) {
             measure(i, j);
-            if (j !== i + 1) measure(j, i);
+            if (j !== i + 1 || !chain[j].joined) measure(j, i);
         }
         const bond = (donor, acceptor) => acceptors[donor].some(([energy, i]) => i === acceptor && energy < -0.5);
 

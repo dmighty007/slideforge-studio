@@ -63,7 +63,7 @@ Turn on **Repair bonds across periodic cells**. If a still GRO structure is draw
 
 ### Helices flicker during playback
 
-SlideForge assigns secondary structure again on every frame. A helix end whose hydrogen bond comes and goes changes with it. That is in your data. Choose **Spectrum** if it distracts from your point.
+SlideForge assigns secondary structure again on every frame. A helix end whose hydrogen bond comes and goes changes with it. That is in your data. Turn on **Interpolate motion between frames** to blend the ribbons from one frame to the next, or choose **Spectrum** if the changes distract from your point.
 
 ### MP4 and GIF export are not available
 

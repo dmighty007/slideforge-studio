@@ -48,7 +48,11 @@ Choose **Secondary structure** for a protein cartoon with <span class="sf-loop">
 
 Under **Inspect → Browse residues**, search for `helix`, `sheet` or `loop` together with a chain or residue name. The viewer groups turns and other unassigned protein residues with loops. A still structure takes its helices and strands from the `HELIX` and `SHEET` records of its PDB file (or their mmCIF equivalents). A file without them, such as a GRO file or a frame from a simulation, is assigned with DSSP from its backbone hydrogen bonds. A chain with only Cα atoms gets an estimate from their distances.
 
-In a trajectory, DSSP runs on every frame, so ribbons fold and unfold with the structure. Each frame is assigned when it is first shown and remembered after that. Helix ends and short strands can flicker, because their hydrogen bonds come and go. A layer selected with `helix` or `sheet` keeps the residues it had when it was drawn.
+The viewer respects PDB chain changes and `TER` records even when the two ends are close together. Strands from separate chains can still form a sheet.
+
+During playback, DSSP assigns each recorded frame, so ribbons fold and unfold with the structure. The open residue browser updates its labels and matches, keeping the selected residue while it still matches. A layer selected with `helix` or `sheet` keeps the residues it had when it was drawn.
+
+If helix ends or short strands flicker, enable **Interpolate motion between frames**. The secondary structure preset blends ribbon widths and colours while the atoms move. Inspection and search use the last recorded frame. Pause or step to see its exact ribbon shapes and colours.
 
 ## Attach a trajectory
 
