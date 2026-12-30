@@ -5,6 +5,8 @@ function buildMoleculePanel(panel, data) {
   const moleculeName = escapeHtml(String(data.moleculeName || "Molecule"));
   const playback = normalizeMoleculePlayback(data.moleculePlayback);
   const controls = playback.hideControls ? "never" : playback.autoHide ? "idle" : "always";
+  const partners = state.slides[currentSlideIndex].elements.filter(el => el.type === "molecule" &&
+    el.id !== data.id && !el.locked && (el.moleculeIsTrajectory || el.moleculeTrajectory?.url));
   const trajectoryName = escapeHtml(String(data.moleculeTrajectory?.name || "Trajectory"));
   const moleculeBackground =
     typeof normalizeMoleculeBackgroundColor === "function"
@@ -36,9 +38,9 @@ function buildMoleculePanel(panel, data) {
                     <button type="button" id="prop-molecule-secondary" aria-pressed="${ribbons}" title="Show protein cartoon ribbons. Arrows point from N to C.">
                         Secondary structure
                         <span class="mol-ribbon-key">
-                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M2 9 Q5 0 12 6 T22 3" stroke="#7794ae" stroke-width="3" fill="none" stroke-linecap="round"/></svg>Loop</span>
-                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M1 8 L5 1 H11 L7 8 Z M13 11 L17 4 H23 L19 11 Z" fill="#a12b40"/><path d="M5 1 H11 L19 11 H13 Z" fill="#e85256"/></svg>Helix</span>
-                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M1 3 H14 V0 L24 6 L14 12 V9 H1 Z" fill="#e9a923"/></svg>β-sheet</span>
+                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M2 9 Q5 0 12 6 T22 3" data-color="loopColor" stroke="${playback.loopColor}" stroke-width="3" fill="none" stroke-linecap="round"/></svg>Loop</span>
+                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M1 8 L5 1 H11 L7 8 Z M13 11 L17 4 H23 L19 11 Z" fill="#a12b40"/><path d="M5 1 H11 L19 11 H13 Z" data-color="helixColor" fill="${playback.helixColor}"/></svg>Helix</span>
+                            <span><svg aria-hidden="true" viewBox="0 0 24 12"><path d="M1 3 H14 V0 L24 6 L14 12 V9 H1 Z" data-color="sheetColor" fill="${playback.sheetColor}"/></svg>β-sheet</span>
                         </span>
                     </button>
                     <button type="button" onclick="document.getElementById('molecule-file-upload').click()" title="Select a structure, optionally together with a trajectory">
@@ -59,6 +61,12 @@ function buildMoleculePanel(panel, data) {
                 </div>
                 <div class="mol-playback" id="prop-molecule-playback" hidden>
                     <strong>Presentation playback</strong>
+                    ${partners.length && !data.locked ? `<div class="mol-playback-grid">
+                        <label>Compare with<select id="prop-molecule-partner">
+                          ${partners.map((el,i) => `<option value="${escapeHtml(el.id)}">${i+1} · ${escapeHtml(el.moleculeName || "Molecule")}</option>`).join("")}
+                        </select></label>
+                        <button id="prop-molecule-compare" title="Arrange both viewers across the slide and sync playback">Side by side</button>
+                    </div>` : ""}
                     <label><input id="prop-molecule-autoplay" type="checkbox" ${playback.autoplay ? "checked" : ""}> Play on slide entry</label>
                     <div class="mol-playback-grid">
                         <label>Mode
@@ -87,6 +95,27 @@ function buildMoleculePanel(panel, data) {
                     `<label class="text-[11px]">${label}<select class="w-full text-xs" id="prop-molecule-${id}">${values.map(([key,title]) =>
                        `<option value="${key}" ${(id === "controls" ? controls : playback[id]) === key ? "selected" : ""}>${title}</option>`).join("")}</select></label>`).join("")}
                 </div>
+                <details class="mol-options">
+                    <summary>Ribbons and surface</summary>
+                    <p class="mol-info">Choose Secondary structure to see ribbon shapes and colours.</p>
+                    <div class="mol-playback-grid">
+                        <label>Helices<select id="prop-molecule-helixStyle">
+                          ${[["ribbon","Ribbon"],["rounded","Rounded"],["cylinder","Cylinder"]].map(([id,title]) =>
+                            `<option value="${id}" ${playback.helixStyle === id ? "selected" : ""}>${title}</option>`).join("")}
+                        </select></label>
+                        ${[["helixColor","Helix"],["sheetColor","β-sheet"],["loopColor","Loop"]].map(([id,title]) =>
+                          `<label>${title}<input id="prop-molecule-${id}" type="color" value="${playback[id]}"></label>`).join("")}
+                    </div>
+                    <label><input id="prop-molecule-outline" type="checkbox" ${playback.outline ? "checked" : ""}> Outline ribbons</label>
+                    <label>Protein surface opacity (%)
+                        <input id="prop-molecule-surfaceOpacity" class="w-16" type="number" min="0" max="100" step="1" value="${playback.surfaceOpacity}">
+                    </label>
+                    <p class="mol-info">Use 0 to hide the surface over a cartoon.</p>
+                    <div class="mol-playback-grid">
+                        <button type="button" id="prop-molecule-orient" title="Fit and rotate along the principal axes">Auto orient</button>
+                        <button type="button" id="prop-molecule-publication" title="White background, orthographic camera and publication lighting">Publication</button>
+                    </div>
+                </details>
                 <details class="mol-options">
                     <summary>Export molecule</summary>
                     <div class="flex gap-2">
@@ -155,7 +184,7 @@ function buildMoleculePanel(panel, data) {
                     <input type="hidden" id="prop-molecule-layer-edit-id" value="">
                     <input type="text" id="prop-molecule-layer-selection" aria-label="Atom selection" aria-describedby="prop-molecule-selection-count" list="mol-selections" class="w-full text-xs" value="all" placeholder="chain A and resi 42">
                     <datalist id="mol-selections">
-                        ${["all", "protein", "ligand", "backbone", "sidechain", "water", "ion", "nucleic", "chain A", "resi 42"].map(value => `<option value="${value}"></option>`).join("")}
+                        ${["all", "protein", "helix", "sheet", "loop", "ligand", "backbone", "sidechain", "water", "ion", "nucleic", "chain A", "resi 42"].map(value => `<option value="${value}"></option>`).join("")}
                     </datalist>
                     <div class="mol-info" id="prop-molecule-selection-count" role="status"></div>
                     <button id="prop-molecule-focus" type="button" class="w-full text-xs py-2 rounded border">Fit selection</button>
@@ -309,8 +338,30 @@ function bindMoleculePanel(data, onCommit) {
   document.querySelectorAll("[data-mol-export]").forEach(button => {
     button.onclick = () => exportMoleculeMedia(data, button.dataset.molExport);
   });
-  const options = ["fitSelection", "quality", "isolate"];
-  const flags = ["smooth", "correctPbc", "syncTime", "compactExport", "moviePptx", "reverse", "align", "sync", "showTime", "advance"];
+  const compare = document.getElementById("prop-molecule-compare");
+  if (compare) compare.onclick = () => {
+    const slide = state.slides[currentSlideIndex];
+    const partner = document.getElementById("prop-molecule-partner").value;
+    const pair = [data.id, partner].map(id => slide.elements.find(el => el.id === id));
+    if (pair.some(el => el?.type !== "molecule" || el.locked)) return;
+    const { width, height } = getSlideDimensions();
+    const w = Math.floor((width - 36) / 2);
+    const h = Math.min(height - 24, Math.max(...pair.map(el => parseFloat(el.height) || height / 2)));
+    const y = Math.max(12, Math.min(height - h - 12, Number(pair[0].y) || 0));
+    onCommit(() => {
+      pair.forEach((el, i) => {
+        updateElementState(el.id, {
+          x: 12 + i * (w + 12), y, width: w + "px", height: h + "px",
+          moleculePlayback: normalizeMoleculePlayback({ ...el.moleculePlayback, sync: true }),
+        });
+        syncMoleculeElementNode(document.getElementById(el.id), el, slide);
+      });
+      buildPropertiesPanel();
+      schedulePresentationAutosave?.(150);
+    });
+  };
+  const options = ["fitSelection", "quality", "isolate", "helixStyle", "helixColor", "sheetColor", "loopColor", "surfaceOpacity"];
+  const flags = ["outline", "smooth", "correctPbc", "syncTime", "compactExport", "moviePptx", "reverse", "align", "sync", "showTime", "advance"];
   const commitPlayback = event => onCommit(() => {
     const fps = document.getElementById("prop-molecule-fps");
     const start = document.getElementById("prop-molecule-start-frame");
@@ -332,6 +383,11 @@ function bindMoleculePanel(data, onCommit) {
       ...Object.fromEntries(options.map(key => [key, document.getElementById("prop-molecule-" + key).value])),
       ...Object.fromEntries(flags.map(key => [key, document.getElementById("prop-molecule-" + key).checked])),
     });
+    document.getElementById("prop-molecule-surfaceOpacity").value = playback.surfaceOpacity;
+    for (const key of ["helixColor", "sheetColor", "loopColor"]) {
+      document.getElementById("prop-molecule-secondary").querySelector("[data-color=" + key + "]")
+        .setAttribute(key === "loopColor" ? "stroke" : "fill", playback[key]);
+    }
     first.value = String(playback.first);
     last.value = playback.last || "";
     fps.value = String(playback.fps);
@@ -455,6 +511,23 @@ function bindMoleculePanel(data, onCommit) {
     };
   }
 
+  document.getElementById("prop-molecule-orient").onclick = () => {
+    document.getElementById(data.id)?.querySelector(".molecule-embed-frame")?.contentWindow
+      ?.postMessage({ type: "pptmaker:molecule:orient" }, "*");
+  };
+  document.getElementById("prop-molecule-publication").onclick = () => onCommit(() => {
+    const updates = {
+      moleculeProjection: "orthographic", moleculeBackgroundMode: "custom",
+      styles: { ...data.styles, backgroundColor: "#ffffff" },
+      moleculePlayback: normalizeMoleculePlayback({ ...data.moleculePlayback, quality: "publication" }),
+    };
+    Object.assign(data, updates);
+    syncElementSurface(data, state.slides[currentSlideIndex]);
+    updateElementState(data.id, updates);
+    refreshMoleculeDom(updates);
+    buildPropertiesPanel();
+    schedulePresentationAutosave?.(150);
+  });
   const projectionBtn = document.getElementById(
     "prop-molecule-projection",
   );

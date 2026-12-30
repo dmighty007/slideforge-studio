@@ -5,7 +5,14 @@ const MOLECULE_LARGE_CONTENT_LIMIT = 64 * 1024 * 1024;
 
 function normalizeMoleculePlayback(raw = {}) {
     const integer = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.round(Number(value)))) : fallback;
+    const color = (hex, fallback) => typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex) ? hex : fallback;
     return {
+        helixStyle: ["rounded", "cylinder"].includes(raw?.helixStyle) ? raw.helixStyle : "ribbon",
+        helixColor: color(raw?.helixColor, "#e85256"),
+        sheetColor: color(raw?.sheetColor, "#e9a923"),
+        loopColor: color(raw?.loopColor, "#7794ae"),
+        surfaceOpacity: integer(raw?.surfaceOpacity, 0, 0, 100),
+        outline: raw?.outline === true,
         autoplay: raw?.autoplay === true,
         fps: integer(raw?.fps, 10, 1, 60),
         startFrame: integer(raw?.startFrame, 1, 1, 1000000),
@@ -483,12 +490,12 @@ function checkAtomCount(count, index) {
   }
 }
 
-async function loadBinaryTrajectory() {
+async function loadBinaryTrajectory(localFile) {
   const source = payload.trajectory;
   setStatus("Loading trajectory…", "loading");
   let buffer;
   try {
-    buffer = await resolveTrajectoryData(source.url);
+    buffer = localFile || await resolveTrajectoryData(source.url);
   } catch (error) {
     // Says nothing about the file: the server was away, or the connection dropped.
     throw Object.assign(new Error("Trajectory could not be loaded: " + (error?.message || error)), { notReached: true });
@@ -502,6 +509,10 @@ async function loadBinaryTrajectory() {
   const last = Math.max(sourceFirst, clamp(source.last, file.count) - 1);
   frameCount = Math.floor((last - sourceFirst) / sourceStep) + 1;
   let initial = checkCoordinates(await file.read(sourceFirst, decodeXtc), 0);
+  if (localFile) {
+    if (file.note) throw new Error(file.note);
+    return;
+  }
   indexed = file;
   // NGL asks for the first frame during construction. Subsequent reads go through
   // loadPendingFrame, so a failed async decode cannot wedge NGL’s callback queue.
@@ -761,7 +772,7 @@ function parseSelection(query) {
       if (indices.length) selectors.push(indices.length === 1 ? "@" + indices[0] : "(" + indices.map(value => "@" + value).join(" or ") + ")");
       continue;
     }
-    selectors.push(part);
+    selectors.push(/^loop$/i.test(part) ? "(protein and not (helix or sheet))" : /^β-sheet$/i.test(part) ? "sheet" : part);
   }
   return selectors.length ? selectors.join(" and ") : "all";
 }
@@ -806,6 +817,17 @@ function ribbonProfile(polymer, steps, changes) {
   const typeAt = i => types[cyclic ? (i + count) % count : i];
   const samples = (cyclic ? count : count - 1) * steps + 1;
   const loop = 0.26;
+  const cylinders = [], style = payload.playback.helixStyle;
+  if (style === "cylinder") {
+    for (let i = 0; i < count; i++) {
+      if (types[i] !== "Helix") continue;
+      const start = i;
+      while (types[i + 1] === "Helix") i++;
+      if (i - start >= 4) cylinders.push([start, i]);
+    }
+  }
+  const round = new Uint8Array(count);
+  for (const [start, end] of cylinders) round.fill(1, start, end + 1);
   const widths = new Float32Array(samples).fill(loop);
   const depths = new Float32Array(samples).fill(loop);
   for (let i = 0; i < samples; i++) {
@@ -818,8 +840,9 @@ function ribbonProfile(polymer, steps, changes) {
     if (!sheet && typeAt(index + 1) !== type && (index < count - 1 || cyclic)) {
       blend = Math.min(blend, (index + 0.5 - x) / 0.38);
     }
-    widths[i] = loop + blend * ((sheet ? 1.08 : 1.2) - loop);
-    depths[i] = loop + blend * (0.21 - loop);
+    const cylinder = round[index % count];
+    widths[i] = loop + blend * ((sheet ? 1.08 : cylinder ? 1.65 : 1.2) - loop);
+    depths[i] = loop + blend * ((sheet || style === "ribbon" ? 0.21 : cylinder ? 1.65 : 0.57) - loop);
     if (!sheet) continue;
 
     // Flare at the shoulder, then taper towards the C terminus. A single
@@ -832,9 +855,41 @@ function ribbonProfile(polymer, steps, changes) {
     if (distance < 1.15) widths[i] = loop + (1.98 - loop) * distance / 1.15;
     else if (distance < 1.25) widths[i] = 1.08 + 0.9 * (1.25 - distance) / 0.1;
   }
-  return { widths, depths };
+  return { widths, depths, cylinders };
 }
 
+// Replace complete helical turns with a straight axis, leaving the connecting
+// loops and the underlying atom positions alone. Average over a turn to
+// suppress the C-alpha spiral. Short turns keep a rounded ribbon profile.
+function straightenHelices(spline, spans, steps) {
+  const position = spline.getPosition();
+  const axes = spline.getSubdividedOrientation();
+  const point = i => new NGL.Vector3().fromArray(position, i * steps * 3);
+  const center = i => point(i).add(point(i + 1)).add(point(i + 2)).add(point(i + 3)).multiplyScalar(0.25);
+  for (const [start, end] of spans) {
+    const origin = center(start);
+    const axis = center(end - 3).sub(origin).divideScalar(end - start - 3);
+    if (axis.lengthSq() < 1e-6) continue;
+    const tangent = axis.clone().normalize();
+    const normal = new NGL.Vector3().fromArray(axes.normal, start * steps * 3);
+    const binormal = new NGL.Vector3().crossVectors(normal, tangent).normalize();
+    if (!binormal.lengthSq()) continue;
+    normal.crossVectors(tangent, binormal);
+    // Blend out to the original trace over half a residue on either side.
+    for (let i = Math.ceil((start - 0.5) * steps); i <= (end + 0.5) * steps; i++) {
+      if (i < 0 || 3 * i >= position.length) continue;
+      const x = i / steps;
+      const weight = Math.min(1, 1 + 2 * Math.min(x - start, end - x));
+      const p = origin.clone().addScaledVector(axis, x - start - 1.5);
+      new NGL.Vector3().fromArray(position, i * 3).lerp(p, weight).toArray(position, i * 3);
+      tangent.toArray(axes.tangent, i * 3);
+      normal.toArray(axes.normal, i * 3);
+      binormal.toArray(axes.binormal, i * 3);
+    }
+  }
+  spline.getSubdividedPosition = () => ({ position });
+  spline.getSubdividedOrientation = () => axes;
+}
 function registerSecondaryCartoon() {
   // Keep NGL's continuous backbone spline, picking IDs and trajectory updates.
   // A single aspect ratio flattens loops too. Scale the two cross-section axes
@@ -857,7 +912,8 @@ function registerSecondaryCartoon() {
       const spline = super.getSpline(polymer);
       if (!polymer.isProtein()) return spline;
       if (!ribbonProfiles.has(polymer)) ribbonProfiles.set(polymer, ribbonProfile(polymer, this.subdiv));
-      const { widths, depths } = ribbonProfiles.get(polymer);
+      const { widths, depths, cylinders } = ribbonProfiles.get(polymer);
+      if (cylinders.length) straightenHelices(spline, cylinders, this.subdiv);
       const orientation = spline.getSubdividedOrientation.bind(spline);
       spline.getSubdividedOrientation = () => {
         const axes = orientation();
@@ -900,7 +956,8 @@ function schemeFor(base, shaded) {
   const palette = [0x56b4e9,0xe69f00,0x009e73,0xcc79a7,0xf0e442,0x0072b2,0xd55e00];
   const id = registry.addScheme(function(params) {
     const plain = registry.getScheme({ ...params, scheme: base === "secondary" ? "element" : base });
-    const colors = { "Helix": 0xe85256, "β-sheet": 0xe9a923, "Loop": 0x7794ae };
+    const rgb = hex => parseInt(hex.slice(1), 16);
+    const colors = { "Helix": rgb(payload.playback.helixColor), "β-sheet": rgb(payload.playback.sheetColor), "Loop": rgb(payload.playback.loopColor) };
     this.atomColor = atom => {
       let rgb = base === "accessible" ? palette[atom.chainIndex % palette.length]
         : base === "secondary" ? colors[secondaryType(atom)] ?? plain.atomColor(atom) : plain.atomColor(atom);
@@ -1040,6 +1097,10 @@ function representationPlan() {
     // Ligands and cofactors bound to the chain would otherwise be invisible; metal ions too (the two zinc ions of a
     // metallo-β-lactamase were not drawn, and its drug was a thin line under the cartoon). Balls and sticks, and ions
     // as spheres, so the bound part of the picture can be seen from the back of the room.
+    if (payload.playback.surfaceOpacity) {
+      plan.push(["surface", representationParams("surface", "custom", "#94a3b8", excluding("protein", hidden),
+        { opacity: payload.playback.surfaceOpacity / 100 })]);
+    }
     plan.push(["ball+stick", { sele: excluding("ligand", hidden), colorScheme: "element", radius: 0.28, aspectRatio: 1.7, quality: meshQuality() }]);
     plan.push(["spacefill", { sele: excluding("ion", hidden), colorScheme: "element", radiusScale: 0.55, quality: meshQuality() }]);
   }
@@ -1070,7 +1131,8 @@ async function applyRepresentations() {
       representationAgain = false;
       const plan = representationPlan();
       const quality = payload.playback.quality;
-      const key = JSON.stringify([quality, plan]);
+      const { helixStyle, helixColor, sheetColor, loopColor, outline } = payload.playback;
+      const key = JSON.stringify([quality, plan, helixStyle, helixColor, sheetColor, loopColor, outline]);
       if (key === drawnPlanKey) continue;
       // New ones first, then the old ones go, in the same task: the picture never shows nothing in between.
       // (Hidden representations are only built when shown, which made the first drawing of a large file slower.)
@@ -1081,7 +1143,14 @@ async function applyRepresentations() {
         if (params.colorScheme) params.colorScheme = schemeFor(params.colorScheme, true);
       }
       const old = (component.reprList || []).slice();
-      plan.forEach(([type, params]) => component.addRepresentation(type, params));
+      for (const [type, params] of plan) {
+        component.addRepresentation(type, params);
+        if (type === "sf-secondary" && outline) {
+          const { colorScheme, ...shape } = params;
+          component.addRepresentation(type, { ...shape, color: "#111827", side: "back",
+            radiusScale: params.radiusScale * 1.09, disablePicking: true });
+        }
+      }
       old.forEach(repr => component.removeRepresentation(repr));
       tools?.draw();
       drawnPlanKey = key;
@@ -1132,6 +1201,7 @@ function stop(options = {}) {
   if (playBtn) playBtn.textContent = "Play";
   playBtn.setAttribute("aria-pressed", "false");
   if (frameCount > 1) announceDrawn();
+  if (wasPlaying) tools?.updateFrame();
   if (wasPlaying && !options.keepPending && !options.quiet) broadcastFrame();
 }
 function rangeStart() { return Math.min(frameCount, payload.playback.first || 1) - 1; }
@@ -1166,8 +1236,22 @@ function syncFrameControls() {
   frameNumber.title = original || "Go to frame";
   frameInput.title = [original, !timeLabel.hidden && timeLabel.textContent].filter(Boolean).join(" · ");
 }
+const completedFrames = [];
+function performanceSummary() {
+  if (frameCount < 2) return "";
+  const elapsed = completedFrames.at(-1) - completedFrames[0];
+  const rate = timer == null && !following ? "Paused" : elapsed > 0 ? ((completedFrames.length - 1) * 1000 / elapsed).toFixed(1) + " FPS" : "Playing";
+  let bytes = frameStructures.size * assigner.protein.length;
+  for (const i of recent) bytes += trajectory.frameCache[i]?.byteLength || 0;
+  const memory = bytes < 1048576 ? (bytes / 1024).toFixed(1) + " KiB" : (bytes / 1048576).toFixed(2) + " MiB";
+  return rate + " · " + recent.size + (recent.size === 1 ? " cached frame" : " cached frames") + " · " + memory + " cache";
+}
 function frameChanged(index) {
   if (!Number.isInteger(Number(index)) || Number(index) < 0) return;
+  if ((timer !== null || following) && currentFrame !== Number(index)) {
+    completedFrames.push(performance.now());
+    if (completedFrames.length > 20) completedFrames.shift();
+  }
   currentFrame = Number(index);
   tools?.updateFrame();
   tools?.layoutLabels();
@@ -1360,6 +1444,7 @@ function play({ restart = true, manual = false } = {}) {
   if (restart && modeInput.value === "once" && requestedFrame() === terminalFrame()) {
     setFrame(direction < 0 ? rangeEnd() : rangeStart());
   }
+  completedFrames.length = 0;
   lastFrameTime = performance.now();
   const tick = now => {
     if (!lifecycleActive) { stop(); return; }
@@ -1461,7 +1546,7 @@ function showLoadedStructure(multi = false) {
   if (!tools) tools = (${installMoleculeTools.toString()})({
     stage, component, payload, secondaryType, drawn: announceDrawn, pause: stop, view: getViewState,
     frames: () => frameCount, sourceFrame: () => originalNumber(currentFrame), changed: () => timeline?.refresh(), locate: locateFrame, presenting: () => presenting,
-    focus: focusSelection,
+    focus: focusSelection, performance: performanceSummary,
     visit(target) {
       if (frameCount > 1) seek(locateFrame(target.frame).index);
       const matrix = stage.viewerControls.getOrientation().clone().fromArray(target.orientation);
@@ -1472,6 +1557,11 @@ function showLoadedStructure(multi = false) {
   updateStatus();
   if (frameCount > 1 && !timeline) timeline = installMoleculeTimeline({
     count: frameCount, payload, fitted: currentAlignment, current: () => currentFrame, coordinates: processedCoordinates,
+    async structureAt(i) {
+      if (!assigner.residues) return null;
+      if (!frameStructures.has(i)) await assignFrame(i, checkCoordinates(await readCoordinates(i, false), i));
+      return frameStructures.get(i);
+    },
     start: rangeStart, end: rangeEnd, locate: locateFrame, seek, editable: () => !presenting && !payload.locked,
     range(a, b) {
       const limits = { first: a + 1, last: b + 1, startFrame: (payload.playback.reverse ? b : a) + 1 };
@@ -1540,33 +1630,45 @@ function showStructure(codes) {
   if (!codes || !assigner.apply(codes)) return;
   ribbonProfiles = new WeakMap();
   tools?.structureChanged();
+  // NGL caches the membership of each selection. Rebuild changing layers
+  // after the new coordinates arrive, including layers that hide residues.
+  if (payload.layers.some(layer => layer.visible !== false && /\\b(helix|sheet|loop)\\b/i.test(layer.selectionQuery))) {
+    queueMicrotask(() => {
+      const cache = component.structure.atomSetCache;
+      for (const key of Object.keys(cache)) {
+        if (/\\b(helix|sheet)\\b/i.test(key)) delete cache[key];
+      }
+      drawnPlanKey = "";
+      applyRepresentations();
+    });
+  }
   for (const element of component.reprList || []) {
     if (/secondary|sstruc/.test(element.repr.colorScheme)) element.update({ color: true });
   }
 }
-async function load() {
-  if (!hasNgl()) {
-    setStatus("The molecule viewer could not be loaded", "error");
-    return;
+function initializeStage() {
+  applyBackground(payload.backgroundColor);
+  registerSecondaryCartoon();
+  stage = new window.NGL.Stage(root, {
+    backgroundColor: fogColor(),
+    quality: "high",
+    sampleLevel: 0,
+    impostor: true,
+    cameraType: payload.projection === "orthographic" ? "orthographic" : "perspective",
+  });
+  stage.tooltip?.classList.add("atom-tip"); // NGL's label of the atom under the pointer
+  if (stage.mouseControls?.remove) {
+    stage.mouseControls.remove("scroll-shift");
+    stage.mouseControls.remove("drag-middle");
   }
   applyBackground(payload.backgroundColor);
+  applyDepthCue();
+}
+async function load(files) {
   try {
-    registerSecondaryCartoon();
-    stage = new window.NGL.Stage(root, {
-      backgroundColor: fogColor(),
-      quality: "high",
-      sampleLevel: 0,
-      impostor: true,
-      cameraType: payload.projection === "orthographic" ? "orthographic" : "perspective",
-    });
-    stage.tooltip?.classList.add("atom-tip"); // NGL's label of the atom under the pointer
-    if (stage.mouseControls?.remove) {
-      stage.mouseControls.remove("scroll-shift");
-      stage.mouseControls.remove("drag-middle");
-    }
-    applyBackground(payload.backgroundColor);
-    applyDepthCue();
-    let moleculeData = await resolveMoleculeData();
+    if (!hasNgl()) throw new Error("The molecule viewer could not be loaded");
+    if (!files) initializeStage();
+    let moleculeData = files ? await files.structure.text() : await resolveMoleculeData();
     if (!moleculeData) throw new Error("Molecule file is empty");
     let format = fmt(payload.format);
     if (format === "xyz") {
@@ -1584,7 +1686,14 @@ async function load() {
     if (multi && format === "pdb" && !/^MODEL\\b/m.test(moleculeData)) moleculeData = normalizeEndDelimitedPdbTrajectory(moleculeData);
     textCells = moleculeTextCells(moleculeData, format);
     const blob = new Blob([moleculeData], { type: "text/plain" });
-    component = await stage.loadFile(blob, { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi });
+    const options = { ext: format === "mmcif" ? "cif" : format, asTrajectory: multi };
+    if (files) {
+      if (multi) throw new Error("Choose a single frame structure.");
+      component = { structure: await NGL.autoLoad(blob, options) };
+      if (!structureAtomCount()) throw new Error("No atoms found in the new structure.");
+      return await loadBinaryTrajectory(files.motion);
+    }
+    component = await stage.loadFile(blob, options);
     if (!structureAtomCount()) throw new Error("no atoms were found in it");
     assignStructure(moleculeData, format);
     if (multi || payload.trajectory?.url) reference = component.structure.getAtomData({ what: { position: true } }).position.slice();
@@ -1611,6 +1720,7 @@ async function load() {
     setTimeout(resizeViewer, 650);
     setTimeout(resizeViewer, 1400);
   } catch (err) {
+    if (files) throw err;
     setStatus("Could not show this file: " + (err && err.message ? err.message : err), "error");
   }
 }
@@ -1715,6 +1825,17 @@ window.addEventListener("message", async event => {
     } else if (wasPlaying) broadcastFrame(); // after any frame already on its way, so no viewer is left saying Pause
     return;
   }
+  if (message.type === "pptmaker:molecule:orient" && event.source === window.parent && component) {
+    stop();
+    fitStructure(0);
+    const solute = component.structure.getView(new NGL.Selection("not (water or ion)"));
+    const target = solute.atomCount >= 3 ? solute : component.structure;
+    const rotation = target.getPrincipalAxes().getRotationQuaternion();
+    solute.dispose();
+    if (rotation.toArray().every(Number.isFinite)) stage.animationControls.rotate(rotation, 400);
+    setTimeout(scheduleViewStateBroadcast, 450);
+    return;
+  }
   if (message.type === "pptmaker:molecule:focus" && event.source === window.parent && component) {
     focusSelection(parseSelection(message.query));
     return;
@@ -1737,7 +1858,9 @@ window.addEventListener("message", async event => {
       modeInput.value = payload.playback.mode || "loop";
     }
     const next = payload.playback;
-    if (previous.quality !== next.quality || previous.isolate !== next.isolate) await applyRepresentations();
+    if (previous.helixStyle !== next.helixStyle) ribbonProfiles = new WeakMap();
+    if (["quality", "isolate", "helixStyle", "helixColor", "sheetColor", "loopColor", "outline", "surfaceOpacity"]
+        .some(key => previous[key] !== next[key])) await applyRepresentations();
     if (previous.isolate !== next.isolate && next.isolate) focusSelection(representationPlan()[0][1].sele);
     if (previous.reverse !== next.reverse || previous.mode !== next.mode) direction = next.reverse ? -1 : 1;
     if (frameCount > 1) {
@@ -1945,7 +2068,16 @@ window.addEventListener("message", async event => {
 window.addEventListener("resize", resizeViewer);
 // For tests and debugging from the browser's console.
 window.sfMoleculeViewer = { stage: () => stage, component: () => component, trajectory: () => trajectory, initialOrientation: () => initialOrientation };
-load().finally(() => { loading = false; });
+if (payload.validate) {
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent || !event.ports[0]) return;
+    const port = event.ports[0];
+    load(event.data).then(() => port.postMessage({}), err => {
+      const reason = err.message || String(err);
+      port.postMessage({ error: reason + (/[.!?]$/.test(reason) ? " " : ". ") + "The current molecule has been kept." });
+    });
+  });
+} else load().finally(() => { loading = false; });
 })();
 `;
 }
@@ -1954,6 +2086,7 @@ function buildMoleculeEmbedSrcdoc(elementData = {}) {
     const rawContent = String(elementData.content || "");
     const externalContent = isMoleculeContentUrl(rawContent);
     const payload = {
+        validate: elementData.moleculeValidate === true,
         capture: elementData.moleculeCapture === true,
         data: externalContent ? "" : String(rawContent || createDefaultMoleculeContent()),
         dataUrl: externalContent ? rawContent : "",
@@ -2033,7 +2166,7 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:${backgroun
 #traj-mode{max-width:100%;cursor:pointer}
 #traj-speed-label{min-width:43px;text-align:right}
 .analysis{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;grid-column:1/-1}
-.analysis select{color:#e2e8f0;background:#1e293b;border:1px solid #64748b;border-radius:5px;font-size:11px;padding:3px}
+.analysis select{max-width:min(32vw,140px);color:#e2e8f0;background:#1e293b;border:1px solid #64748b;border-radius:5px;font-size:11px;padding:3px}
 #traj-plot{width:100%;height:16px;background:#1e293b;border-radius:4px;touch-action:none;cursor:crosshair}
 #traj-plot.graph{height:52px}
 #traj-stat,#traj-warning,#traj-cell{grid-column:1/-1;color:#fed7aa;font-size:11px}
@@ -2065,7 +2198,20 @@ body.presentation-mode .presentation-only{display:flex}
 .inspect-strip select{width:130px;min-width:40px}.inspect-strip{max-width:calc(100% - 16px)}
 .inspect-panel{position:absolute;top:43px;left:8px;width:min(218px,calc(100% - 16px));display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:12px;max-height:calc(100% - 50px);overflow:auto;z-index:2}
 .inspect-panel :is(select,input,output){grid-column:1/-1}
-.inspect-panel details{grid-column:1/-1}
+.inspect-panel details{grid-column:1/-1;min-width:0}
+#mol-previews{display:flex;gap:4px;overflow-x:auto}
+#mol-previews button{flex:none;width:88px;overflow:hidden;text-overflow:ellipsis;padding:2px;background:#334155}
+#mol-previews img{display:block;width:100%;margin-bottom:2px}
+#mol-previews button[aria-pressed=true]{background:#4338ca}
+#mol-performance:not(:empty){display:block;font-size:11px;margin-top:4px}
+.mol-pages{display:flex;align-items:center;justify-content:space-between}
+#mol-sequence{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;max-height:134px;overflow:auto;margin:4px 0}
+#mol-sequence button{padding:0;height:24px;border:0;border-bottom:3px solid var(--loop);background:color-mix(in srgb,var(--loop) 38%,#0f172a);color:#f8fafc;border-radius:3px;font:600 13px monospace}
+#mol-sequence button[data-type="Helix"]{border-color:var(--helix);background:color-mix(in srgb,var(--helix) 38%,#0f172a)}
+#mol-sequence button[data-type="β-sheet"]{border-color:var(--sheet);background:color-mix(in srgb,var(--sheet) 38%,#0f172a)}
+#mol-sequence button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #fb923c;border-color:#fb923c}
+#mol-sequence button:is(:hover,:focus-visible){background:#67e8f9;color:#0f172a}
+#mol-sequence-help{margin-top:5px;color:#cbd5e1;font-size:11px}
 .inspect-panel summary{padding:4px 0;cursor:pointer}
 .inspect-panel details :is(select,input){box-sizing:border-box;width:100%;margin:3px 0}
 .inspect-panel output{overflow-wrap:anywhere;color:#a5f3fc;padding:3px}
@@ -2118,12 +2264,25 @@ body.presentation-mode .presentation-only{display:flex}
     <details><summary>Browse residues</summary>
       <input type="search" id="mol-search" aria-label="Find chain, residue or secondary structure" placeholder="Chain, residue, helix, sheet…">
       <select id="mol-residues" aria-label="Residues"></select>
+      <div class="mol-pages"><button id="mol-page-prev" aria-label="Previous residues">‹</button>
+        <output id="mol-page-count"></output><button id="mol-page-next" aria-label="Next residues">›</button></div>
+      <div id="mol-sequence-help" hidden>Hover to preview · Click to pin</div>
+      <div id="mol-sequence" role="group" aria-label="Protein sequence"></div>
+      <button id="mol-clear-pins" class="secondary" hidden>Clear highlights</button>
     </details>
     <details class="edit-view"><summary>Manage marks and views</summary>
+      <div id="mol-previews"></div>
       <select id="mol-items" aria-label="Marks and views"></select>
       <input id="mol-rename" maxlength="60" aria-label="New name" placeholder="New name">
       <button data-item="rename">Rename</button> <button data-item="delete">Delete</button>
       <button data-item="up" aria-label="Move up">↑</button> <button data-item="down" aria-label="Move down">↓</button>
+    </details>
+    <details><summary>Contacts and coordinates</summary>
+      <select id="mol-contacts" aria-label="Show interactions">
+        <option value="">Hide contacts</option><option value="hydrogen">Hydrogen bonds</option><option value="all">All contacts</option>
+      </select>
+      <button id="mol-pdb" class="secondary" title="Download the displayed coordinates as a PDB file">Save frame as PDB</button>
+      <output id="mol-performance" title="Coordinate and secondary structure cache only"></output>
     </details>
     <button id="inspect-undo" class="secondary" style="grid-column:1/-1">Remove last mark</button>
   </div>
@@ -2134,7 +2293,7 @@ body.presentation-mode .presentation-only{display:flex}
   </div>
   <div id="trajectory-panel" class="panel trajectory-controls" role="group" aria-label="Trajectory playback" hidden>
     <div class="analysis">
-      <select id="traj-metric" aria-label="Plot trajectory"><option value="">Timeline</option><option value="rmsd">RMSD</option><option value="distance">Distance</option></select>
+      <select id="traj-metric" aria-label="Plot trajectory"><option value="">Timeline</option><option value="rmsd">RMSD</option><option value="gyration">Radius of gyration</option><option value="structure">Secondary structure</option><option value="distance">Distance</option></select>
       <canvas id="traj-plot" title="Click to seek · Drag to set the playback range · Gold marks saved views"></canvas>
       <button id="traj-all" class="secondary" title="Reset playback range">All</button>
       <output id="traj-stat" hidden></output>

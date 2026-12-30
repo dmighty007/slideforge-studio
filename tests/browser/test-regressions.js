@@ -2250,11 +2250,58 @@ async function test(name, fn) {
         assert(loop.rgb[2] > loop.rgb[0] && helix.rgb[0] > 2 * helix.rgb[1] && strand.rgb[1] > strand.rgb[2], JSON.stringify(mesh));
         await frame.locator("#inspect-toggle").click();
         await frame.getByText("Browse residues", {exact:true}).click();
+        const range = frame.locator("#mol-page-count");
+        await range.filter({ hasText: "1–100 of 134" }).waitFor();
+        await frame.locator("#mol-page-next").click();
+        assert(await range.textContent() === "101–134 of 134", "The last page is missing");
+        assert((await frame.locator("#mol-residues option").last().textContent()).includes("HOH134"), "Last water inaccessible");
+        await frame.locator("#mol-page-prev").click();
+        const val = frame.locator('#mol-sequence button[data-index="25"]');
+        await val.hover();
+        await frame.waitForFunction(() => sfMoleculeViewer.component().reprList.some(r => r.repr.selection.string.startsWith("@")));
+        await val.click();
+        await page.waitForFunction(id => getPersistableState().slides[currentSlideIndex].elements.find(e => e.id === id).moleculeNotes?.pins?.[0] === 25, id);
+        assert(await val.getAttribute("aria-pressed") === "true", "Pinned residue was lost");
+        await frame.locator("#mol-clear-pins").click();
         for (const [query, count] of [["helix",16], ["sheet",33], ["loop",27]]) {
             await frame.locator("#mol-search").fill(query);
             const matches = await frame.locator("#mol-residues option").count() - 1;
             assert(matches === count, query + " matches " + matches);
         }
+        await frame.getByText("Browse residues", {exact:true}).click();
+        await frame.locator("#inspect-mode").selectOption("distance");
+        for (const remove of ["#inspect-undo", "[data-item=delete]"]) {
+            await frame.evaluate(() => {
+                for (const i of [1,10]) sfMoleculeViewer.stage().signals.clicked.dispatch({atom: sfMoleculeViewer.component().structure.getAtomProxy(i)});
+            });
+            const result = frame.locator("#inspect-result");
+            assert((await result.textContent()).includes("Å"), "Distance missing");
+            if (remove !== "#inspect-undo") {
+                await frame.getByText("Manage marks and views", {exact:true}).click();
+                await frame.locator("#mol-items").selectOption("marks-0");
+            }
+            await frame.locator(remove).click();
+            assert(await result.textContent() === "Choose two atoms.", "Removed measurement remained in the inspector");
+        }
+        await frame.getByText("Contacts and coordinates", {exact:true}).click();
+        await frame.locator("#mol-contacts").selectOption("hydrogen");
+        await frame.waitForFunction(() => sfMoleculeViewer.component().reprList.some(r => r.repr.type === "contact" && r.repr.hydrogenBond));
+        await frame.locator("#mol-contacts").selectOption("");
+        await frame.locator("#inspect-toggle").click();
+        await page.getByText("Ribbons and surface", {exact:true}).click();
+        await page.locator("#prop-molecule-helixStyle").selectOption("cylinder");
+        await page.locator("#prop-molecule-outline").check();
+        await frame.waitForFunction(() => sfMoleculeViewer.component().reprList.some(r => r.repr.side === "back"));
+        const radius = await frame.evaluate(() => {
+            const r = sfMoleculeViewer.component().reprList[0].repr;
+            const axes = r.getSpline(r.dataList[0].polymerList[0]).getSubdividedOrientation();
+            const i = 25 * r.subdiv * 3;
+            return Math.hypot(...axes.binormal.slice(i, i+3));
+        });
+        assert(Math.abs(radius - 1.65) < 0.01, "Unexpected helix cylinder radius " + radius);
+        await page.locator("#prop-molecule-orient").click();
+        await page.locator("#prop-molecule-publication").click();
+        await frame.waitForFunction(() => sfMoleculeViewer.stage().parameters.cameraType === "orthographic" && document.body.style.backgroundColor === "rgb(255, 255, 255)");
         await page.locator("#prop-molecule-color").selectOption("ssJmol");
         await frame.waitForFunction(() => sfMoleculeViewer.component().reprList[0].repr.colorScheme === "sstruc");
         assert(await preset.getAttribute("aria-pressed") === "false", "Preset stayed selected");
@@ -2408,6 +2455,9 @@ async function test(name, fn) {
                 return { types, drawn, red: color.array[at] > 2 * color.array[at + 1], text: document.querySelector("#inspect-result").textContent };
             });
         };
+        await frame.locator("#traj-metric").selectOption("structure");
+        const composition = frame.locator("#traj-stat");
+        await composition.filter({hasText: "Helix 18"}).waitFor();
         const folded = await show(0);
         assert(folded.types === "-EEEEEE----EEEEE------HHHHHHHHHHHH---HHHEEEEE--EE-------HHH------EEEEEE-----", folded.types);
         assert(folded.drawn > 1.1 && folded.red, JSON.stringify(folded));
@@ -2424,6 +2474,8 @@ async function test(name, fn) {
         });
         assert(/Helix/.test(await frame.locator("#inspect-result").textContent()), "the atom clicked is not in a helix");
         const open = await show(1);
+        assert((await composition.textContent()).includes("Loop 76"), "Composition plot missed the unfolded frame");
+        await frame.locator("#traj-metric").selectOption("");
         assert(/^-+$/.test(open.types) && open.drawn < 0.3 && !open.red && /Loop/.test(open.text), JSON.stringify(open));
         assert(await results.textContent() === "No matches", "Search still lists helices in the unfolded frame");
         const again = await show(2);
@@ -2462,6 +2514,20 @@ async function test(name, fn) {
         const mid = await sample.jsonValue();
         assert(mid.helix && mid.red < mid.pausedRed && mid.red > 0.46 && mid.pausedRed > 0.89 &&
             Math.abs(mid.pausedWidth - folded.drawn) < 0.001, JSON.stringify(mid));
+        await page.locator("#prop-molecule-layer-selection").fill("helix");
+        await page.locator("#prop-molecule-layer-style").selectOption("stick");
+        await page.locator("#prop-molecule-add-layer").click();
+        const helixAtoms = () => frame.evaluate(() =>
+            sfMoleculeViewer.component().reprList.find(r => r.repr.type === "licorice")?.repr.structureView.atomCount);
+        await frame.waitForFunction(() => sfMoleculeViewer.component().reprList.some(r => r.repr.type === "licorice"));
+        const before = await helixAtoms();
+        assert(before > 0, "No helix atoms in the folded frame");
+        await show(1);
+        const waitForCount = count => frame.waitForFunction(expected =>
+            sfMoleculeViewer.component().reprList.find(r => r.repr.type === "licorice")?.repr.structureView.atomCount === expected, count, {timeout: 3000});
+        await waitForCount(0);
+        await show(2);
+        await waitForCount(before);
         assert(!errors.length, errors.join("; "));
         await page.close();
         fs.rmSync(dir, { recursive: true, force: true });
@@ -2645,6 +2711,43 @@ async function test(name, fn) {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
+    await test("molecules: side by side links both live viewers and exports the displayed frame", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const fs = require("fs");
+        const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "sf-mol-compare-"));
+        try {
+            const files = writeTestProtein(dir);
+            const { id, viewer } = await insertMoleculeFile(page, [files.pdb, files.dcd]);
+            await viewer();
+            await page.evaluate(() => { state.selectedIds = []; });
+            await page.locator("#molecule-file-upload").setInputFiles([files.pdb, files.dcd]);
+            const viewers = page.locator(".slides section.present .molecule-embed-frame");
+            await viewers.nth(1).waitFor();
+            const other = await (await viewers.nth(1).elementHandle()).contentFrame();
+            await other.waitForFunction(() => window.sfMoleculeViewer?.trajectory()?.frameCount === 20);
+            await page.evaluate(id => selectElement(id, "replace"), id);
+            await showPanelTab(page, "Content");
+            await page.locator("#prop-molecule-compare").click();
+            const frame = await viewer();
+            const [left, right] = await Promise.all([viewers.first().boundingBox(), viewers.nth(1).boundingBox()]);
+            assert(left.x + left.width <= right.x, "Comparison viewers overlap");
+            await frame.locator("#traj-last").click();
+            await other.waitForFunction(() => sfMoleculeViewer.trajectory().currentFrame === 19);
+            await frame.locator("#inspect-toggle").click();
+            await frame.getByText("Contacts and coordinates", {exact:true}).click();
+            const download = page.waitForEvent("download");
+            await frame.locator("#mol-pdb").click();
+            const pdb = fs.readFileSync(await (await download).path(), "utf8");
+            const lines = pdb.split("\n").filter(line => line.startsWith("ATOM"));
+            const y = await frame.evaluate(() => sfMoleculeViewer.component().structure.atomStore.y[0]);
+            assert(lines.length === 96 && pdb.includes("source frame 20") && Math.abs(Number(lines[0].slice(38,46)) - y) < 0.001, "PDB differs from the displayed frame");
+            assert(!errors.length, errors.join("; "));
+        } finally {
+            await page.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     await test("molecules: paired import, saved playback and a rejected replacement preserve the working viewer", async () => {
         const { page, errors } = await openEditor(context);
         const fs = require("fs"), path = require("path");
@@ -2667,16 +2770,28 @@ async function test(name, fn) {
             await page.locator("#prop-molecule-replace-trajectory").click();
             await (await chooser).setFiles(files.wrong);
             await page.locator(".notification").filter({ hasText: "101 atoms per frame but the structure has 96" }).waitFor();
+            await frame.locator("#inspect-toggle").click();
+            await frame.locator("#mol-save-view").click();
+            await page.waitForFunction(id => getPersistableState().slides[currentSlideIndex].elements.find(e => e.id === id).moleculeNotes?.views[0]?.thumbnail?.startsWith("data:image/jpeg"), id);
+            await frame.locator("#inspect-toggle").click();
+            await page.locator("#molecule-file-upload").setInputFiles([files.pdb, files.wrong]);
+            await page.locator(".notification").filter({hasText: "The current molecule has been kept"}).waitFor();
             const saved = await page.evaluate(id => {
                 const el = getPersistableState().slides[currentSlideIndex].elements.find(item => item.id === id);
-                return { file: el.moleculeTrajectory?.name, ...el.moleculePlayback };
+                return { bookmark: el.moleculeNotes?.views[0]?.frame, file: el.moleculeTrajectory?.name, ...el.moleculePlayback };
             }, id);
-            assert(saved.file === "swing.dcd" && saved.startFrame === 11 && saved.mode === "ping-pong", JSON.stringify(saved));
+            assert(saved.bookmark === 11 && saved.file === "swing.dcd" && saved.startFrame === 11 && saved.mode === "ping-pong", JSON.stringify(saved));
             assert(await frame.evaluate(() => sfMoleculeViewer.trajectory().currentFrame === 10), "Replacement lost the displayed frame");
             const broken = fs.readFileSync(files.dcd);
             broken.writeFloatLE(NaN, 200); // first x coordinate, following valid records
+            const invalid = path.join(dir, "invalid-pair.dcd");
+            fs.writeFileSync(invalid, broken);
+            await page.locator("#molecule-file-upload").setInputFiles([files.pdb, invalid]);
+            await page.locator(".notification").filter({ hasText: "Invalid coordinates in frame 1" }).filter({ hasText: "The current molecule has been kept" }).waitFor();
+            assert(await frame.evaluate(() => sfMoleculeViewer.trajectory().currentFrame === 10 && document.querySelector("#mol-views").options.length === 2),
+                "A valid header with invalid coordinates displaced the saved view");
             await page.locator("#molecule-trajectory-upload").setInputFiles({ name: "broken.dcd", mimeType: "application/octet-stream", buffer: broken });
-            await page.locator(".notification").filter({ hasText: "Invalid coordinates in frame 1" }).waitFor();
+            await page.locator(".notification").filter({ hasText: "Invalid coordinates in frame 1", hasNotText: "current molecule" }).waitFor();
             const restored = await viewer();
             await restored.waitForFunction(() => sfMoleculeViewer.trajectory()?.currentFrame === 10);
             assert(await page.locator(".mol-attachment").innerText() === "swing.dcd", "The invalid coordinates displaced the original file");
