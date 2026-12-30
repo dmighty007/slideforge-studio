@@ -49,11 +49,6 @@ async function indexMoleculeTrajectory(input, format, progress = () => {}) {
     function triplesBox(data, width) {
         return Array.from({ length: 9 }, (_, j) => 10 * (width === 4 ? data.getFloat32(4 * j) : data.getFloat64(8 * j)));
     }
-    function basis(a, b, c, alpha, beta, gamma) {
-        const sin = Math.sqrt(1 - gamma ** 2);
-        const y = (alpha - beta * gamma) / sin;
-        return [a, 0, 0, b * gamma, b * sin, 0, c * beta, c * y, c * Math.sqrt(1 - beta ** 2 - y ** 2)];
-    }
     requireValid(size >= 12);
     if (format === "dcd") {
         const little = view.getInt32(0, true) === 84;
@@ -78,7 +73,7 @@ async function indexMoleculeTrajectory(input, format, progress = () => {}) {
         if (cell) box = i => bytes(start + stride * i + 4, start + stride * i + cell - 4, data => {
             const get = n => cell === 56 ? data.getFloat64(n * 8, little) : data.getFloat32(n * 4, little);
             const cos = n => Math.abs(n) <= 1 ? n : Math.cos(n * Math.PI / 180);
-            return basis(get(0), get(2), get(5), cos(get(4)), cos(get(3)), cos(get(1)));
+            return moleculeCellVectors(get(0), get(2), get(5), cos(get(4)), cos(get(3)), cos(get(1)));
         });
         read = i => bytes(...record(i), data => {
             const coords = new Float32Array(atoms * 3);
@@ -215,7 +210,7 @@ async function indexMoleculeTrajectory(input, format, progress = () => {}) {
         if (lengths) box = async i => {
             const sides = await triple(lengths, i);
             const deg = angles ? await triple(angles, i) : [90, 90, 90];
-            return basis(...sides.map(v => v * scale), ...deg.map(v => Math.cos(v * Math.PI / 180)));
+            return moleculeCellVectors(...sides.map(v => v * scale), ...deg.map(v => Math.cos(v * Math.PI / 180)));
         };
         if (clock && [5, 6].includes(clock.type) && /^(ps|picosecond)/.test(clock.units)) {
             const step = clock.shape[0] ? clock.bytes : recordBytes;

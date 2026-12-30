@@ -1237,6 +1237,11 @@ class MoleculeMovieTests(TestCase):
             self.assertEqual(self.render(data).status_code, 400)
         run.assert_not_called()
 
+    @mock.patch("slideforge.studio.views.shutil.which", return_value="ffmpeg")
+    def test_a_deck_with_many_movies_is_not_refused(self, _which):
+        # 400 is the answer to these frames. A rate limit would say 403.
+        self.assertEqual({self.render(b"x").status_code for _ in range(12)}, {400})
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "Needs a local FFmpeg encoder")
     def test_odd_sizes_movie_and_animated_gif(self):
         frames = bytearray()
