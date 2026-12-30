@@ -23,9 +23,9 @@ function _pluginFieldInput(field, value, { example = false } = {}) {
         <span id="${id}-summary" class="plugin-table-summary">${escapeHtml(_pluginTableSummary(value, field))} · applied when you leave the box (Ctrl+Enter)</span>
         <span class="plugin-table-actions">
           <button type="button" id="${id}-expand" class="plugin-table-load" title="Edit the data in a larger box"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Expand</button>
-          <button type="button" id="${id}-load" class="plugin-table-load" title="Load CSV or TSV from a file"><i class="fa-solid fa-file-csv"></i> Load CSV…</button>
+          <button type="button" id="${id}-load" class="plugin-table-load" title="Load ${field.acceptXvg ? 'CSV, TSV or XVG' : 'CSV or TSV'} from a file"><i class="fa-solid fa-file-csv"></i> Load ${field.acceptXvg ? 'file' : 'CSV'}…</button>
         </span>
-        <input type="file" id="${id}-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" hidden>
+        <input type="file" id="${id}-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain${field.acceptXvg ? ',.xvg' : ''}" hidden>
       </div>`;
   }
   if (field.type === "number") {
@@ -67,7 +67,7 @@ function _pluginTableSummary(text, field = null) {
   if (!rows.length) return "No rows yet";
   if (typeof field?.summarize === "function") {
     try {
-      const own = field.summarize(rows);
+      const own = field.summarize(rows, text);
       if (own) return String(own);
     } catch (_error) {}
   }

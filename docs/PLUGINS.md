@@ -8,6 +8,9 @@ A plugin adds a new kind of object to slides without touching the editor's code.
 
 | Plugin | What it makes |
 |---|---|
+| Time series (`time-series`) | Up to six traces from a table or an XVG file, with optional trailing means and a live sample inspector. |
+| Paired change (`paired-change`) | Matched measurements connected across two conditions, with individual IDs and mean or median change. |
+| Study timeline (`study-timeline`) | Phase bars and milestones on a shared calendar or numeric axis, with progress and a reference line. |
 | Chemical structure (`smiles`) | The 2D structure of a molecule from SMILES, or from a compound name looked up on PubChem (once; the result is kept). Reactions from reaction SMILES (`reactants>agents>products`) with text above and below the arrow and names under the structures. Optional caption: name, formula, molar mass (SmilesDrawer). |
 | QR code (`qr-code`) | A QR code for a link to a paper, dataset, code or poster, with an optional caption (qrcode-generator). Non-ASCII letters in web links are percent-encoded so every scanner reads them the same. |
 | Scale bar (`scale-bar`) | A bar with its length (pm to km) for micrographs and maps. The bar spans the object's box: size the box to the length on the picture. The label keeps its size. Optional end ticks and a dark or light backing. |
@@ -37,6 +40,41 @@ A plugin adds a new kind of object to slides without touching the editor's code.
 | Designer button (`designer-button`) | OriginKit-inspired interactive CTA and micro-interaction buttons (`venom` symbiote pill, `border-beam` aurora laser border, `hold-confirm` press-and-hold progress action, `emoji-burst` star/emoji particle fountain, `pulse-like` live counter, `liquid-morph` wave fill, `neon-shimmer` sweep, and `keycap-3d` tactile mechanical keycap) with slide/URL navigation in presentation mode and vector SVG stills for exports. |
 
 Every plugin is inserted from the **Plugins** menu (the puzzle-piece button at the end of the insert toolbar: plugins grouped by field, with a search box; Enter inserts the first match), the command palette (Ctrl+K, "Add …") or a `/` command.
+
+### Time series
+
+Choose **Plugins → Statistics → Time series**. Paste a table or select **Load file** for CSV, TSV, plain text or a single-dataset XVG file up to 60 KB. Use strictly increasing times and one to six columns of measurements. XVG axis labels and series legends are read automatically. For example, paste these two traces into **Traces**.
+
+```csv
+Time (ns),Run A,Run B
+0,0.12,0.10
+5,0.17,0.19
+10,,0.22
+15,0.21,0.20
+```
+
+Blank, NA and NaN values break a line. A **Trailing mean** above 1 averages the current and preceding samples, restarting after each gap. The window counts samples even when time intervals vary. The faint line retains the original observations.
+
+Choose **Explore** and move the pointer across the plot or focus it and use the arrow keys. The readout shows the nearest recorded sample, even when smoothing is on. The same inspector works during an in-app presentation. Exports keep the plotted figure.
+
+### Paired change
+
+Choose **Plugins → Statistics → Paired change**. Each row contains a unique ID and two measurements. A header such as `ID,Baseline,Follow-up` names the conditions. Both values must be present. Up to 250 pairs fit in one table.
+
+The change for a pair is its right value minus its left value. The headline summarises those differences. Short horizontal marks summarise each condition separately. With the median option, the distance between those marks can differ from the median paired change.
+
+### Study timeline
+
+Choose **Plugins → Figures & references → Study timeline**. Enter a phase name and start. Optional columns hold the end, completion percentage and hex colour. Use numbers throughout or dates in `YYYY-MM-DD` format throughout. Dates use UTC day boundaries. Bars run to the specified end boundary. An empty end or identical start and end creates a milestone.
+
+```csv
+Phase,Start,End,Progress,Colour
+Design,2027-01-04,2027-01-18,100,#0072b2
+Collection,2027-01-11,2027-02-12,40,#009e73
+Review,2027-02-01,,,#d55e00
+```
+
+Use **Reference line** to mark a fixed date or numeric time. Its label stays with the deck. The original table order is preserved unless you select **Sort by start time**.
 
 ### Feynman diagram text
 
