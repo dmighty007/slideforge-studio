@@ -108,6 +108,15 @@ from PyPI, then `slideforge`, and `slideforge --install-shortcut` for the icons.
 
 To run it from this repository instead, or to help build it, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## New in 0.9.0
+
+- **Eight scientific plots:** time series, free energy profiles, contact maps, Ramachandran plots, PCA, correlations, paired change and study timelines, from CSV, XVG, PLUMED or PDB files.
+- **Molecular trajectories:** play a range or stride, measure, save views for a talk, plot RMSD, and export MP4 or GIF.
+- **Pictures:** borders, shadows, glow and tilt, fit and fill, alt text, and animated GIFs that keep playing.
+- **Imports** list what changed on each slide.
+
+See the [0.9.0 release notes](docs/releases/v0.9.0.md).
+
 ## New in 0.8.6
 
 - **Saving goes on after a lost connection,** and importing a file again no longer replaces a deck you edited.
