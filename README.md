@@ -108,6 +108,13 @@ from PyPI, then `slideforge`, and `slideforge --install-shortcut` for the icons.
 
 To run it from this repository instead, or to help build it, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## New in 0.9.1
+
+- **Secondary structure ribbons** for proteins, assigned with DSSP on every frame, so they fold and unfold with a trajectory.
+- **Controls in talks:** show only the molecule, without buttons or playback bar.
+
+See the [0.9.1 release notes](docs/releases/v0.9.1.md).
+
 ## New in 0.9.0
 
 - **Eight scientific plots:** time series, free energy profiles, contact maps, Ramachandran plots, PCA, correlations, paired change and study timelines, from CSV, XVG, PLUMED or PDB files.
