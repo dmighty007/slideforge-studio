@@ -1460,6 +1460,29 @@ function _dataUrlPayload(dataUrl, fallbackMime) {
   }
 }
 
+// Only the cloned ZIP state is rebased. Bookmarks stay in original file numbers.
+async function compactMoleculeTrajectory(el, blob) {
+  const source = el.moleculeTrajectory, playback = normalizeMoleculePlayback(el.moleculePlayback);
+  const file = await indexMoleculeTrajectory(blob, source.format);
+  const clamp = (value, fallback) => Math.max(1, Math.min(file.count, Math.round(Number(value)) || fallback));
+  const start = clamp(source.first, 1) - 1;
+  const stride = clamp(source.stride, 1);
+  const end = Math.max(start, clamp(source.last, file.count) - 1);
+  const count = Math.floor((end - start) / stride) + 1;
+  const low = Math.min(playback.first, count) - 1;
+  const high = Math.max(low, Math.min(playback.last || count, count) - 1);
+  const first = start + low * stride, last = start + high * stride;
+  const compact = await file.subset(first, last, stride);
+  const originalStep = Number(source.originalStep) || 1;
+  source.originalFirst = (Number(source.originalFirst) || 1) + first * originalStep;
+  source.originalStep = stride * originalStep;
+  source.first = source.stride = 1;
+  source.last = high - low + 1;
+  el.moleculePlayback = { ...playback, first: 1, last: source.last,
+    startFrame: Math.max(1, Math.min(source.last, playback.startFrame - low)) };
+  return compact;
+}
+
 async function processStateAssets(originalState) {
   const newState = JSON.parse(JSON.stringify(originalState));
   const assets = {};
@@ -1529,14 +1552,22 @@ async function processStateAssets(originalState) {
     for (const el of slide.elements) {
       // A molecule's binary trajectory goes into the file itself: the exported page cannot reach the app.
       const trajectoryUrl = el.type === "molecule" ? String(el.moleculeTrajectory?.url || "") : "";
-      if (trajectoryUrl && !trajectoryUrl.startsWith("data:")) {
+      if (trajectoryUrl && (!trajectoryUrl.startsWith("data:") || el.moleculePlayback?.compactExport)) {
         try {
-          const response = await fetch(new URL(trajectoryUrl, window.location.href).toString());
-          if (!response.ok) throw new Error();
-          const blob = await response.blob();
+          let blob;
+          if (trajectoryUrl.startsWith("data:")) {
+            const bytes = atob(_dataUrlPayload(trajectoryUrl).base64);
+            blob = new Blob([Uint8Array.from(bytes, ch => ch.charCodeAt(0))]);
+          } else {
+            const response = await fetch(new URL(trajectoryUrl, window.location.href).toString());
+            if (!response.ok) throw new Error();
+            blob = await response.blob();
+          }
+          if (el.moleculePlayback?.compactExport) blob = await compactMoleculeTrajectory(el, blob);
           if (!blob.size || blob.type.startsWith("text/html")) throw new Error();
           el.moleculeTrajectory = { ...el.moleculeTrajectory, url: `data:application/octet-stream;base64,${await toBase64(blob)}` };
-        } catch {
+        } catch (error) {
+          if (el.moleculePlayback?.compactExport) throw new Error("Could not compact the trajectory. " + error.message + " Try exporting all frames.");
           throw new Error(`Could not include ${el.moleculeTrajectory.name || "the trajectory"} on slide ${newState.slides.indexOf(slide) + 1}. Reconnect or replace the file and try again.`);
         }
       }
@@ -2584,6 +2615,8 @@ ${typeof normalizeMoleculePlayback === "function" ? normalizeMoleculePlayback.to
 ${typeof _escapeMoleculeHtml === "function" ? _escapeMoleculeHtml.toString() : ""}
 ${typeof _serializeMoleculePayload === "function" ? _serializeMoleculePayload.toString() : ""}
 ${indexMoleculeTrajectory.toString()}
+${moleculeBondUnwrapper.toString()}
+${installMoleculeTimeline.toString()}
 ${normalizeMoleculeNotes.toString()}
 ${installMoleculeTools.toString()}
 ${installMoleculeSync.toString()}

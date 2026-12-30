@@ -161,6 +161,43 @@ function createFixture(directory) {
             const update = playback => host.evaluate((node, settings) => node.contentWindow.postMessage({
                 type: "pptmaker:molecule:update", playback: normalizeMoleculePlayback(settings),
             }, "*"), playback);
+            const compact = await page.evaluate(async () => {
+                const el = { type: "molecule", moleculeTrajectory: {
+                    url: "/media/__trajectory_test/path_protein.dcd", format: "dcd", first: 2, last: 14, stride: 2,
+                }, moleculePlayback: { first: 2, last: 5, startFrame: 3, compactExport: true } };
+                const result = await processStateAssets({ slides: [{ elements: [el] }] });
+                const copy = result.processedState.slides[0].elements[0];
+                const data = atob(copy.moleculeTrajectory.url.split(",")[1]);
+                const file = await indexMoleculeTrajectory(new Blob([Uint8Array.from(data, c => c.charCodeAt(0))]), "dcd");
+                return [el.moleculeTrajectory.first, file.count, copy.moleculeTrajectory.originalFirst,
+                    copy.moleculeTrajectory.originalStep, copy.moleculePlayback.startFrame, (await file.read(3))[1]];
+            });
+            assert.deepEqual(compact.slice(0,5), [2,4,4,2,2]);
+            assert(Math.abs(compact[5] - Math.sin(9 / 5)) < 1e-4);
+            const repaired = await page.evaluate(() => {
+                const unwrap = moleculeBondUnwrapper({ atomCount: 4, bondStore: {
+                    count: 2, atomIndex1: [1,0], atomIndex2: [2,1],
+                } });
+                const xyz = [11,9,0, 9,0,0, 0,1,0, 6,3,0];
+                unwrap(xyz, [10,0,0, 2,10,0, 0,0,10]);
+                return xyz;
+            });
+            assert.deepEqual(repaired, [11,9,0, 11,10,0, 12,11,0, 6,3,0], "Triclinic bond repair changed a separate fragment");
+            await update({ fps: 1, smooth: true, startFrame: 10 });
+            await viewer.waitForFunction(() => document.getElementById("traj-speed").value === "1");
+            await click("Play or pause trajectory");
+            await viewer.waitForFunction(() => {
+                const t = sfMoleculeViewer.trajectory();
+                return Math.abs(sfMoleculeViewer.component().structure.atomStore.y[0] - t.frameCache[t.currentFrame][1]) > 0.001;
+            });
+            await click("Play or pause trajectory");
+            await settled(9);
+            await update({ fps: 60, startFrame: 10, fitSelection: "chain A and resid 1-3", align: true });
+            await viewer.waitForFunction(() => sfMoleculeViewer.trajectory().selectionIndices.length === 3);
+            assert.equal(await viewer.locator("#traj-speed-label").textContent(), "60 FPS");
+            await viewer.selectOption("#traj-metric", "rmsd");
+            await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("peak"));
+            await viewer.selectOption("#traj-metric", "");
             await update({ fps: 15, startFrame: 7, reverse: true, first: 4, last: 7, mode: "once", sync: true });
             await settled(6);
             await click("Play or pause trajectory"); await settled(3);
@@ -183,12 +220,18 @@ function createFixture(directory) {
             await other.locator("#traj-play").waitFor();
             await click("Last frame"); await settled(6);
             await other.waitForFunction(() => sfMoleculeViewer.trajectory().currentFrame === 6, null, { timeout: 5000 });
+            assert.equal(await other.locator("#traj-source").textContent(), "File 14");
             const y = await other.evaluate(() => sfMoleculeViewer.component().structure.atomStore.y[0]);
             assert(Math.abs(y - Math.sin(13 / 5)) < 1e-4, "Stride did not select the expected source frame");
             await second.evaluate(node => { node._moleculeDataBridgeCleanup(); node.remove(); });
             await update({ autoplay: true, fps: 12, startFrame: 10, advance: true });
             await settled(9);
             await click("Inspect");
+            await viewer.locator("#mol-search").evaluate(input => {
+                input.value = "A ALA3";
+                input.dispatchEvent(new Event("input"));
+            });
+            assert.equal(await viewer.locator("#mol-residues option").count(), 2);
             await viewer.locator("#inspect-name").fill("View ten");
             await click("Save view");
             const pick = async index => {
@@ -203,9 +246,18 @@ function createFixture(directory) {
             await pick(2);
             await viewer.locator("#inspect-result").filter({ hasText: "ALA3" }).waitFor({ timeout: 3000 });
             await click("Add label");
+            await pick(1); await click("Add label");
             await viewer.locator("#inspect-mode").selectOption("distance");
             await pick(2); await pick(3);
             await viewer.locator("#inspect-result").filter({ hasText: "Å" }).waitFor({ timeout: 3000 });
+            const distance = await viewer.locator("#inspect-result").textContent();
+            await click("First frame"); await settled(0);
+            assert.notEqual(await viewer.locator("#inspect-result").textContent(), distance, "Inspector kept a stale distance");
+            await viewer.selectOption("#traj-metric", "distance");
+            await viewer.waitForFunction(() => document.getElementById("traj-stat").textContent.includes("First distance"));
+            await viewer.selectOption("#traj-metric", "");
+            await viewer.locator("#traj-number").fill("10");
+            await viewer.locator("#traj-number").press("Enter"); await settled(9);
             await viewer.locator("#inspect-mode").selectOption("angle");
             await pick(1); await pick(2); await pick(3);
             await viewer.locator("#inspect-result").filter({ hasText: "°" }).waitFor({ timeout: 3000 });
@@ -376,6 +428,7 @@ function createFixture(directory) {
                 const data = {
                     ...createMoleculeElementData({ sourceUrl: "/media/__trajectory_test/protein.pdb" }),
                     moleculeTrajectory: { url: "/media/__trajectory_test/small.xtc", format: "xtc" },
+                    moleculePlayback: { sync: true, syncTime: true },
                 };
                 node._moleculeDataBridgeCleanup?.();
                 attachMoleculeDataBridge(node, data);
@@ -389,6 +442,19 @@ function createFixture(directory) {
                 return [store.x[3], store.y[3], store.z[3]].map(v => Number(v.toFixed(2)));
             });
             assert.deepEqual(last, [11.4, 2, 1.5], "Short XTC lost coordinates or used incorrect units");
+            // Relative progress points at the first frame, but 7.4 ps is closest to the second.
+            await host.evaluate(node => node.contentWindow.postMessage({
+                type: "pptmaker:molecule:follow", manual: true, progress: 0, time: 7.4,
+            }, "*"));
+            await viewer.locator("#traj-time").filter({ hasText: "7.5 ps" }).waitFor();
+            const graph = await viewer.locator("#traj-plot").boundingBox();
+            await page.mouse.move(graph.x + graph.width / 2, graph.y + 3);
+            await page.mouse.down();
+            await page.mouse.move(graph.x + graph.width - 1, graph.y + 3);
+            await page.mouse.up();
+            assert.equal(await viewer.locator("#traj-number").getAttribute("min"), "2");
+            await viewer.locator("#traj-all").click();
+            assert.equal(await viewer.locator("#traj-number").getAttribute("min"), "1");
             // A frame that is cut off or has other atoms must not hide the good frames before it.
             const line = (serial, chain, x, z) => `ATOM  ${String(serial).padStart(5)}  CA  GLY ${chain}${String(serial).padStart(4)}    ${[x, 0, z].map(v => v.toFixed(3).padStart(8)).join("")}  1.00  0.00           C`;
             const model = (number, chain, atoms) => [`MODEL     ${String(number).padStart(4)}`, ...Array.from({ length: atoms }, (_, i) => line(i + 1, chain, i * 3.8, number)), "ENDMDL"].join("\n") + "\n";

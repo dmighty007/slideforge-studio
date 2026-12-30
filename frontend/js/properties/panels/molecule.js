@@ -56,16 +56,35 @@ function buildMoleculePanel(panel, data) {
                                 ${[["loop", "Loop"], ["once", "Once"], ["ping-pong", "Ping-pong"]].map(([value, label]) => `<option value="${value}" ${playback.mode === value ? "selected" : ""}>${label}</option>`).join("")}
                             </select>
                         </label>
-                        <label>Speed (FPS)<input id="prop-molecule-fps" type="number" min="1" max="30" step="1" value="${playback.fps}"></label>
+                        <label>Speed (FPS)<input id="prop-molecule-fps" type="number" min="1" max="60" step="1" value="${playback.fps}"></label>
                         <label>Starting frame<input id="prop-molecule-start-frame" type="number" min="1" step="1" value="${playback.startFrame}"></label>
                         <button type="button" id="prop-molecule-use-frame" title="Pause and save the displayed frame as the starting frame">Use current</button>
                         <label>Range start<input id="prop-molecule-first" type="number" min="1" step="1" value="${playback.first}"></label>
                         <label>Range end<input id="prop-molecule-last" type="number" min="1" step="1" placeholder="Last" value="${playback.last || ""}"></label>
                     </div>
-                    ${[["reverse", "Play backwards"], ["align", "Align non-hydrogen atoms"], ["sync", "Sync with viewers on this slide"], ["showTime", "Show simulation time"]].map(([key, text]) =>
+                    ${[["reverse", "Play backwards"], ["smooth", "Interpolate motion between frames"], ["correctPbc", "Repair bonds across periodic cells"], ["align", "Align to the loaded structure"], ["sync", "Sync with viewers on this slide"], ["syncTime", "Sync by time when available"], ["showTime", "Show simulation time"]].map(([key, text]) =>
                       `<label><input id="prop-molecule-${key}" type="checkbox" ${playback[key] ? "checked" : ""}> ${text}</label>`).join("")}
+                    <label for="prop-molecule-fitSelection">Alignment atoms</label>
+                    <input class="w-full text-xs" id="prop-molecule-fitSelection" list="mol-fit-options" maxlength="250" value="${escapeHtml(playback.fitSelection)}" placeholder="e.g. chain A and resid 1-50">
+                    <datalist id="mol-fit-options"><option value="not hydrogen">Heavy atoms</option><option value="backbone">Backbone</option><option value="protein and .CA">Cα</option></datalist>
+                    <p class="mol-info">Drag across the timeline to set the range. Click All to reset it.</p>
                     <p class="mol-info">After clicking the molecule, use Space to play, comma and period to step, and R to reverse.</p>
                 </div>
+                <div class="mol-playback-grid mb-2">
+                  ${[["quality","Lighting",[["auto","Standard"],["publication","Publication"],["studio","Contact shading"]]],
+                     ["isolate","Show",[["","All layers"],["protein","Protein"],["ligand","Ligand"],["site","Binding site · 5 Å"],["water","Solvent"]]]].map(([id,label,values]) =>
+                    `<label class="text-[11px]">${label}<select class="w-full text-xs" id="prop-molecule-${id}">${values.map(([key,title]) =>
+                       `<option value="${key}" ${playback[id] === key ? "selected" : ""}>${title}</option>`).join("")}</select></label>`).join("")}
+                </div>
+                <details class="mol-options">
+                    <summary>Export molecule</summary>
+                    <div class="flex gap-2">
+                      ${["png","mp4","gif"].map(key => `<button class="rounded border px-2 py-1 text-xs" data-mol-export="${key}">${key === "png" ? "PNG · 4×" : key.toUpperCase()}</button>`).join("")}
+                    </div>
+                    <p class="mol-info">PNG has a transparent background. Movies use the selected frames and speed, up to 600 frames.</p>
+                    <label><input id="prop-molecule-moviePptx" type="checkbox" ${playback.moviePptx ? "checked" : ""}> Embed MP4 in PowerPoint</label>
+                    <label ${data.moleculeTrajectory?.url ? "" : "hidden"}><input id="prop-molecule-compactExport" type="checkbox" ${playback.compactExport ? "checked" : ""}> Web ZIP with selected binary frames only</label>
+                </details>
                 <details class="mol-options">
                     <summary>Saved views and presenting</summary>
                     <p class="mol-info">Choose Inspect on the molecule, enter a name and save the current frame and camera together.</p>
@@ -96,6 +115,7 @@ function buildMoleculePanel(panel, data) {
                     <label class="flex flex-col gap-1 text-[11px] text-slate-500">
                         Color
                         <select id="prop-molecule-color" class="w-full text-xs">
+                            <option value="accessible" ${data.moleculeDefaultColor === "accessible" ? "selected" : ""}>Chain · colorblind safe</option>
                             <option value="spectrum" ${data.moleculeDefaultColor === "spectrum" ? "selected" : ""}>Spectrum</option>
                             <option value="default" ${data.moleculeDefaultColor === "default" ? "selected" : ""}>Element</option>
                             <option value="chain" ${data.moleculeDefaultColor === "chain" ? "selected" : ""}>Chain</option>
@@ -138,6 +158,7 @@ function buildMoleculePanel(panel, data) {
                             <option value="hidden">Hidden</option>
                         </select>
                         <select id="prop-molecule-layer-color" aria-label="Layer colour" class="w-full text-xs">
+                            <option value="accessible">Chain · colorblind safe</option>
                             <option value="spectrum">Spectrum</option>
                             <option value="default">Element</option>
                             <option value="chain">Chain</option>
@@ -175,7 +196,7 @@ function buildMoleculePanel(panel, data) {
                         ${
                           moleculeLayers.length
                             ? moleculeLayers
-                                .map((layer) => {
+                                .map((layer, index) => {
                                   const layerLabel =
                                     typeof escapeHtml === "function"
                                       ? escapeHtml(layer.label || "Layer")
@@ -187,6 +208,9 @@ function buildMoleculePanel(panel, data) {
                             <div class="molecule-layer-row flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
                                 <span class="w-2 h-2 rounded-full shrink-0" style="background:${layer.kind === "hidden" ? "#94a3b8" : layer.colorScheme === "custom" ? layer.customColor : "var(--editor-accent, #6366f1)"}"></span>
                                 <span class="min-w-0 flex-1 truncate text-[11px] text-slate-700" title="${layerTitle}">${layerLabel}</span>
+                                <button data-mol-layer="${index}" data-action="toggle" class="text-[11px]" aria-pressed="${layer.visible}" title="Toggle layer">${layer.visible ? "On" : "Off"}</button>
+                                <button data-mol-layer="${index}" data-action="up" aria-label="Move layer up" ${index ? "" : "disabled"}>↑</button>
+                                <button data-mol-layer="${index}" data-action="down" aria-label="Move layer down" ${index + 1 < moleculeLayers.length ? "" : "disabled"}>↓</button>
                                 <button class="prop-molecule-edit-layer text-[11px] font-semibold text-slate-600 hover:text-primary" data-layer-id="${escapeHtml(String(layer.id))}">Edit</button>
                                 <button class="prop-molecule-remove-layer text-[13px] text-red-500 hover:text-red-600" title="Remove this layer" aria-label="Remove this layer" data-layer-id="${escapeHtml(String(layer.id))}">×</button>
                             </div>
@@ -220,6 +244,7 @@ function syncMoleculePanelInfo(elementId) {
   document.getElementById("prop-molecule-import-range").hidden = !!attach && frames > 1;
   document.getElementById("prop-molecule-playback").hidden = frames <= 1;
   const start = document.getElementById("prop-molecule-start-frame");
+  for (const field of document.querySelectorAll('[data-mol-export]:not([data-mol-export="png"]), #prop-molecule-moviePptx')) field.disabled = frames <= 1;
   if (frames > 1) {
     start.max = String(frames);
     start.value = String(Math.min(frames, Number(start.value)));
@@ -269,7 +294,11 @@ function bindMoleculePanel(data, onCommit) {
     }
     syncMoleculeElementNode(dom, merged, state.slides[currentSlideIndex]);
   };
-  const flags = ["reverse", "align", "sync", "showTime", "advance", "autoHide"];
+  document.querySelectorAll("[data-mol-export]").forEach(button => {
+    button.onclick = () => exportMoleculeMedia(data, button.dataset.molExport);
+  });
+  const options = ["fitSelection", "quality", "isolate"];
+  const flags = ["smooth", "correctPbc", "syncTime", "compactExport", "moviePptx", "reverse", "align", "sync", "showTime", "advance", "autoHide"];
   const commitPlayback = event => onCommit(() => {
     const fps = document.getElementById("prop-molecule-fps");
     const start = document.getElementById("prop-molecule-start-frame");
@@ -286,6 +315,7 @@ function bindMoleculePanel(data, onCommit) {
       fps: fps.value || 10,
       startFrame: Math.max(low, Math.min(Number(start.value), high)),
       first: low, last: last.value ? high : 0,
+      ...Object.fromEntries(options.map(key => [key, document.getElementById("prop-molecule-" + key).value])),
       ...Object.fromEntries(flags.map(key => [key, document.getElementById("prop-molecule-" + key).checked])),
     });
     first.value = String(playback.first);
@@ -297,7 +327,7 @@ function bindMoleculePanel(data, onCommit) {
     refreshMoleculeDom({ moleculePlayback: playback });
     schedulePresentationAutosave?.(150);
   });
-  for (const id of ["autoplay", "mode", "fps", "start-frame", "first", "last", ...flags].map(key => "prop-molecule-" + key)) {
+  for (const id of ["autoplay", "mode", "fps", "start-frame", "first", "last", ...options, ...flags].map(key => "prop-molecule-" + key)) {
     const field = document.getElementById(id);
     if (field) field.onchange = commitPlayback;
   }
@@ -407,6 +437,7 @@ function bindMoleculePanel(data, onCommit) {
           "default",
           "chain",
           "amino",
+          "accessible",
           "ssJmol",
           "spectrum",
         ].includes(e.target.value)
@@ -581,6 +612,20 @@ function bindMoleculePanel(data, onCommit) {
   }
   if (cancelLayerEditBtn) cancelLayerEditBtn.onclick = resetLayerForm;
 
+  document.querySelectorAll("[data-mol-layer]").forEach(button => {
+    button.onclick = () => onCommit(() => {
+      const layers = normalizedLayers(), i = Number(button.dataset.molLayer);
+      if (button.dataset.action === "toggle") layers[i].visible = !layers[i].visible;
+      else {
+        const j = i + (button.dataset.action === "up" ? -1 : 1);
+        [layers[i], layers[j]] = [layers[j], layers[i]];
+      }
+      data.moleculeRepresentationLayers = layers;
+      updateElementState(data.id, { moleculeRepresentationLayers: layers });
+      refreshMoleculeDom({ moleculeRepresentationLayers: layers });
+      buildPropertiesPanel();
+    });
+  });
   const addLayerBtn = document.getElementById("prop-molecule-add-layer");
   if (addLayerBtn) {
     addLayerBtn.onclick = () => {
@@ -622,7 +667,7 @@ function bindMoleculePanel(data, onCommit) {
         const existingLayers = normalizedLayers();
         const nextLayers = editingId
           ? existingLayers.map((item) =>
-              String(item.id) === String(editingId) ? layer : item,
+              String(item.id) === String(editingId) ? { ...layer, visible: item.visible } : item,
             )
           : [...existingLayers, layer].slice(0, 12);
         data.moleculeRepresentationLayers = nextLayers;
