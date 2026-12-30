@@ -1,9 +1,7 @@
 (() => {
-    const { register, check, backbone, trace, num, clamp, fmt, palette } = ScientificPlots;
+    const { register, check, backbone, peptideBond, trace, num, clamp, fmt, palette } = ScientificPlots;
     const subtract = (a,b) => a.map((v,i) => v-b[i]);
     const dot = (a,b) => a.reduce((s,v,i) => s+v*b[i],0);
-    const linked = (a,b) => a && b && a.segment === b.segment && a.C && b.N &&
-        Math.hypot(...subtract(a.C,b.N)) <= 2;
 
     // Signed angle between the projections of BA and CD normal to BC.
     function torsion(a,b,c,d) {
@@ -21,7 +19,7 @@
         const rows = ["Phi,Psi,Residue"];
         residues.forEach((r,i) => {
             const prev = residues[i-1], next = residues[i+1];
-            if (!r.CA || !linked(prev,r) || !linked(r,next)) return;
+            if (!r.CA || !peptideBond(prev,r) || !peptideBond(r,next)) return;
             const phi = torsion(prev.C,r.N,r.CA,r.C);
             const psi = torsion(r.N,r.CA,r.C,next.N);
             if (Number.isFinite(phi) && Number.isFinite(psi)) rows.push([phi.toFixed(3),psi.toFixed(3),r.id].join(","));

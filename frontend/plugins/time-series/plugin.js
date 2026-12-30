@@ -4,30 +4,62 @@
     const colours = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9"];
     const fmt = n => String(Number(n.toPrecision(12)));
     const number = v => v == null || v === "" ? NaN : Number(v.replace(",", "."));
+    const maxRows = 20001;
+
+    // Every n-th sample of a trace that is too long to keep in the deck, with the axis labels, legends and column
+    // names. The first line records it, so the count stays with the table.
+    function thin(text, limit) {
+        const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        if (lines.includes("&")) throw new Error("Use a single XVG dataset with one column per run.");
+        const head = lines.filter(line => /^@\s*(s[0-5]\s+legend|[xy]axis\s+label)\s/i.test(line) || ScientificPlots.plumedFields(line));
+        if (head.length > 9) head.length = 9;
+        const body = lines.filter(line => !/^[@#]/.test(line));
+        if (!body.length) throw new Error("Add a time column and at least one trace.");
+        const spaced = !/[,;\t]/.test(body[0]);
+        if (!Number.isFinite(number(body[0].split(spaced ? /\s+/ : /[,;\t]/)[0]))) head.push(body.shift());
+        // XVG columns are padded: "   100.0000000    0.2000000" is "100 0.2".
+        const short = spaced ? body.map(line => line.split(/\s+/).map(cell => /^-?\d+\.\d*0$|^-?\d+\.$/.test(cell) ?
+            cell.replace(/\.?0*$/, "") : cell).join(" ")) : body;
+        const size = short.reduce((sum,line) => sum + line.length + 1, 0);
+        for (let step = Math.max(1, Math.floor(size/limit)); step < short.length; step++) {
+            const kept = step === 1 ? short : short.filter((_,i) => i % step === 0);
+            const note = step === 1 ? [] : [`# Every ${ordinal(step)} of ${short.length} samples`];
+            const result = [...note, ...head, ...kept].join("\n");
+            if (result.length <= limit && kept.length < maxRows) return result;
+        }
+        throw new Error("The rows of this file are too long. Keep the time and up to six value columns.");
+    }
+    const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th","st","nd","rd"][n % 10] || "th");
 
     function read(text, parse) {
         const lines = text.trim().split(/\r?\n/);
         const names = [];
-        let xTitle = "", yTitle = "";
+        let xTitle = "", yTitle = "", thinned = "", fields = null;
         const body = lines.filter(line => {
             const match = line.match(/^\s*@\s*(s[0-5]\s+legend|[xy]axis\s+label)\s+"(.*)"/i);
             if (match) {
                 const key = match[1].toLowerCase();
-                if (key[0] === "s") names[Number(key[1])] = match[2];
-                else if (key[0] === "x") xTitle = match[2];
-                else yTitle = match[2];
+                const label = ScientificPlots.grace(match[2]);
+                if (key[0] === "s") names[Number(key[1])] = label;
+                else if (key[0] === "x") xTitle = label;
+                else yTitle = label;
             }
+            fields = fields || ScientificPlots.plumedFields(line);
+            thinned = thinned || line.match(/^# (Every \d+\w\w of \d+ samples)$/)?.[1] || "";
             if (line.trim() === "&") throw new Error("Use a single XVG dataset with one column per run.");
             return line.trim() && !/^\s*[@#]/.test(line);
         });
         if (!body.length) throw new Error("Add a time column and at least one trace.");
-        const rows = /[,;\t]/.test(body[0]) ? parse(body.join("\n"), { maxRows: 20001 }) : body.map(line => line.trim().split(/\s+/));
+        const rows = /[,;\t]/.test(body[0]) ? parse(body.join("\n"), { maxRows }) : body.map(line => line.trim().split(/\s+/));
         if (!rows.length) throw new Error("Add a time column and at least one trace.");
-        const header = rows[0][0] && !Number.isFinite(number(rows[0][0])) && rows[0].slice(1).every(s => !Number.isFinite(number(s))) ? rows.shift() : null;
+        // Data rows start with a time, so a word there makes the row a header, also with names such as 300 and 310.
+        const header = /^\p{L}/u.test(rows[0][0]) && !/^(na|nan|n\/a|inf|infinity)$/i.test(rows[0][0]) ||
+            rows[0][0] && !Number.isFinite(number(rows[0][0])) && rows[0].slice(1).every(s => !Number.isFinite(number(s))) ? rows.shift() : null;
+        if (!rows.length) throw new Error("Add at least two time points.");
         const count = (header || rows[0]).length - 1;
         if (count < 1 || count > colours.length) throw new Error("Use time followed by one to six value columns.");
         if (rows.length < 2) throw new Error("Add at least two time points.");
-        const traces = Array.from({ length: count }, (_, j) => ({ name: header?.[j+1] || names[j] || "Trace " + (j+1), values: [] }));
+        const traces = Array.from({ length: count }, (_, j) => ({ name: header?.[j+1] || names[j] || fields?.[j+1] || "Trace " + (j+1), values: [] }));
         const times = [];
         let min = Infinity, max = -Infinity;
         rows.forEach((row, i) => {
@@ -47,7 +79,7 @@
             });
         });
         for (const trace of traces) if (trace.values.every(v => v === null)) throw new Error("No measurements for " + trace.name + ".");
-        return { times, traces, min, max, xTitle: header?.[0] || xTitle || "Time", yTitle };
+        return { times, traces, min, max, xTitle: header?.[0] || xTitle || fields?.[0] || "Time", yTitle, thinned };
     }
 
     function rolling(values, window) {
@@ -108,10 +140,10 @@
         },
         fields: [
             { key: "data", type: "table", label: "Traces", columns: ["Time", "Values (1–6 columns)"], rows: 7,
-                hint: "Paste CSV, spreadsheet cells or a single XVG dataset. Blank values leave gaps.", acceptXvg: true,
+                hint: "Paste CSV, spreadsheet cells, a single XVG dataset or a PLUMED COLVAR file. Blank values leave gaps. A loaded file over 60 KB is reduced to every n-th sample.", acceptXvg: true, thin,
                 summarize(_rows, text) {
-                    const { times, traces } = read(text, SlideForgePlugins.parseTable);
-                    return times.length + " samples · " + traces.length + (traces.length === 1 ? " trace" : " traces");
+                    const { times, traces, thinned } = read(text, SlideForgePlugins.parseTable);
+                    return times.length + " samples · " + traces.length + (traces.length === 1 ? " trace" : " traces") + (thinned ? " · " + thinned.toLowerCase() : "");
                 } },
             { key: "xLabel", type: "text", label: "Time axis", placeholder: "From header" },
             { key: "yLabel", type: "text", label: "Value axis", placeholder: "e.g. RMSD (nm)" },

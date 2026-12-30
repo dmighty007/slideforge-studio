@@ -4,7 +4,7 @@ const ScientificPlots = (() => {
     const palette = ["#0072b2", "#d55e00", "#009e73", "#aa4499", "#e69f00", "#56b4e9", "#997700", "#64748b"];
     const missing = cell => /^(?:NA|N\/A|NaN)?$/i.test(String(cell ?? "").trim());
     const num = cell => {
-        const s = String(cell ?? "").trim().replace(",", ".");
+        const s = String(cell ?? "").trim().replace(",", ".").replace("−", "-");
         const n = Number(s);
         return s && Math.abs(n) <= 1e100 && (n === 0 || Math.abs(n) >= 1e-100) ? n : NaN;
     };
@@ -23,39 +23,86 @@ const ScientificPlots = (() => {
         return rows;
     }
 
-    // Accept one whitespace-delimited XVG dataset as well as ordinary spreadsheet text.
+    // Grace markup in XVG labels: \S super, \s sub, \N normal, \x or \f{Symbol} Greek, \cE\C for Å.
+    // Letters without a Unicode super- or subscript are written as ^X or _X.
+    const greek = Object.fromEntries([..."abcdefghiklmnopqrstuwxyzABCDEFGHIKLMNOPQRSTUWXYZ"].map((c,i) =>
+        [c, [..."αβχδεφγηικλμνοπθρστυωξψζΑΒΧΔΕΦΓΗΙΚΛΜΝΟΠΘΡΣΤΥΩΞΨΖ"][i]]));
+    const scripts = {
+        S:[..."0123456789+-=()abcdefghijklmnoprstuvwxyz"].map((c,i) => [c,[..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ"][i]]),
+        s:[..."0123456789+-=()aehijklmnoprstuvx"].map((c,i) => [c,[..."₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"][i]]),
+    };
+    scripts.S = new Map(scripts.S);
+    scripts.s = new Map(scripts.s);
+    function grace(label) {
+        if (!label.includes("\\")) return label;
+        const runs = [{script:"", text:""}];
+        let symbol = false, upper = false;
+        for (const [token,code,font,char] of label.matchAll(/\\(?:([fhvzZRTrtl])\{([^}]*)\}|(.))|[^\\]+/gs)) {
+            const run = runs.at(-1);
+            if (code === "f") symbol = /symbol/i.test(font);
+            else if (code) continue;
+            else if (char === "x") symbol = true;
+            else if (char === "c" || char === "C") upper = char === "c";
+            else if (char === "S" || char === "s") runs.push({script:char, text:""});
+            else if (char === "N" || char === "B") {
+                runs.push({script:"", text:""});
+                if (char === "B") symbol = false;
+            } else if (char === "\\") run.text += "\\";
+            else if (char === undefined) run.text += [...token].map(c => upper ? String.fromCharCode(c.charCodeAt(0) | 128) :
+                symbol ? greek[c] || c : c).join("");
+        }
+        return runs.map(({script,text}) => {
+            if (!script || !text) return text;
+            const map = scripts[script];
+            return [...text].every(c => map.has(c)) ? [...text].map(c => map.get(c)).join("") : (script === "S" ? "^" : "_")+text;
+        }).join("");
+    }
+
+    // Column names of a PLUMED file, from its "#! FIELDS time phi psi" line.
+    function plumedFields(line) {
+        const match = line.match(/^\s*#!\s*FIELDS\s+(.*\S)/);
+        return match ? match[1].split(/\s+/) : null;
+    }
+
+    // Accept one whitespace-delimited XVG or PLUMED dataset as well as ordinary spreadsheet text.
     function trace(text, ctx, columns) {
         const labels = {};
+        let fields = null;
         const lines = String(text).split(/\r?\n/).map(s => s.trim()).filter(s => {
             const match = s.match(/^@\s*([xy])axis\s+label\s+"(.*)"/i);
-            if (match) labels[match[1].toLowerCase()] = match[2];
+            if (match) labels[match[1].toLowerCase()] = grace(match[2]);
+            fields = fields || plumedFields(s);
             check(s !== "&", "Load a single XVG dataset at a time.");
             return s && !/^[@#]/.test(s);
         });
         check(lines.length > 0, "Add data to draw the plot.");
         const rows = /[,;\t]/.test(lines[0]) ? table(lines.join("\n"), ctx, 10001, columns) : lines.map(s => s.split(/\s+/));
         check(rows.length <= 10001 && rows.every(row => row.length <= columns), "Check the number of rows and columns.");
-        return { rows, labels };
+        return { rows, labels, fields };
     }
 
-    // Fixed-width PDB ATOM records. Keep chain breaks, insertion codes and
-    // the first model. Prefer the shared conformer, then A, then the first seen.
+    // Fixed-width PDB records. Keep chain breaks, insertion codes and the first model.
+    // Prefer the shared conformer, then A, then the first seen.
     function backbone(source) {
-        const residues = [];
+        const residues = [], modified = new Set();
         let current, segment = 0;
         for (const line of source.split(/\r?\n/)) {
             if (/^ENDMDL|^END\s*$/.test(line)) break;
             if (/^TER\b/.test(line)) { segment++; current = null; continue; }
-            if (!line.startsWith("ATOM  ")) continue;
+            if (line.startsWith("MODRES")) modified.add((line[16]?.trim() || "_")+":"+line.slice(12,15).trim()+line.slice(18,23).trim());
+            const hetero = line.startsWith("HETATM");
+            if (!hetero && !line.startsWith("ATOM  ")) continue;
             const name = line.slice(12,16).trim();
             if (!["N","CA","C"].includes(name)) continue;
-            const chain = line[21]?.trim() || "_", number = line.slice(22,27).trim();
-            const id = chain + ":" + line.slice(17,20).trim() + number;
+            const chain = line[21]?.trim() || "_", number = line.slice(22,27).trim(), type = line.slice(17,20).trim();
+            const id = chain + ":" + type + number;
             if (current?.id !== id) {
                 if (current && current.chain !== chain) segment++;
-                current = {id, chain, segment, priority:{}};
+                current = {id, chain, segment, hetero, rest:type+number, sequence:parseInt(number,10), priority:{},
+                    calcium:/^CA[L2]?$/.test(type)};
                 residues.push(current);
             }
+            if (name === "CA" && line.slice(76,78).trim().toUpperCase() === "CA") current.calcium = true;
             const rank = line[16] === " " ? 3 : line[16] === "A" ? 2 : 1;
             if (current.priority[name] >= rank) continue;
             const xyz = [30,38,46].map(offset => num(line.slice(offset, offset+8)));
@@ -63,8 +110,35 @@ const ScientificPlots = (() => {
             current[name] = xyz;
             current.priority[name] = rank;
         }
-        check(residues.length, "No backbone ATOM records found in the first PDB model.");
-        return residues;
+        // Modified residues (MSE, SEP) are HETATM records inside the chain. Ligands and ions are not bonded to it.
+        const kept = residues.filter((r,i) =>
+            !(r.calcium && !r.N && !r.C) &&
+            (!r.hetero || modified.has(r.id) || peptideBond(residues[i-1],r) || peptideBond(r,residues[i+1])));
+        check(kept.length, "No backbone atoms of a protein found in the first PDB model.");
+        // Copies of a molecule can follow each other without TER or a new chain ID. Their numbering starts again.
+        const restarts = kept.map((r,i) => i > 0 && kept[i-1].segment === r.segment &&
+            r.sequence < kept[i-1].sequence && !peptideBond(kept[i-1],r));
+        let extra = 0;
+        kept.forEach((r,i) => { r.segment += restarts[i] ? ++extra : extra; });
+        // Number the copies when their residue IDs would be the same.
+        const ids = new Set(), repeated = new Set();
+        for (const r of kept) {
+            if (ids.has(r.id)) repeated.add(r.chain);
+            ids.add(r.id);
+        }
+        const copies = new Map();
+        for (const r of kept) {
+            if (!repeated.has(r.chain)) continue;
+            if (!copies.has(r.chain)) copies.set(r.chain, []);
+            const seen = copies.get(r.chain);
+            if (!seen.includes(r.segment)) seen.push(r.segment);
+            r.id = (r.chain === "_" ? "" : r.chain) + (seen.indexOf(r.segment)+1) + ":" + r.rest;
+        }
+        return kept;
+    }
+
+    function peptideBond(a, b) {
+        return Boolean(a?.C && b?.N && a.segment === b.segment && Math.hypot(...a.C.map((v,i) => v-b.N[i])) <= 2);
     }
 
     function axis(min, max, count, ctx) {
@@ -285,5 +359,5 @@ const ScientificPlots = (() => {
             },
         });
     }
-    return { register, palette, check, missing, num, fmt, colour, clamp, table, trace, backbone, axis, matrix };
+    return { register, palette, check, missing, num, fmt, colour, clamp, table, trace, grace, plumedFields, backbone, peptideBond, axis, matrix };
 })();

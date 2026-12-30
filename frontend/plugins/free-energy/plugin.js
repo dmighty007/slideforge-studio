@@ -1,5 +1,5 @@
 (() => {
-    const { register, trace, num, fmt, check, colour, axis } = ScientificPlots;
+    const { register, trace, num, fmt, check, colour, axis, missing } = ScientificPlots;
     register({
         id: "free-energy", name: "Free Energy Profile", icon: "fa-solid fa-chart-line",
         description: "Plot a one-dimensional energy profile with optional uncertainty, reference and units.",
@@ -11,7 +11,7 @@
         },
         fields:[
             {key:"data", label:"Sampled profile", type:"table", columns:["Coordinate","Energy","± error"],rows:7,acceptXvg:true,
-                hint:"CSV or a single XY or XY-error XVG dataset. Use a strictly increasing coordinate and consistent energy units."},
+                hint:"CSV, an XY or XY-error XVG dataset or a one-dimensional PLUMED fes.dat. Use a strictly increasing coordinate and consistent energy units. An energy of inf marks an unsampled bin."},
             {key:"zero",label:"Energy reference",type:"select",options:[{value:"min",label:"Minimum at zero"},{value:"first",label:"First point at zero"},{value:"raw",label:"Keep input values"}]},
             {key:"xLabel",label:"Coordinate axis",type:"text",placeholder:"From file"},
             {key:"yLabel",label:"Energy axis",type:"text",placeholder:"From file"},
@@ -24,22 +24,41 @@
                 xLabel:String(d.xLabel || "").trim(), yLabel:String(d.yLabel || "").trim(), colour:colour(d.colour,"#0072b2")};
         },
     }, (data,ctx,g) => {
-        const {rows,labels} = trace(data.data,ctx,3);
+        const {rows,labels,fields} = trace(data.data,ctx,12);
+        // The third column of a PLUMED file is the derivative. It holds errors only when its name says so.
+        const width = Math.max(...rows.map(row => row.length));
+        let errorColumn = 2;
+        if (fields) {
+            const energy = fields.findIndex(name => /free$|^ff|^(fes|pmf)$/i.test(name));
+            check(energy < 0 ? width <= 3 : energy === 1, "Use a one-dimensional profile with the free energy in the second column.");
+            errorColumn = fields.findIndex((name,i) => i > 1 && /err|sigma|std|uncert/i.test(name));
+        } else check(width <= 3, "Use a coordinate, an energy and an optional error in each row.");
         const header = rows[0][0] && rows[0][1] && !Number.isFinite(num(rows[0][0])) && !Number.isFinite(num(rows[0][1])) ? rows.shift() : null;
         check(rows.length >= 2 && rows.length <= 4000, "Use 2–4,000 samples in coordinate order.");
-        const hasErrors = rows.some(row => row[2]);
-        const points = rows.map(([a,b,c],i) => {
-            const coord = num(a), energy = num(b), error = hasErrors ? num(c) : 0;
-            check(Number.isFinite(coord) && Number.isFinite(energy) && (!i || coord > num(rows[i-1][0])),
+        const hasErrors = errorColumn > 0 && rows.some(row => row[errorColumn]);
+        // Runs of sampled bins. The curve is not drawn across bins without an energy.
+        const runs = [[]];
+        rows.forEach((row,i) => {
+            const coord = num(row[0]), energy = num(row[1]);
+            const unsampled = row[1] && (missing(row[1]) || /^\+?inf(inity)?$/i.test(row[1]));
+            check(Number.isFinite(coord) && (unsampled || Number.isFinite(energy)) && (!i || coord > num(rows[i-1][0])),
                 "Sample " + (i+1) + " needs an increasing coordinate and a numeric energy.");
+            if (unsampled) {
+                if (runs.at(-1).length) runs.push([]);
+                return;
+            }
+            const error = hasErrors ? num(row[errorColumn]) : 0;
             check(error >= 0, "Supply a nonnegative error for every sample, or omit the error column.");
-            return {coord,energy,error};
+            runs.at(-1).push({coord,energy,error});
         });
+        if (!runs.at(-1).length) runs.pop();
+        const points = runs.flat();
+        check(points.length >= 2, "Use at least two bins with an energy.");
         const min = Math.min(...points.map(p => p.energy));
         const reference = data.zero === "min" ? min : data.zero === "first" ? points[0].energy : 0;
         const band = data.band && hasErrors;
         const bounds = points.flatMap(p => [p.energy-reference-(band ? p.error : 0),p.energy-reference+(band ? p.error : 0)]);
-        const xlabel = data.xLabel || header?.[0] || labels.x || "Coordinate";
+        const xlabel = data.xLabel || header?.[0] || labels.x || fields?.[0] || "Coordinate";
         const ylabel = data.yLabel || header?.[1] || labels.y || "Free energy";
         const key = {min:"Minimum at zero",first:"First point at zero",raw:"Input energies"}[data.zero];
         const top = g.legend([[key + (band ? " · ± supplied error" : ""), data.colour]]);
@@ -47,8 +66,8 @@
             axis(Math.min(...bounds),Math.max(...bounds),5,ctx),xlabel,ylabel,top);
         const path = (samples, sign) => samples.map(p =>
             x(p.coord).toFixed(2)+" "+y(p.energy-reference+sign*p.error).toFixed(2)).join("L");
-        if (band) g.parts.push(`<path d="M${path(points,1)}L${path(points.slice().reverse(),-1)}Z" fill="${data.colour}" opacity=".18"/>`);
-        g.path("M"+path(points,0),data.colour,'stroke-width="2.8" stroke-linejoin="round"');
+        if (band) for (const run of runs) g.parts.push(`<path d="M${path(run,1)}L${path(run.slice().reverse(),-1)}Z" fill="${data.colour}" opacity=".18"/>`);
+        g.path(runs.map(run => "M"+path(run,0)).join(""),data.colour,'stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"');
         for (const p of points) {
             const value = p.energy-reference, px = x(p.coord), py = y(value);
             const detail = xlabel+"  "+fmt(p.coord)+"\n"+ylabel+"  "+fmt(value)+(hasErrors ? " ± "+fmt(p.error) : "")+

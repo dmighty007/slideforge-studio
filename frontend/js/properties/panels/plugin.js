@@ -27,7 +27,7 @@ function _pluginFieldInput(field, value, { example = false } = {}) {
           <button type="button" id="${id}-expand" class="plugin-table-load" title="Edit the data in a larger box"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Expand</button>
           <button type="button" id="${id}-load" class="plugin-table-load" title="Load ${formats.join(', ')} from a file"><i class="fa-solid fa-file-csv"></i> Load ${field.acceptXvg || pdb ? 'file' : 'CSV'}…</button>
         </span>
-        <input type="file" id="${id}-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain${field.acceptXvg ? ',.xvg' : ''}${pdb ? ',.pdb,.ent' : ''}" hidden>
+        <input type="file" id="${id}-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain${field.acceptXvg ? ',.xvg,.dat' : ''}${pdb ? ',.pdb,.ent' : ''}" hidden>
       </div>`;
   }
   if (field.type === "number") {
@@ -311,11 +311,13 @@ function bindPluginPanel(data) {
           if (!chosen) return;
           try {
             const pdb = typeof field.fromPdb === "function" && /\.(pdb|ent)$/i.test(chosen.name);
-            if (chosen.size > (pdb ? 8 * 1024 * 1024 : SF_PLUGIN_TABLE_FILE_LIMIT))
-              throw new Error(pdb ? "Choose a PDB file up to 8 MiB." : "That file is larger than 60 KB");
+            const thin = !pdb && typeof field.thin === "function";
+            if (chosen.size > (pdb || thin ? 8 * 1024 * 1024 : SF_PLUGIN_TABLE_FILE_LIMIT))
+              throw new Error(pdb ? "Choose a PDB file up to 8 MiB." : thin ? "Choose a file up to 8 MiB." : "That file is larger than 60 KB");
             const source = await chosen.text();
             if (!file.isConnected) return;
-            const text = (pdb ? field.fromPdb(source) : source).trimEnd();
+            let text = (pdb ? field.fromPdb(source) : source).trimEnd();
+            if (thin && text.length > SF_PLUGIN_TABLE_FILE_LIMIT) text = field.thin(text, SF_PLUGIN_TABLE_FILE_LIMIT);
             if (text.length > SF_PLUGIN_TABLE_FILE_LIMIT) throw new Error("The extracted table exceeds 60,000 characters. Choose a smaller structure.");
             commit(field.key, text);
           } catch (error) {
