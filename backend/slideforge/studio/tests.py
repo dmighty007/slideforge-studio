@@ -1223,7 +1223,6 @@ class AssetUploadHardeningTests(TestCase):
 
 
 
-@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is needed to make and convert videos")
 class MoleculeMovieTests(TestCase):
     def render(self, data, fmt="mp4"):
         return self.client.post("/api/assets/molecule-movie/", {
@@ -1257,6 +1256,7 @@ class MoleculeMovieTests(TestCase):
         self.assertEqual(movie.content[4:8], b"ftyp")
 
 
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is needed to make and convert videos")
 class VideoWebmCopyTests(TestCase):
     """The desktop app's Qt WebEngine has no H.264 decoder: uploads get a WebM copy, and older ones are converted."""
 
