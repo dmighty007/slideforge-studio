@@ -414,7 +414,7 @@ ${moleculeTextCells.toString()}
 ${moleculeNearestImage.toString()}
 ${moleculeBondsAcrossCell.toString()}
 ${moleculeBondUnwrapper.toString()}
-${assignMoleculeSecondaryStructure.toString()}
+${moleculeStructureAssigner.toString()}
 ${installMoleculeTimeline.toString()}
 let timeline, reference, unwrap, alignment, preview, blended;
 // The cell of each frame in a text file. For a binary trajectory, the structure's own.
@@ -787,8 +787,9 @@ function secondaryType(residue) {
   return "Loop";
 }
 
-// NGL samples the backbone at "steps" intervals per residue. The secondary
-// structure belongs to the topology, so reuse the same profile on each frame.
+// NGL samples the backbone at "steps" intervals per residue. A profile holds until
+// the secondary structure changes (showStructure).
+let ribbonProfiles = new WeakMap();
 function ribbonProfile(polymer, steps) {
   const count = polymer.residueCount, cyclic = polymer.isCyclic;
   const residue = polymer.structure.getResidueProxy();
@@ -836,7 +837,6 @@ function registerSecondaryCartoon() {
   // Keep NGL's continuous backbone spline, picking IDs and trajectory updates.
   // A single aspect ratio flattens loops too. Scale the two cross-section axes
   // separately in Å before NGL builds the mesh. Leave nucleic acids unchanged.
-  const profiles = new WeakMap();
   class SecondaryCartoon extends NGL.CartoonRepresentation {
     getAspectRatio(polymer) {
       return polymer.isProtein() ? 1 : super.getAspectRatio(polymer);
@@ -844,8 +844,8 @@ function registerSecondaryCartoon() {
     getSpline(polymer) {
       const spline = super.getSpline(polymer);
       if (!polymer.isProtein()) return spline;
-      if (!profiles.has(polymer)) profiles.set(polymer, ribbonProfile(polymer, this.subdiv));
-      const { widths, depths } = profiles.get(polymer);
+      if (!ribbonProfiles.has(polymer)) ribbonProfiles.set(polymer, ribbonProfile(polymer, this.subdiv));
+      const { widths, depths } = ribbonProfiles.get(polymer);
       const orientation = spline.getSubdividedOrientation.bind(spline);
       spline.getSubdividedOrientation = () => {
         const axes = orientation();
@@ -1260,9 +1260,12 @@ async function loadPendingFrame() {
     if (!trajectory.frameCache[request.index]) {
       const raw = readCoordinates(request.index);
       const xyz = checkCoordinates(raw instanceof Promise ? await raw : raw, request.index);
+      const assigned = assignFrame(request.index, xyz);
+      if (assigned) await assigned;
       // Cache through NGL so its fit and frame bookkeeping run exactly once.
       trajectory._process(request.index, undefined, xyz, frameCount);
     }
+    showStructure(frameStructures.get(request.index));
     trajectory.setFrame(request.index, () => {
       // NGL otherwise retains every visited frame indefinitely.
       recent.delete(request.index);
@@ -1460,14 +1463,39 @@ function showLoadedStructure(multi = false) {
     window.parent.postMessage({ type: "pptmaker:molecule:trajectory-rejected", elementId: payload.elementId, message: rejectedTrajectoryMessage }, "*");
   }
 }
-// The records of the text NGL has read decide. The frames of a text trajectory are passed on without them.
+// Secondary structure of the loaded file, then of each frame shown. A still keeps the records of its file, if it has
+// any; frames all go through DSSP, so that the ribbons change with the structure and by one rule.
+let assigner = null;
+const frameStructures = new Map();
 function assignStructure(data) {
+  assigner = moleculeStructureAssigner(component.structure);
   if (/^(HELIX |SHEET |_struct_conf\\.|_struct_sheet_range\\.)/m.test(data)) return;
-  const structure = component.structure;
-  const { position } = structure.getAtomData({ what: { position: true } });
+  const { position } = component.structure.getAtomData({ what: { position: true } });
   // A chain split across the periodic box has its hydrogen bonds split too.
-  if (textCells[0]) moleculeBondUnwrapper(structure, position, textCells[0])(position, textCells[0]);
-  assignMoleculeSecondaryStructure(structure, position);
+  if (textCells[0]) moleculeBondUnwrapper(component.structure, position, textCells[0])(position, textCells[0]);
+  showStructure(assigner.assign(position));
+}
+// Assigned once for each frame, from its coordinates as read (before the fit turns them away from the cell), and
+// kept: a byte for each residue, up to 32 MB.
+function assignFrame(index, xyz) {
+  if (!assigner?.residues || frameStructures.has(index)) return;
+  const box = payload.playback.correctPbc ? null : cellOf(index);
+  function assign(cell) {
+    let whole = xyz;
+    if (cell) bondUnwrapper(cell)(whole = xyz.slice(), cell);
+    const codes = assigner.assign(whole);
+    frameStructures.set(index, codes);
+    if (frameStructures.size > Math.max(16, 33554432 / codes.length)) frameStructures.delete(frameStructures.keys().next().value);
+  }
+  return box instanceof Promise ? box.then(assign) : assign(box);
+}
+// Before the frame's positions are drawn: they rebuild the ribbon with its new widths. Colours need asking for.
+function showStructure(codes) {
+  if (!codes || !assigner.apply(codes)) return;
+  ribbonProfiles = new WeakMap();
+  for (const element of component.reprList || []) {
+    if (/secondary|sstruc/.test(element.repr.colorScheme)) element.update({ color: true });
+  }
 }
 async function load() {
   if (!hasNgl()) {

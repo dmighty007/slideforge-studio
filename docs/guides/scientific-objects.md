@@ -19,9 +19,9 @@ Select the molecule to see atom, residue and frame counts in **Molecule Viewer**
 
 Choose **Secondary structure** for a protein cartoon with blue-grey loops, coral helix ribbons and gold β-strands. Arrowheads point along strands from the N terminus towards the C terminus. To apply it to one chain, choose **Cartoon** and **Structure** in a layer. To return to the default colouring, choose **Spectrum**.
 
-Under **Inspect → Browse residues**, search for `helix`, `sheet` or `loop` together with a chain or residue name. The viewer groups turns and other unassigned protein residues with loops. Helices and strands come from the `HELIX` and `SHEET` records of a PDB file (or their mmCIF equivalents). A file without them, such as a GRO file or a frame from a simulation, is assigned with DSSP from its backbone hydrogen bonds, and so is a file with several frames. A chain with only Cα atoms gets an estimate from their distances.
+Under **Inspect → Browse residues**, search for `helix`, `sheet` or `loop` together with a chain or residue name. The viewer groups turns and other unassigned protein residues with loops. A still structure takes its helices and strands from the `HELIX` and `SHEET` records of its PDB file (or their mmCIF equivalents). A file without them, such as a GRO file or a frame from a simulation, is assigned with DSSP from its backbone hydrogen bonds. A chain with only Cα atoms gets an estimate from their distances.
 
-The assignment is made once, on the loaded structure, and stays fixed during trajectory playback while the ribbon follows the moving backbone. A helix that unfolds later in the trajectory is still drawn as a helix.
+In a trajectory, DSSP runs on every frame, so ribbons fold and unfold with the structure. Each frame is assigned when it is first shown and remembered after that. Helix ends and short strands can flicker, because their hydrogen bonds come and go. A layer selected with `helix` or `sheet` keeps the residues it had when it was drawn.
 
 <figure class="sf-figure">
 <img src="../../images/current/molecule.webp" alt="Ubiquitin, PDB 1UBQ, rendered in the current SlideForge molecular viewer" loading="lazy" width="1280" height="720">

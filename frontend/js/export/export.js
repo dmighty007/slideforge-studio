@@ -2621,7 +2621,7 @@ ${moleculeTextCells.toString()}
 ${moleculeNearestImage.toString()}
 ${moleculeBondsAcrossCell.toString()}
 ${moleculeBondUnwrapper.toString()}
-${assignMoleculeSecondaryStructure.toString()}
+${moleculeStructureAssigner.toString()}
 ${installMoleculeTimeline.toString()}
 ${normalizeMoleculeNotes.toString()}
 ${installMoleculeTools.toString()}

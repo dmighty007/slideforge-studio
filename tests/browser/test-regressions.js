@@ -2264,9 +2264,15 @@ async function test(name, fn) {
         const mixed = await read(await (await insertMoleculeFile(page, cases)).viewer());
         assert(mixed === "-----EEEHHHHH-----------EEEEEEE--EEEEEEE----------HHH-----------HHH----EEE--EEE-"
             + "-EEEE---HHHHHHHHHHHHHHHHH--------EEEE----HHHHHHHH-----------EEEEEE--EEEEEE-HHH--", "fragments: " + mixed);
-        const gro = await insertMoleculeFile(page, save("split.gro", ["ubiquitin", atoms.length, ...split, "   6.00000   6.00000   6.00000"]));
+        const still = ["ubiquitin", atoms.length, ...split, "   6.00000   6.00000   6.00000"];
+        const gro = await insertMoleculeFile(page, save("split.gro", still));
         const across = await read(await gro.viewer());
         assert(across === dssp, "split GRO: " + across);
+        const moving = await (await insertMoleculeFile(page, save("split-frames.gro", [...still, ...still]))).viewer();
+        await moving.locator("#traj-last").click();
+        await moving.waitForFunction(() => sfMoleculeViewer.trajectory()?.currentFrame === 1);
+        const later = await read(moving);
+        assert(later === dssp, "a frame of a split GRO trajectory: " + later);
         // Without a backbone there are no hydrogen bonds. NGL's estimate stays, but no helix of one or two residues.
         const trace = await insertMoleculeFile(page, save("trace.pdb",
             fs.readFileSync(cases, "utf8").split("\n").filter(l => !l.startsWith("ATOM") || l.slice(12, 16).trim() === "CA")));
@@ -2295,6 +2301,66 @@ async function test(name, fn) {
         assert(shown === dssp, "exported viewer: " + shown);
         assert(!errors.length, errors.join("; "));
         await web.close();
+        await page.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    await test("secondary structure follows the frames of a trajectory: ribbon width, colours and the inspected atom", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const fs = require("fs");
+        const os = require("os");
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-dssp-frames-"));
+        const source = fs.readFileSync(path.join(__dirname, "../../tools/showcase/1ubq.pdb"), "utf8").split("\n");
+        const atoms = source.filter(l => l.startsWith("ATOM"));
+        // Pulled out along x until no hydrogen bond is left, then folded again.
+        const pulled = atoms.map(l => l.slice(0, 30) + (+l.slice(30, 38) * 3).toFixed(3).padStart(8) + l.slice(38));
+        const file = path.join(dir, "unfold.pdb");
+        fs.writeFileSync(file, [atoms, pulled, atoms].flatMap((frame, i) => ["MODEL     " + String(i + 1).padStart(4), ...frame, "ENDMDL"]).join("\n") + "\nEND\n");
+        const { id, viewer } = await insertMoleculeFile(page, file);
+        let frame = await viewer();
+        await page.evaluate(id => selectElement(id, "replace"), id);
+        await showPanelTab(page, "Content");
+        await page.locator("#prop-molecule-secondary").click();
+        await frame.waitForFunction(() => sfMoleculeViewer.component().reprList.some(r => r.repr.smoothSheet));
+        await frame.locator("#inspect-toggle").click();
+        const show = async index => {
+            await frame.evaluate(i => {
+                const slider = document.querySelector("#traj-frame");
+                slider.value = String(i);
+                slider.dispatchEvent(new Event("input", { bubbles: true }));
+            }, index);
+            await frame.waitForFunction(i => sfMoleculeViewer.trajectory().currentFrame === i, index);
+            return frame.evaluate(() => {
+                const component = sfMoleculeViewer.component(), residue = component.structure.getResidueProxy();
+                const repr = component.reprList.find(r => r.repr.smoothSheet).repr;
+                const { bufferList } = repr.dataList[0];
+                // Half the width of the drawn mesh at residue 26, in the helix.
+                const { position, color } = bufferList[0].geometry.attributes, n = bufferList[0].parameters.radialSegments;
+                const at = 25 * repr.subdiv * n * 3, across = at + n / 2 * 3;
+                const drawn = Math.hypot(...[0, 1, 2].map(k => position.array[at + k] - position.array[across + k])) / 2;
+                let types = "";
+                for (let r = 0; r < 76; r++) {
+                    residue.index = r;
+                    types += residue.isHelix() ? "H" : residue.isSheet() ? "E" : "-";
+                }
+                return { types, drawn, red: color.array[at] > 2 * color.array[at + 1], text: document.querySelector("#inspect-result").textContent };
+            });
+        };
+        const folded = await show(0);
+        assert(folded.types === "-EEEEEE----EEEEE------HHHHHHHHHHHH---HHHEEEEE--EE-------HHH------EEEEEE-----", folded.types);
+        assert(folded.drawn > 1.1 && folded.red, JSON.stringify(folded));
+        await frame.evaluate(() => {
+            const component = sfMoleculeViewer.component();
+            const atom = component.structure.getAtomProxy([...component.structure.getAtomIndices(new NGL.Selection("26.CA"))][0]);
+            sfMoleculeViewer.stage().signals.clicked.dispatch({ atom });
+        });
+        assert(/Helix/.test(await frame.locator("#inspect-result").textContent()), "the atom clicked is not in a helix");
+        const open = await show(1);
+        assert(/^-+$/.test(open.types) && open.drawn < 0.3 && !open.red && /Loop/.test(open.text), JSON.stringify(open));
+        const again = await show(2);
+        assert(again.types === folded.types && again.drawn > 1.1 && again.red && /Helix/.test(again.text), JSON.stringify(again));
+        assert(/^-+$/.test((await show(1)).types), "a frame seen before lost its structure");
+        assert(!errors.length, errors.join("; "));
         await page.close();
         fs.rmSync(dir, { recursive: true, force: true });
     });

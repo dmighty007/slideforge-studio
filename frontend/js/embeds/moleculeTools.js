@@ -125,6 +125,8 @@ function installMoleculeTools(api) {
         }
         if (residues.length === 1) residues.options[0].text = "No matches";
     };
+    // Frames change the secondary structure: a search for "helix" is made again when it is used again.
+    query.onfocus = () => { if (query.value) query.oninput(); };
     residues.onchange = () => {
         if (!residues.value) return;
         api.pause();
@@ -188,13 +190,16 @@ function installMoleculeTools(api) {
         return [a.chainname, a.resname + a.resno + (a.inscode || ""), a.atomname].filter(Boolean).join(" · ");
     }
     let measuring;
+    let picked = null; // the line about the atom clicked, written again for each frame
     function updateFrame() {
+        if (picked && !measuring) result.textContent = picked();
         if (!measuring || panel.hidden || !payload.notes.marks.includes(measuring)) return;
         const [u,v,w] = measuring.atoms.map(i => component.structure.getAtomProxy(i).positionToVector3());
         result.textContent = w ? (u.sub(v).angleTo(w.sub(v)) * 180 / Math.PI).toFixed(1) + "°" : u.distanceTo(v).toFixed(2) + " Å";
     }
     function resetPicks() {
         measuring = null;
+        picked = null;
         chosen = [];
         atom = null;
         label.disabled = focus.disabled = true;
@@ -208,8 +213,13 @@ function installMoleculeTools(api) {
         atom = a.index;
         focus.disabled = label.disabled = false;
         const info = describe(a);
-        result.textContent = [info, a.element, "#" + a.serial, api.secondaryType(a)].filter(Boolean).join(" · ");
-        if (mode.value === "inspect") return;
+        const index = a.index;
+        const line = () => [info, a.element, "#" + a.serial, api.secondaryType(component.structure.getAtomProxy(index))].filter(Boolean).join(" · ");
+        result.textContent = line();
+        if (mode.value === "inspect") {
+            picked = line;
+            return;
+        }
         if (chosen.includes(atom)) { result.textContent = "Choose a different atom."; return; }
         chosen.push(atom);
         const needed = mode.value === "distance" ? 2 : 3;
