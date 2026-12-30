@@ -2527,6 +2527,65 @@ async function test(name, fn) {
         await page.close();
     });
 
+    await test("molecules: Controls in talks hides the buttons for the whole show, keeps the playback keys, and leaves the editor alone", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const fs = require("fs");
+        const os = require("os");
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-mol-controls-"));
+        const files = writeTestProtein(dir);
+        const { id, viewer } = await insertMoleculeFile(page, [files.pdb, files.dcd]);
+        let frame = await viewer();
+        await frame.waitForFunction(() => sfMoleculeViewer.trajectory()?.frameCount === 20);
+        await page.evaluate(id => selectElement(id, "replace"), id);
+        await showPanelTab(page, "Content");
+        const choice = page.locator("#prop-molecule-controls");
+        const saved = () => page.evaluate(id => {
+            const { autoHide, hideControls } = getPersistableState().slides[currentSlideIndex].elements.find(e => e.id === id).moleculePlayback;
+            return `${autoHide} ${hideControls}`;
+        }, id);
+        assert(await choice.inputValue() === "idle", "controls no longer fade by default");
+        await choice.selectOption("always");
+        assert(await saved() === "false false", "Always show: " + await saved());
+        await choice.selectOption("never");
+        assert(await saved() === "true true", "Never show: " + await saved());
+        const visible = selector => frame.locator(selector).isVisible();
+        assert(await visible("#traj-play"), "the editor lost its controls");
+        // Starting or ending a show can rebuild the viewer.
+        const settled = async presenting => {
+            await page.waitForTimeout(1200);
+            frame = await viewer();
+            await frame.waitForFunction(on => document.body.classList.contains("presentation-mode") === on
+                && sfMoleculeViewer.trajectory()?.frameCount === 20, presenting);
+        };
+
+        await page.locator("#btn-present").click();
+        await settled(true);
+        const box = await page.locator(`.slides [id="${id}"] iframe`).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+        assert(!await visible("#traj-play") && !await visible("#present-rotate") && !await visible("#inspect-toggle"), "controls show in the talk");
+        const tip = await frame.evaluate(() => {
+            const label = sfMoleculeViewer.stage().tooltip;
+            label.style.display = "block"; // as NGL shows it over an atom
+            return getComputedStyle(label).visibility;
+        });
+        assert(tip === "hidden", "the atom label still shows");
+        // Where the playback bar is, the pointer reaches the molecule.
+        const under = await frame.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 40).tagName);
+        assert(under === "CANVAS", "a hidden control takes clicks: " + under);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        const before = await frame.evaluate(() => sfMoleculeViewer.trajectory().currentFrame);
+        await page.keyboard.press(".");
+        await frame.waitForFunction(i => sfMoleculeViewer.trajectory().currentFrame === i + 1, before);
+
+        await page.keyboard.press("Escape");
+        await settled(false);
+        assert(await visible("#traj-play"), "the controls did not return after the talk");
+        assert(!errors.length, errors.join("; "));
+        await page.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
     await test("molecules: paired import, saved playback and a rejected replacement preserve the working viewer", async () => {
         const { page, errors } = await openEditor(context);
         const fs = require("fs"), path = require("path");

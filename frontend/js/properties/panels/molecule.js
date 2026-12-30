@@ -4,6 +4,7 @@ function buildMoleculePanel(panel, data) {
   const moleculeGrp = createGroup("Molecule Viewer");
   const moleculeName = escapeHtml(String(data.moleculeName || "Molecule"));
   const playback = normalizeMoleculePlayback(data.moleculePlayback);
+  const controls = playback.hideControls ? "never" : playback.autoHide ? "idle" : "always";
   const trajectoryName = escapeHtml(String(data.moleculeTrajectory?.name || "Trajectory"));
   const moleculeBackground =
     typeof normalizeMoleculeBackgroundColor === "function"
@@ -81,9 +82,10 @@ function buildMoleculePanel(panel, data) {
                 </div>
                 <div class="mol-playback-grid mb-2">
                   ${[["quality","Lighting",[["auto","Standard"],["publication","Publication"],["studio","Contact shading"]]],
-                     ["isolate","Show",[["","All layers"],["protein","Protein"],["ligand","Ligand"],["site","Binding site · 5 Å"],["water","Solvent"]]]].map(([id,label,values]) =>
+                     ["isolate","Show",[["","All layers"],["protein","Protein"],["ligand","Ligand"],["site","Binding site · 5 Å"],["water","Solvent"]]],
+                     ["controls","Controls in talks",[["idle","Hide when idle"],["always","Always show"],["never","Never show"]]]].map(([id,label,values]) =>
                     `<label class="text-[11px]">${label}<select class="w-full text-xs" id="prop-molecule-${id}">${values.map(([key,title]) =>
-                       `<option value="${key}" ${playback[id] === key ? "selected" : ""}>${title}</option>`).join("")}</select></label>`).join("")}
+                       `<option value="${key}" ${(id === "controls" ? controls : playback[id]) === key ? "selected" : ""}>${title}</option>`).join("")}</select></label>`).join("")}
                 </div>
                 <details class="mol-options">
                     <summary>Export molecule</summary>
@@ -98,7 +100,6 @@ function buildMoleculePanel(panel, data) {
                     <summary>Saved views and presenting</summary>
                     <p class="mol-info">Choose Inspect on the molecule, enter a name and save the current frame and camera together.</p>
                     <label><input id="prop-molecule-advance" type="checkbox" ${playback.advance ? "checked" : ""}> Click molecule to advance views</label>
-                    <label><input id="prop-molecule-autoHide" type="checkbox" ${playback.autoHide ? "checked" : ""}> Hide idle controls during talks</label>
                 </details>
                 <button id="prop-molecule-toggle" class="w-full py-2 rounded border border-slate-300 bg-white text-xs text-slate-700 font-semibold mb-2">
                     ${data.moleculeInteractive ? '<i class="fa-solid fa-cube mr-1"></i> Drag rotates the molecule' : '<i class="fa-solid fa-up-down-left-right mr-1"></i> Drag moves the box'}
@@ -309,7 +310,7 @@ function bindMoleculePanel(data, onCommit) {
     button.onclick = () => exportMoleculeMedia(data, button.dataset.molExport);
   });
   const options = ["fitSelection", "quality", "isolate"];
-  const flags = ["smooth", "correctPbc", "syncTime", "compactExport", "moviePptx", "reverse", "align", "sync", "showTime", "advance", "autoHide"];
+  const flags = ["smooth", "correctPbc", "syncTime", "compactExport", "moviePptx", "reverse", "align", "sync", "showTime", "advance"];
   const commitPlayback = event => onCommit(() => {
     const fps = document.getElementById("prop-molecule-fps");
     const start = document.getElementById("prop-molecule-start-frame");
@@ -326,6 +327,8 @@ function bindMoleculePanel(data, onCommit) {
       fps: fps.value || 10,
       startFrame: Math.max(low, Math.min(Number(start.value), high)),
       first: low, last: last.value ? high : 0,
+      autoHide: document.getElementById("prop-molecule-controls").value !== "always",
+      hideControls: document.getElementById("prop-molecule-controls").value === "never",
       ...Object.fromEntries(options.map(key => [key, document.getElementById("prop-molecule-" + key).value])),
       ...Object.fromEntries(flags.map(key => [key, document.getElementById("prop-molecule-" + key).checked])),
     });
@@ -338,7 +341,7 @@ function bindMoleculePanel(data, onCommit) {
     refreshMoleculeDom({ moleculePlayback: playback });
     schedulePresentationAutosave?.(150);
   });
-  for (const id of ["autoplay", "mode", "fps", "start-frame", "first", "last", ...options, ...flags].map(key => "prop-molecule-" + key)) {
+  for (const id of ["autoplay", "mode", "fps", "start-frame", "first", "last", "controls", ...options, ...flags].map(key => "prop-molecule-" + key)) {
     const field = document.getElementById(id);
     if (field) field.onchange = commitPlayback;
   }
