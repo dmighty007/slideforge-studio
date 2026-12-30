@@ -1,0 +1,8 @@
+{
+    "id": "contact-map",
+    "name": "Contact Map",
+    "version": "1.0.0",
+    "description": "Display residue contacts or distances from Cα coordinates or a PDB structure.",
+    "icon": "fa-solid fa-braille",
+    "author": "SlideForge"
+}

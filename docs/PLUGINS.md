@@ -11,6 +11,11 @@ A plugin adds a new kind of object to slides without touching the editor's code.
 | Time series (`time-series`) | Up to six traces from a table or an XVG file, with optional trailing means and a live sample inspector. |
 | Paired change (`paired-change`) | Matched measurements connected across two conditions, with individual IDs and mean or median change. |
 | Study timeline (`study-timeline`) | Phase bars and milestones on a shared calendar or numeric axis, with progress and a reference line. |
+| Contact map (`contact-map`) | Residue contacts at a chosen cutoff or a distance matrix from PDB Cα positions or a coordinate table. |
+| Ramachandran plot (`ramachandran`) | Backbone φ and ψ angles in degrees from PDB, CSV or XVG, with glycine and proline highlighted. |
+| Free energy profile (`free-energy`) | A one-dimensional profile from a table or XVG, with a selectable energy reference and optional uncertainty band. |
+| PCA projection (`pca`) | Principal component scores computed from numeric measurements or imported as two columns. |
+| Correlation matrix (`correlation-matrix`) | Pearson or Spearman coefficients with pairwise sample counts and a fixed scale from −1 to +1. |
 | Chemical structure (`smiles`) | The 2D structure of a molecule from SMILES, or from a compound name looked up on PubChem (once; the result is kept). Reactions from reaction SMILES (`reactants>agents>products`) with text above and below the arrow and names under the structures. Optional caption: name, formula, molar mass (SmilesDrawer). |
 | QR code (`qr-code`) | A QR code for a link to a paper, dataset, code or poster, with an optional caption (qrcode-generator). Non-ASCII letters in web links are percent-encoded so every scanner reads them the same. |
 | Scale bar (`scale-bar`) | A bar with its length (pm to km) for micrographs and maps. The bar spans the object's box: size the box to the length on the picture. The label keeps its size. Optional end ticks and a dark or light backing. |
@@ -40,6 +45,24 @@ A plugin adds a new kind of object to slides without touching the editor's code.
 | Designer button (`designer-button`) | OriginKit-inspired interactive CTA and micro-interaction buttons (`venom` symbiote pill, `border-beam` aurora laser border, `hold-confirm` press-and-hold progress action, `emoji-burst` star/emoji particle fountain, `pulse-like` live counter, `liquid-morph` wave fill, `neon-shimmer` sweep, and `keycap-3d` tactile mechanical keycap) with slide/URL navigation in presentation mode and vector SVG stills for exports. |
 
 Every plugin is inserted from the **Plugins** menu (the puzzle-piece button at the end of the insert toolbar: plugins grouped by field, with a search box; Enter inserts the first match), the command palette (Ctrl+K, "Add …") or a `/` command.
+
+### Exploring scientific plots
+
+In the editor, choose **Explore** and point at a cell or data point. Use the arrow keys to move through the data and **Escape** to return to editing. During an in-app presentation the inspector opens automatically. The editable JSON retains the data. Web ZIP and PowerPoint preserve the figure as a static image.
+
+**Biology → Contact map** accepts a table of residue ID, X, Y, Z and optional segment. Supply positions in ångströms in sequence order. The map supports 2–200 positions. A contact includes distances equal to the cutoff. The legend counts each distinct pair once. Excluding two neighbours skips positions one and two rows away in the same segment. Set this to zero to examine all non-self pairs. Distances are Cartesian and do not apply periodic wrapping.
+
+**Biology → Ramachandran plot** accepts φ, ψ and an optional residue label. Use degrees from −180 to 180. The colours identify glycine and proline by their three-letter codes. This plot displays observations and does not classify conformations as allowed or disallowed.
+
+Both biology plots accept **Load file** with PDB or ENT files up to 8 MiB. The browser reads backbone ATOM records from the first model, preferring blank alternate locations and then A. It stores the extracted table in the slide. The angle calculation skips termini, incomplete backbones, chain boundaries and C–N gaps over 2 Å. For large structures select a smaller region before importing.
+
+**Chemistry → Free energy profile** accepts an increasing coordinate, sampled energy and optional nonnegative symmetric error. Supply the same energy unit throughout. The band displays the supplied error on both sides of the curve. Choose the minimum or the first point as zero, or keep the original energies. The inspector also shows the original value after shifting.
+
+**Statistics → PCA projection** accepts 3–2,000 rows with named numeric columns and optional `ID` and `Group` columns. Enter 2–24 features without missing values. The plugin centres each feature, optionally divides by the sample standard deviation and diagonalises the covariance matrix. Axis percentages use the variance of all components. The largest absolute loading on each component is assigned a positive sign. For precomputed projections, choose **Use existing scores** and supply PC1, PC2, optional group and optional ID in that order.
+
+**Statistics → Correlation matrix** reads 2–32 named numeric columns with up to 2,000 observations. Enable **Ignore the first column of IDs** when appropriate. Blank, NA and NaN cells are omitted for each pair separately. Spearman ranks use average ranks for ties after this omission. A dash indicates fewer than two shared observations or a constant variable. Inspect a cell to see its count.
+
+Table files can be up to 60 KB. The angle, energy and precomputed PCA fields also accept one whitespace-delimited XVG dataset. For Ramachandran and energy plots and precomputed PCA scores, use up to 4,000 points.
 
 ### Time series
 
