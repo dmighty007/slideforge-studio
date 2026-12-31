@@ -2823,7 +2823,7 @@ html[data-theme="dark"] #animation-stage-bar {
 html[data-theme="dark"] #animation-stage-bar option {
     background: var(--dk-panel);
 }
-/* Hidden or moved at this step: it cannot be dragged from where it is not. */
+/* Hidden at this step: clicks go to what is seen. The layers list still selects it, and it shows while selected. */
 .sf-stage-away {
     pointer-events: none !important;
 }

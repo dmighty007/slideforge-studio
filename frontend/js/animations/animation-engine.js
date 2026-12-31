@@ -414,7 +414,9 @@ class AnimationEngine {
 
     _getBaseTransform(element) {
         if (!element) return "";
-        if (!element.dataset.sfAnimationBaseTransform) {
+        // An object without a place of its own has an empty one: taken for none, it was read again after a first motion, whose
+        // end was then added to the next.
+        if (element.dataset.sfAnimationBaseTransform === undefined) {
             const dataX = Number(element.dataset.x);
             const dataY = Number(element.dataset.y);
             element.dataset.sfAnimationBaseTransform =
@@ -1756,8 +1758,9 @@ function playConfiguredSlideAnimations(slideIndex = 0, options = {}) {
     return engine;
 }
 
-// A click while something is still moving: the objects this click does not animate finish their motion (with the rest of
-// their build, which is timed to it) in an engine of their own. Returns where the ones it does animate were caught.
+// A click while something is still moving: what moves and is not animated by this click finishes its way in an engine of
+// its own. The rest of the earlier build is brought to its end, so nothing of the new click shows before it. Returns
+// where the moving objects this click does animate were caught.
 function _letMotionsFinish(engine, slide, animationFilter) {
     const caughtAt = new Map();
     const inThisClick = new Set();
@@ -1780,7 +1783,7 @@ function _letMotionsFinish(engine, slide, animationFilter) {
         });
         const rest = new AnimationEngine();
         for (const [id, timeline] of [...runner.timelines]) {
-            if (inThisClick.has(id)) continue;
+            if (inThisClick.has(id) || !moving.has(id)) continue;
             rest.timelines.set(id, timeline);
             runner.timelines.delete(id);
             if (runner.handoffs.has(id)) rest.handoffs.set(id, runner.handoffs.get(id));
@@ -1788,7 +1791,7 @@ function _letMotionsFinish(engine, slide, animationFilter) {
         rest.elementSnapshots = new Map(runner.elementSnapshots);
         rest.playheadTime = runner.playheadTime;
         rest.speed = runner.speed;
-        runner.finish(); // what this click animates starts from the end of its earlier build
+        runner.finish();
         if (!rest.timelines.size) return;
         engine.carried.push(rest);
         rest.play();

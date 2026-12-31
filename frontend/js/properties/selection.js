@@ -146,6 +146,7 @@ function clearSelection() {
 }
 
 function updateGroupBound() {
+  window.syncStageSelection?.();
   const bound = document.getElementById("group-bound");
   if (!bound) return;
   if (state.selectedIds.length < 1) {

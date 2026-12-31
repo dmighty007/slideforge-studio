@@ -4,7 +4,9 @@
 const EXPORT_STAGE_KEY = "slidehelix.export.animationStage";
 const EXPORT_STAGES = ["end", "start", "steps", "all"];
 
-const _stageOfSlide = new Map(); // slide id -> clicks played ("end" for all); a slide not in here shows all its objects
+// Slide id -> the step chosen for it: clicks played, "end" for all of them, or null for all objects.
+const _stageOfSlide = new Map();
+let _stageSelection = "";
 let _stageRestore = null;
 let _stageSyncFrame = 0;
 let _stageObserver = null;
@@ -120,8 +122,11 @@ function applyElementLook(node, look) {
     };
 }
 
-function _hideRows(steps, clicks) {
-    const rows = steps.slice(clicks).flatMap(step => step.rows || []);
+function _hideRows(steps, clicks, except = new Set()) {
+    const rows = steps
+        .slice(clicks)
+        .flatMap(step => step.rows || [])
+        .filter(row => !except.size || !except.has(row.closest(".canvas-element")?.id));
     const before = rows.map(row => row.style.visibility);
     rows.forEach(row => (row.style.visibility = "hidden"));
     return () => rows.forEach((row, index) => (row.style.visibility = before[index]));
@@ -149,7 +154,7 @@ function getExportStagesOfSlide(slideIndex, setting = getExportStage()) {
 // The one stage a picture of the current slide shows: the step chosen in the editor, or else the export setting.
 function getExportStageOfPicture(slideIndex) {
     const chosen = _stageOfSlide.get(state.slides?.[slideIndex]?.id);
-    if (chosen !== undefined) return chosen;
+    if (chosen !== undefined && chosen !== null) return chosen; // "All objects" is for editing: exports have their own
     return getExportStagesOfSlide(slideIndex).at(-1);
 }
 
@@ -180,22 +185,39 @@ function hideAnimationStage() {
     _stageRestore = null;
 }
 
-function _showChosenStage(steps) {
+// The step the editor shows. Unless chosen: as the slide opens when objects leave during the show, since what comes in
+// their place lies on top of them, and otherwise all objects (nothing is hidden that could simply be edited).
+function _editorStage(slide, steps) {
+    if (_stageOfSlide.has(slide.id)) return _stageOfSlide.get(slide.id);
+    return [...getSlideLooks(currentSlideIndex, "end", steps).values()].some(look => look.opacity === 0) ? 0 : null;
+}
+
+// Selected objects show as they are, to be edited: also one selected in the layers list that is hidden at this step, and
+// one that has just been given an entrance.
+function syncStageSelection() {
+    const selection = (state.selectedIds || []).join("|");
+    if (selection === _stageSelection) return;
+    _stageSelection = selection;
+    if (_stageRestore) syncAnimationStage();
+}
+
+function _showStage(steps, chosen) {
     hideAnimationStage();
     const slide = state.slides?.[currentSlideIndex];
-    const chosen = _stageOfSlide.get(slide?.id);
     const section = _currentSection();
-    if (chosen === undefined || !section) return;
+    if (chosen === null || !section) return;
+    const selected = new Set(state.selectedIds || []);
+    _stageSelection = [...selected].join("|");
     const count = chosen === "end" ? steps.length : Math.min(chosen, steps.length);
-    const undo = [_hideRows(steps, count)];
+    const undo = [_hideRows(steps, count, selected)];
     getSlideLooks(currentSlideIndex, count, steps).forEach((look, id) => {
         const node = section.querySelector(`[id="${CSS.escape(id)}"]`);
         const el = slide.elements.find(item => item.id === id);
-        // Colours and words stay as edited here. An object that is hidden or away from its own place cannot be dragged.
-        if (!node || (look.opacity === undefined && !look.matrix)) return;
+        // Colours and words stay as edited here.
+        if (!node || selected.has(id) || (look.opacity === undefined && !look.matrix)) return;
         if (look.opacity !== undefined) node.style.setProperty("opacity", String(look.opacity), "important");
         if (look.matrix) node.style.transform = `${canvasElementTransform(el)} ${look.matrix}`;
-        node.classList.add("sf-stage-away");
+        if (look.opacity === 0) node.classList.add("sf-stage-away");
         undo.push(() => {
             node.classList.remove("sf-stage-away");
             node.style.opacity = el.styles?.opacity ?? "";
@@ -243,8 +265,7 @@ function _buildStageBar() {
 function setAnimationStage(clicks) {
     const slide = state.slides?.[currentSlideIndex];
     if (!slide) return;
-    if (clicks === null) _stageOfSlide.delete(slide.id);
-    else _stageOfSlide.set(slide.id, clicks);
+    _stageOfSlide.set(slide.id, clicks);
     syncAnimationStage({ now: true });
 }
 
@@ -253,6 +274,8 @@ function _syncAnimationStageNow() {
     if (document.body.classList.contains("play-mode-active") || document.body.classList.contains("exporting-slides")) return;
     const slide = state.slides?.[currentSlideIndex];
     const steps = slide ? getSlideSteps(currentSlideIndex) : [];
+    if (!steps.length && slide) _stageOfSlide.delete(slide.id);
+    const stage = steps.length ? _editorStage(slide, steps) : null;
     const bar = document.getElementById("animation-stage-bar") || (steps.length ? _buildStageBar() : null);
     if (bar) {
         bar.hidden = !steps.length;
@@ -267,12 +290,10 @@ function _syncAnimationStageNow() {
             select.dataset.options = wanted;
             select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
         }
-        const chosen = _stageOfSlide.get(slide?.id);
-        select.value = chosen === undefined ? "all" : String(chosen);
+        select.value = stage === null ? "all" : String(stage);
         if (select.selectedIndex < 0) select.value = "end"; // clicks were taken away since
     }
-    if (!steps.length && slide) _stageOfSlide.delete(slide.id);
-    _showChosenStage(steps);
+    _showStage(steps, stage);
 }
 
 function syncAnimationStage({ now = false } = {}) {
@@ -293,5 +314,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
 Object.assign(window, {
     getExportStage, setExportStage, getExportStagesOfSlide, getExportStageOfPicture, getSlideElementsAtStage, getSlideLooks, getSlideSteps,
-    applyElementLook, showSlideStage, setAnimationStage, syncAnimationStage, hideAnimationStage,
+    applyElementLook, showSlideStage, setAnimationStage, syncAnimationStage, syncStageSelection, hideAnimationStage,
 });

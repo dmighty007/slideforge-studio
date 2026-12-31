@@ -100,6 +100,7 @@ function _getAdvancedAnimationClickGroups(slideIndex) {
     const slide = state.slides?.[slideIndex];
     if (!slide) return [];
     const groups = [];
+    const ids = new Set(); // a copied object brought the same ones, and its click also played the original's
     (slide.elements || []).forEach(el => {
         const config =
             typeof normalizeElementAnimationConfig === "function" ? normalizeElementAnimationConfig(el) : null;
@@ -107,7 +108,8 @@ function _getAdvancedAnimationClickGroups(slideIndex) {
         config.timelines.forEach((timeline, timelineIndex) => {
             (timeline.animations || []).forEach((animation, animationIndex) => {
                 if ((animation?.trigger || "on-slide") !== "on-click") return;
-                if (!animation.id) animation.id = `anim_${el.id || "el"}_${timelineIndex}_${animationIndex}`;
+                if (!animation.id || ids.has(String(animation.id))) animation.id = `anim_${el.id || "el"}_${timelineIndex}_${animationIndex}`;
+                ids.add(String(animation.id));
                 const explicitOrder = Number(animation.order);
                 const hasExplicitOrder = Number.isFinite(explicitOrder) && explicitOrder > 0;
                 const groupKey = animation.clickGroup || (hasExplicitOrder ? `order-${explicitOrder}` : null);

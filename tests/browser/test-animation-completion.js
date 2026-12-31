@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
     const browser = await chromium.launch({ headless: true });
     try {
         const page = await browser.newPage();
-        await page.setContent('<div id="first"></div><div id="second"></div>');
+        await page.setContent('<div id="first"></div><div id="second"></div><div id="third"></div>');
         for (const file of ['animation-utils.js', 'animation-engine.js']) {
             await page.addScriptTag({ path: path.resolve(__dirname, '../../frontend/js/animations', file) });
         }
@@ -37,6 +37,7 @@ const { chromium } = require('playwright');
             window.state = { slides: [{ elements: [
                 { id: 'first', animation: { timelines: [{ animations: [path('m1', 'on-slide', 0, 1000), path('m2', 'on-click', 1000, 2000)] }] } },
                 { id: 'second', animation: { timelines: [{ animations: [fade('f1')] }] } },
+                { id: 'third', animation: { timelines: [{ animations: [{ ...fade('f2'), delay: 5000 }] }] } },
             ] }] };
             const x = () => new DOMMatrix(document.getElementById('first').style.transform || 'none').e;
             const engine = getAnimationEngine();
@@ -45,12 +46,13 @@ const { chromium } = require('playwright');
             playConfiguredSlideAnimations(0, { trigger: 'on-slide' });
             engine.pause(); engine.isPlaying = true; engine.seek(3000);
             out.caught = x();
-            playBuild('m2');
+            playConfiguredSlideAnimations(0, { trigger: 'on-click', animationIds: ['m2', 'f2'], restoreBeforePlay: false });
             out.handedOver = x();
             engine.seek(100); out.gliding = x();
             engine.seek(1000); out.onPath = x();
             playBuild('f1');
             out.untouched = x();
+            out.earlier = document.getElementById('third').style.opacity;
             out.carried = engine.carried.length;
             finishSlideAnimations();
             out.finished = x();
@@ -62,6 +64,7 @@ const { chromium } = require('playwright');
         assert(moves.gliding > 310 && moves.gliding < 1010, `it glides to its new path: ${JSON.stringify(moves)}`);
         assert(Math.abs(moves.onPath - 1100) < 1, `then follows it on time: ${JSON.stringify(moves)}`);
         assert(Math.abs(moves.untouched - 1100) < 40 && moves.carried === 1, `a click for something else leaves a motion running: ${JSON.stringify(moves)}`);
+        assert(moves.earlier === '1', `what the earlier click still had to show comes before the new one: ${JSON.stringify(moves)}`);
         assert(moves.finished === 2000 && moves.left === 0, `everything can still be brought to its end: ${JSON.stringify(moves)}`);
 
         // Hold rendering frames back: the stop timer must still commit the end state.
