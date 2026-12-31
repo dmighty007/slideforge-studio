@@ -1,6 +1,7 @@
 """Where the desktop app finds its bundled files and keeps its data."""
 
 import os
+import sys
 from pathlib import Path
 
 from platformdirs import user_data_dir
@@ -17,6 +18,17 @@ def _frontend_dir() -> Path:
 
 FRONTEND_DIR = _frontend_dir()
 ICON_PATH = FRONTEND_DIR / "assets" / "favicon_icon.png"
+LAUNCHERS = ("slidehelix-gui", "slidehelix", "slideforge-gui", "slideforge")
+
+
+def launcher_paths() -> tuple[Path, ...]:
+    """All supported entry points in this installation, including pre-rename shortcuts."""
+    scripts = Path(sys.executable).parent
+    return tuple(scripts / (name + suffix) for name in LAUNCHERS for suffix in (".exe", ""))
+
+
+def is_launcher(path: Path) -> bool:
+    return path.name.lower().removesuffix(".exe") in LAUNCHERS
 
 
 def default_data_dir() -> Path:

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import socket
 import threading
+import unittest
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -183,7 +184,7 @@ class DesktopPolishTests(SimpleTestCase):
             self.assertIn(on_desktop, written)
             # Launchers on the desktop must be executable to start (GNOME, KDE).
             self.assertTrue(os.access(on_desktop, os.X_OK))
-            self.assertTrue(Path(on_desktop.read_text().split('Exec="', 1)[1].split('"', 1)[0]).name.startswith("slideforge"))
+            self.assertIn(f'Exec="{shortcuts._launcher()}"', on_desktop.read_text())
             removed = shortcuts.remove()
         self.assertFalse(on_desktop.exists())
         self.assertFalse((xdg / "applications" / "slideforge.desktop").exists())
@@ -202,7 +203,10 @@ class DesktopPolishTests(SimpleTestCase):
 
         def powershell(command, env=None, **_kwargs):  # writes the .lnk on Windows
             if env and "SF_LINK" in env:
-                Path(env["SF_LINK"]).write_text(env["SF_TARGET"], encoding="utf-16-le")
+                link = Path(env["SF_LINK"])
+                if "SF_TARGET" not in env:
+                    return subprocess.CompletedProcess(command, 0, link.read_text(encoding="utf-16-le").encode(), b"")
+                link.write_text(env["SF_TARGET"], encoding="utf-16-le")
             return subprocess.CompletedProcess(command, 0, "", "")
 
         with (
@@ -245,6 +249,145 @@ class DesktopPolishTests(SimpleTestCase):
                 self.assertFalse(renamed)
                 self.assertTrue(old.exists())
                 self.assertIn("lideforge", on_desktop[0].lower())
+
+    def test_similar_environment_name_does_not_claim_another_copy(self):
+        import sys
+
+        other = Path(str(Path(sys.executable).parent) + "-other")
+        for platform in ("linux", "darwin", "win32"):
+            with self.subTest(platform):
+                self.assertFalse(self._old_icons(platform, other)[0])
+
+    def test_install_and_remove_leave_unrelated_launchers_alone(self):
+        import tempfile
+
+        from slideforge.desktop import shortcuts
+
+        for platform in ("linux", "darwin", "win32"):
+            with (
+                self.subTest(platform),
+                tempfile.TemporaryDirectory() as folder,
+                mock.patch.object(shortcuts.sys, "platform", platform),
+                mock.patch.object(shortcuts.Path, "home", return_value=Path(folder)),
+                mock.patch.object(shortcuts, "_desktop_dir", return_value=None),
+                mock.patch.dict(os.environ, {"APPDATA": folder, "XDG_DATA_HOME": folder}),
+                mock.patch.object(shortcuts, "_windows_target", return_value=Path(folder) / "another.exe"),
+                mock.patch.object(shortcuts, "_install_windows", return_value=[]),
+                mock.patch.object(shortcuts, "_install_macos", return_value=[]),
+            ):
+                old = shortcuts._launchers("SlideForge")[0]
+                new = shortcuts._launchers("SlideHelix")[0]
+                for entry in dict.fromkeys((old, new)):
+                    if entry != old:
+                        shortcuts.install()
+                        self.assertTrue(old.exists())
+                    entry.parent.mkdir(parents=True, exist_ok=True)
+                    if platform == "darwin":
+                        entry.mkdir()
+                        (entry / "unrelated").touch()
+                    else:
+                        entry.write_text("unrelated")
+                with self.assertRaisesRegex(RuntimeError, "Another application"):
+                    shortcuts.install()
+                self.assertEqual(shortcuts.remove(), [])
+                self.assertTrue(old.exists())
+                self.assertTrue(new.exists())
+
+    def test_shortcuts_of_a_deleted_copy_are_replaced_and_those_of_a_working_one_kept(self):
+        import plistlib
+        import tempfile
+
+        from slideforge.desktop import shortcuts
+
+        for platform in ("linux", "darwin", "win32"):
+            for name in ("SlideForge", "SlideHelix"):
+                with (
+                    self.subTest(platform=platform, name=name),
+                    tempfile.TemporaryDirectory() as folder,
+                    mock.patch.object(shortcuts.sys, "platform", platform),
+                    mock.patch.object(shortcuts.Path, "home", return_value=Path(folder)),
+                    mock.patch.object(shortcuts, "_desktop_dir", return_value=None),
+                    mock.patch.dict(os.environ, {"APPDATA": folder, "XDG_DATA_HOME": folder}),
+                    mock.patch.object(shortcuts, "_windows_target", side_effect=lambda link: Path(link.read_text())),
+                    mock.patch.object(shortcuts, "_install_windows", return_value=[]),
+                    mock.patch.object(shortcuts, "_install_macos", return_value=[]),
+                ):
+                    program = Path(folder) / "gone" / "slideforge-gui"
+                    entry = shortcuts._launchers(name)[0]
+                    if platform == "darwin":
+                        script = entry / "Contents" / "MacOS" / name
+                        script.parent.mkdir(parents=True)
+                        script.write_text(f'#!/bin/sh\nexec "{program}" "$@"\n')
+                        (entry / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "io.github.dmighty007.slideforge"}))
+                    else:
+                        entry.parent.mkdir(parents=True)
+                        entry.write_text(f'[Desktop Entry]\nName={name}\nExec="{program}"\n' if platform == "linux" else str(program))
+
+                    program.parent.mkdir()
+                    program.touch()
+                    self.assertEqual(shortcuts.remove(), [])
+                    if platform == "linux" or name == "SlideHelix":
+                        with self.assertRaisesRegex(RuntimeError, "Another application"):
+                            shortcuts.install()
+                    self.assertTrue(entry.exists())
+
+                    program.unlink()
+                    self.assertFalse(shortcuts.rename_after_update(), "a start by itself touched another copy's icon")
+                    shortcuts.install()
+                    if platform == "linux":
+                        self.assertIn(f'Exec="{shortcuts._launcher()}"', entry.read_text())
+                    self.assertTrue(shortcuts.remove() or not entry.exists())
+                    self.assertFalse(entry.exists())
+
+    @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
+    def test_installer_finishes_when_the_app_cannot_handle_its_shortcuts(self):
+        import subprocess
+        import tempfile
+
+        script = Path(__file__).resolve().parents[2] / "install.sh"
+        with tempfile.TemporaryDirectory() as home:
+            programs = Path(home) / ".local" / "bin"
+            programs.mkdir(parents=True)
+
+            def run(app, *args):
+                for name, text in (("uv", 'echo "uv $1 $2"'), ("slidehelix", app)):
+                    (programs / name).write_text(f"#!/bin/sh\n{text}\n")
+                    (programs / name).chmod(0o755)
+                return subprocess.run(["sh", str(script), *args], env={**os.environ, "HOME": home}, capture_output=True, text=True, timeout=30)
+
+            removed = run("exit 126", "--uninstall")
+            self.assertEqual(removed.returncode, 0, removed.stderr)
+            self.assertIn("uv tool uninstall", removed.stdout)
+            self.assertIn("Delete them by hand", removed.stdout)
+
+            for refused in (True, False):
+                installed = run('[ "$1" = --version ] && echo "SlideHelix 9.9.9"' + ("" if refused else "; exit 0"))
+                self.assertEqual(installed.returncode, 0, installed.stderr)
+                self.assertIn("SlideHelix 9.9.9 is installed", installed.stdout)
+                self.assertEqual("could not be added" in installed.stdout, refused)
+                self.assertEqual("applications menu or run" in installed.stdout, not refused)
+
+    def test_updated_version_is_read_for_both_command_names(self):
+        import tempfile
+
+        from slideforge.desktop import updates
+
+        with tempfile.TemporaryDirectory() as folder:
+            updater = updates.Updater(Path(folder))
+            for name in ("slidehelix", "slideforge", "slidehelix.exe", "slideforge.exe"):
+                console = Path(folder) / name
+                console.touch()
+                gui = console.with_name(console.stem + "-gui" + console.suffix)
+                for command in (console, gui):
+                    command.touch()
+                    with (
+                        self.subTest(command=command),
+                        mock.patch.object(updates.sys, "argv", [str(command), "--no-open"]),
+                        mock.patch.object(updates.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="SlideHelix 0.10.2")) as run,
+                    ):
+                        self.assertEqual(updates.restart_command(), [str(command), "--no-open"])
+                        self.assertEqual(updater._new_version(), "0.10.2")
+                        self.assertEqual(run.call_args.args[0], [str(console), "--version"])
 
     def test_data_from_slideforge_is_still_used(self):
         import tempfile

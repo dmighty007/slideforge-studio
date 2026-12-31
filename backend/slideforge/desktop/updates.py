@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Optional
 
 from slideforge import __version__
+from slideforge.desktop.paths import is_launcher, launcher_paths
 
 log = logging.getLogger(__name__)
 
@@ -226,11 +227,13 @@ def update_command(origin: Origin) -> Optional[list[str]]:
 
 
 def restart_command() -> list[str]:
-    """How to start SlideHelix again: the launcher it was started with (slidehelix, slideforge, or -gui), else the
-    one on PATH, else this Python with the app module."""
+    """Keep the original command and arguments where possible, preferring this installation over PATH."""
     launcher = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
-    if launcher and launcher.name.startswith(("slidehelix", "slideforge")) and launcher.exists():
+    if launcher and is_launcher(launcher) and launcher.is_file():
         return [str(launcher), *sys.argv[1:]]
+    for candidate in launcher_paths():
+        if candidate.is_file():
+            return [str(candidate)]
     found = shutil.which("slidehelix-gui") or shutil.which("slidehelix")
     if found:
         return [found]
@@ -395,8 +398,14 @@ class Updater:
         """The version now installed (asked of the new copy; this process still runs the old one)."""
         try:
             command = restart_command()
-            if Path(command[0]).name.startswith("slideforge"):
-                result = subprocess.run([command[0], "--version"], capture_output=True, text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            launcher = Path(command[0])
+            if is_launcher(launcher):
+                # Windows GUI launchers may have no stdout. Ask the matching console entry point.
+                console = launcher.with_name(launcher.name.replace("-gui", ""))
+                probe = console if console.is_file() else launcher
+                result = subprocess.run([str(probe), "--version"], capture_output=True, text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if result.returncode:
+                    return ""
                 match = re.search(r"(\d+(?:\.\d+)+\S*)", result.stdout)
                 return match.group(1) if match else ""
         except Exception:

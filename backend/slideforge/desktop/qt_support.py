@@ -62,15 +62,15 @@ def check_platform() -> None:
             "  sudo apt install libxcb-cursor0      (Ubuntu, Debian)\n"
             "  sudo dnf install xcb-util-cursor     (Fedora)\n"
             "  sudo pacman -S xcb-util-cursor       (Arch)\n"
-            "Until then, slideforge --browser opens it in your browser."
+            "Until then, slidehelix --browser opens it in your browser."
         )
     raise QtPlatformError(_PLATFORM_HINT)
 
 
 _PLATFORM_HINT = (
-    "Qt could not connect to the desktop. Try slideforge --browser. "
+    "Qt could not connect to the desktop. Try slidehelix --browser. "
     "If QT_QPA_PLATFORM is set, try unsetting it; on an X11 desktop try "
-    "QT_QPA_PLATFORM=xcb slideforge. On Ubuntu, xcb may require "
+    "QT_QPA_PLATFORM=xcb slidehelix. On Ubuntu, xcb may require "
     "sudo apt install libxcb-cursor0."
 )
 

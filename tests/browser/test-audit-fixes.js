@@ -1,13 +1,13 @@
 // Browser tests for the December 2026 review: saving, importing, exporting and sharing.
 // They save to and share from the server, so they need the desktop app's (signed in by its launch URL), on a
 // disposable data directory:
-//   slideforge --no-open --port 8079 --data-dir /tmp/slideforge-audit
+//   slidehelix --no-open --port 8079 --data-dir /tmp/slidehelix-audit
 //   SLIDEFORGE_TEST_URL=<the launch URL it prints> node tests/browser/test-audit-fixes.js
 // SLIDEFORGE_TEST_FILTER: optional text; only tests whose name contains it run.
 const { chromium } = require("playwright");
 
 const TEST_URL = process.env.SLIDEFORGE_TEST_URL;
-if (!TEST_URL) throw new Error("Set SLIDEFORGE_TEST_URL to the launch URL printed by `slideforge --no-open`");
+if (!TEST_URL) throw new Error("Set SLIDEFORGE_TEST_URL to the launch URL printed by `slidehelix --no-open`");
 const ORIGIN = new URL(TEST_URL).origin;
 const FILTER = process.env.SLIDEFORGE_TEST_FILTER || "";
 const results = { passed: 0, failed: 0 };
@@ -160,6 +160,37 @@ const drawnMolecule = async page => {
     const serverText = (page, id) => page.evaluate(async id => (await testServerDeck(id)).state.slides[0].elements.map(el => el.content).join(), id);
     const untilSaved = page => page.waitForFunction(() => _persistedStateIsCurrent() && !_saveRetryDelay, null, { timeout: 15000 });
 
+    await test("saving: an older autosave answer cannot erase a title typed while it was in flight", async context => {
+        const page = await openEditor(context);
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        await page.route("**/api/presentations/*/", async route => {
+            if (route.request().method() === "PATCH") await gate;
+            await route.continue();
+        });
+        const pending = page.waitForRequest(request => request.method() === "PATCH");
+        await edit(page, "Before rename");
+        await pending;
+        const input = page.locator("#project-title-input");
+        await input.fill("New observations");
+        await input.press("Enter");
+        release();
+        await untilSaved(page);
+        assert(await input.inputValue() === "New observations", "the older title replaced the edited title");
+        assert(await page.evaluate(async () => (await testServerDeck()).title) === "New observations", "title lost on disk");
+    });
+
+    await test("saving: a deck named by its first slide while the cursor is in the title box shows that name on leaving it", async context => {
+        const page = await openEditor(context);
+        const input = page.locator("#project-title-input");
+        await page.evaluate(() => setCurrentPresentationTitle("Untitled Presentation"));
+        await input.click();
+        await edit(page, "Ice nucleation");
+        await page.waitForFunction(() => _lastPersistedTitle === "Ice nucleation");
+        await input.blur();
+        await page.waitForFunction(() => document.getElementById("project-title-input").value === "Ice nucleation", null, { timeout: 5000 });
+    });
+
     for (const how of ["drop", "lose"]) {
         await test(`saving: a save whose ${how === "drop" ? "request" : "answer"} is lost is made again by itself`, async context => {
             const page = await openEditor(context);
@@ -169,7 +200,9 @@ const drawnMolecule = async page => {
             await edit(page, "second");
             await page.waitForFunction(() => _saveRetryDelay > 0);
             assert(/kept here/.test(await hint(page)), `hint while offline: ${await hint(page)}`);
+            assert(await page.locator("#save-warning").isVisible(), "the offline warning is hidden");
             await untilSaved(page);
+            assert(await page.locator("#save-warning").isHidden(), "the offline warning remains after recovery");
             assert((await serverText(page)) === "second", `server has: ${await serverText(page)}`);
             assert(!(await page.evaluate(() => _saveConflict)), "reported as changed in another window");
         });
@@ -204,6 +237,7 @@ const drawnMolecule = async page => {
         await edit(page, "after the delete");
         await page.waitForFunction(() => _saveConflict?.deleted);
         assert(/deleted in another window/.test(await hint(page)), await hint(page));
+        assert(await page.locator("#save-warning").isVisible(), "the deleted project warning is hidden");
         assert(await page.evaluate(() => saveCurrentProject()), "Ctrl+S did not save it");
         const now = await page.evaluate(() => currentPresentationId);
         assert(now && now !== gone && (await serverText(page)) === "after the delete", "the work is not in a new project");

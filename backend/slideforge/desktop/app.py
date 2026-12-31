@@ -1,4 +1,4 @@
-"""`slideforge` command: start the local server and open the editor in a window (or the browser)."""
+"""`slidehelix` command: start the local server and open the editor in a window (or the browser)."""
 
 import argparse
 import errno

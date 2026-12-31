@@ -45,9 +45,19 @@ export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
 if [ "$UNINSTALL" = 1 ]; then
     say "Removing SlideHelix"
-    if command -v slideforge >/dev/null 2>&1; then slideforge --remove-shortcut || true; fi
-    if command -v uv >/dev/null 2>&1; then uv tool uninstall "$PACKAGE" || true; fi
-    say "Done. Your presentations are still in your SlideHelix data folder."
+    if ! command -v uv >/dev/null 2>&1; then
+        warn "uv was not found. For a pip installation, use python -m pip uninstall $PACKAGE."
+        exit 1
+    fi
+    # A copy that no longer starts cannot remove its icons, and must still be removable.
+    ICONS_LEFT="the menu entry and desktop icon could not be removed. Delete them by hand."
+    if command -v slidehelix >/dev/null 2>&1; then
+        slidehelix --remove-shortcut || warn "$ICONS_LEFT"
+    elif command -v slideforge >/dev/null 2>&1; then
+        slideforge --remove-shortcut || warn "$ICONS_LEFT"
+    fi
+    uv tool uninstall "$PACKAGE"
+    say "Done. Your presentations remain in their original data folder."
     exit 0
 fi
 
@@ -67,11 +77,16 @@ if [ "$SOURCE" != "pypi" ]; then SPEC="$SPEC @ $SOURCE"; fi
 # --refresh-package: download it again (the zip's address stays the same from one version to the next).
 uv tool install --upgrade --reinstall-package "$PACKAGE" --refresh-package "$PACKAGE" --python "$PYTHON_VERSION" "$SPEC"
 
+# A custom source can be a pre-rename release.
+COMMAND=slidehelix
+if ! command -v slidehelix >/dev/null 2>&1; then COMMAND=slideforge; fi
 say "Adding SlideHelix to your applications"
-if [ "$DESKTOP_ICON" = 1 ]; then
-    slideforge --install-shortcut
+if [ "$DESKTOP_ICON" = 1 ]; then set -- --install-shortcut; else set -- --install-shortcut --no-desktop-icon; fi
+if "$COMMAND" "$@"; then
+    OPEN="Open it from your applications menu or run: $COMMAND"
 else
-    slideforge --install-shortcut --no-desktop-icon
+    warn "SlideHelix works, but its shortcut could not be added (see above)."
+    OPEN="Open it with: $COMMAND"
 fi
 
 if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -84,11 +99,6 @@ if [ "$OS" = Linux ] && command -v ldconfig >/dev/null 2>&1 && ! ldconfig -p 2>/
     warn "if the window does not open, install the Qt helper library: sudo apt install libxcb-cursor0 (Debian/Ubuntu)."
 fi
 
-say "SlideHelix $(slideforge --version 2>/dev/null | awk '{print $2}') is installed."
-# A release from before the rename (SLIDEFORGE_SOURCE=pypi) has the old command only.
-COMMAND=slidehelix; command -v slidehelix >/dev/null 2>&1 || COMMAND=slideforge
-echo "    Open it from your applications menu or the desktop icon, or run: $COMMAND"
-case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *) echo "    (open a new terminal for the $COMMAND command to be found)" ;;
-esac
+VERSION=$("$COMMAND" --version)
+say "$VERSION is installed."
+echo "    $OPEN"

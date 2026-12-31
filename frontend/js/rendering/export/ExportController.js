@@ -51,7 +51,7 @@ export class ExportController {
         const svg = options.slideIndex === undefined
             ? SvgRenderer.renderScene(scene)
             : SvgRenderer.renderSlide(scene.slides[options.slideIndex], scene);
-        const filename = options.filename || (options.slideIndex === undefined ? "slideforge-scene.svg" : `slide-${options.slideIndex + 1}.svg`);
+        const filename = options.filename || (options.slideIndex === undefined ? "slidehelix-scene.svg" : `slide-${options.slideIndex + 1}.svg`);
         downloadTextFile(svg, filename, "image/svg+xml;charset=utf-8");
         return { scene, svg, validation };
     }

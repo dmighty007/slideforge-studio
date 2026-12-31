@@ -10,7 +10,7 @@ export class GraphSvgExporter {
         const url = URL.createObjectURL(blob);
         const anchor = window.document.createElement("a");
         anchor.href = url;
-        anchor.download = `slideforge-graph-${Date.now()}.svg`;
+        anchor.download = `slidehelix-graph-${Date.now()}.svg`;
         window.document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();

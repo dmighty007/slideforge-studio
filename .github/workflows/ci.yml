@@ -82,6 +82,7 @@ jobs:
           python -m pip install build
           python -m build --wheel
           python -m pip install dist/slideforge_studio-*.whl
+          slidehelix --version
           slideforge --version
       - run: npm ci
       - name: Install Chromium on Linux
@@ -135,6 +136,7 @@ jobs:
           curl --fail --silent "$SLIDEFORGE_TEST_URL" > /dev/null
       - name: Run browser regressions
         run: |
+          node tests/browser/test-projects-tab.js
           npm run test:ui
           npm run test:phase2
           npm run test:animations
@@ -147,7 +149,7 @@ jobs:
       - name: Run landscape and saving tests against the desktop app's server
         run: |
           pip install -e .
-          slideforge --no-open --port 8079 --data-dir /tmp/slideforge-desktop-data > /tmp/slideforge-desktop-server.log 2>&1 &
+          slidehelix --no-open --port 8079 --data-dir /tmp/slideforge-desktop-data > /tmp/slideforge-desktop-server.log 2>&1 &
           for attempt in {1..30}; do
             if grep -q 'running at' /tmp/slideforge-desktop-server.log; then
               break
@@ -156,6 +158,7 @@ jobs:
           done
           DESKTOP_URL=$(grep -o 'http://127.0.0.1:8079/?token=[^ ]*' /tmp/slideforge-desktop-server.log | head -1)
           test -n "$DESKTOP_URL"
+          SLIDEFORGE_TEST_URL="$DESKTOP_URL" node tests/browser/test-start-screen.js
           SLIDEFORGE_TEST_URL="$DESKTOP_URL" LANDSCAPE_TEST_OUTPUT=/tmp/slideforge-landscape-exports npm run test:landscape
           SLIDEFORGE_TEST_URL="$DESKTOP_URL" npm run test:audit-fixes
           SLIDEFORGE_TEST_URL="$DESKTOP_URL" npm run test:render-performance

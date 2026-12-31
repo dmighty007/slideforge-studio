@@ -12,7 +12,7 @@ export function exportMermaidSvg(element) {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `slideforge-mermaid-${Date.now()}.svg`;
+    anchor.download = `slidehelix-mermaid-${Date.now()}.svg`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
