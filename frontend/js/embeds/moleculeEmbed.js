@@ -39,7 +39,7 @@ function normalizeMoleculePlayback(raw = {}) {
 
 function createDefaultMoleculeContent() {
     return [
-        "HEADER    SLIDEFORGE MOLECULE PLACEHOLDER",
+        "HEADER    SLIDEHELIX MOLECULE PLACEHOLDER",
         "ATOM      1  N   GLY A   1      -1.250   0.000   0.000  1.00 20.00           N",
         "ATOM      2  CA  GLY A   1       0.000   0.000   0.000  1.00 20.00           C",
         "ATOM      3  C   GLY A   1       1.180   0.720   0.000  1.00 20.00           C",

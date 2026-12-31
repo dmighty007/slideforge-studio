@@ -1828,9 +1828,6 @@ body.whiteboard-mode-active #insert-toolbar-row .toolbar-secondary-bar {
         padding-right: 9px;
     }
 
-    .toolbar-product {
-        display: none;
-    }
 }
 
 @media (max-width: 1120px) {

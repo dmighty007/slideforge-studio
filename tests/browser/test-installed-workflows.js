@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const repo = path.resolve(__dirname, '../..');
 
 function startInstalledApp(work) {
-    const server = spawn('slideforge', ['--no-open', '--data-dir', path.join(work, 'data')], {
+    const server = spawn('slidehelix', ['--no-open', '--data-dir', path.join(work, 'data')], {
         cwd: work,
         env: { ...process.env, SLIDEFORGE_NO_UPDATE_CHECK: '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -58,6 +58,31 @@ async function exportPdf(page, work, filename) {
 async function openHome(page) {
     await page.getByTitle('Start screen: recent and new presentations', { exact: true }).click();
     await page.locator('#start-screen').waitFor();
+}
+
+async function checkSvgDownloads(page) {
+    for (const [kind, filename] of [
+        ['scene', /^slidehelix-scene\.svg$/],
+        ['graph', /^slidehelix-graph-\d+\.svg$/],
+        ['mermaid', /^slidehelix-mermaid-\d+\.svg$/],
+    ]) {
+        const download = page.waitForEvent('download', { timeout: 10000 });
+        await page.evaluate(async kind => {
+            if (kind === 'scene') {
+                window.exportPresentationSceneSVG();
+            } else if (kind === 'graph') {
+                const { GraphSvgExporter } = await import('/js/graph/exporters/GraphSvgExporter.js');
+                GraphSvgExporter.download({ nodes: [], edges: [] });
+            } else {
+                const { exportMermaidSvg } = await import('/js/mermaid/mermaid-export.js');
+                exportMermaidSvg({ svgContent: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="5" height="5"/></svg>' });
+            }
+        }, kind);
+        const file = await download;
+        assert.match(file.suggestedFilename(), filename);
+        assert.match(await readFile(await file.path(), 'utf8'), /<svg\b/);
+    }
+    console.log('PASS SlideHelix SVG downloads for scenes, graphs and Mermaid diagrams');
 }
 
 async function checkExample(page, work) {
@@ -129,7 +154,9 @@ async function checkImport(page, work, { format, file, expectedChanges, elementT
         });
         await page.goto(url);
         await page.waitForFunction(() => _presentationPersistenceReady && currentAuthUser);
+        assert.match(await page.title(), /SlideHelix/);
         await checkExample(page, work);
+        await checkSvgDownloads(page);
         await checkImport(page, work, {
             format: 'PowerPoint', file: 'Calibration.pptx', elementType: 'chart',
             expectedChanges: [
@@ -148,7 +175,7 @@ async function checkImport(page, work, { format, file, expectedChanges, elementT
         await browser?.close();
         if (app?.server.pid && app.server.exitCode === null && app.server.signalCode === null) {
             const closed = new Promise(resolve => app.server.once('close', resolve));
-            // On Windows `slideforge` is a launcher, and Python runs in a child that keeps the database open.
+            // On Windows `slidehelix` is a launcher, and Python runs in a child that keeps the database open.
             if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(app.server.pid), '/t', '/f'], { stdio: 'ignore' });
             else app.server.kill();
             await closed;

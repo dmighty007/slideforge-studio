@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <!-- SEO & Metadata -->
-    <title>SlideHelix — Professional AI-Powered Presentation Builder</title>
-    <meta name="description" content="SlideHelix is a professional, AI-powered presentation builder designed for speed, beauty, and impact. Create stunning slides with our minimal SaaS editor, intelligent layouts, and high-quality exports." />
-    <meta name="keywords" content="presentation builder, slide maker, AI presentation, online slides, professional presentations, PowerPoint alternative, SlideHelix" />
+    <title>SlideHelix — Scientific presentation software</title>
+    <meta name="description" content="Build slides with editable charts, equations and interactive molecules. Present live or export to PowerPoint, PDF and offline HTML." />
+    <meta name="keywords" content="scientific presentations, research slides, charts, LaTeX, molecular visualization, PowerPoint, SlideHelix" />
     <meta name="author" content="SlideHelix Team" />
 
     <!-- Favicon -->
@@ -17,14 +17,14 @@
     <!-- Open Graph / Social -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="/" />
-    <meta property="og:title" content="SlideHelix — Professional AI-Powered Presentation Builder" />
-    <meta property="og:description" content="Design stunning presentations in minutes with SlideHelix's minimal, intuitive AI-guided editor." />
+    <meta property="og:title" content="SlideHelix — Scientific presentation software" />
+    <meta property="og:description" content="Build slides with editable charts, equations and interactive molecules. Present live or export to PowerPoint, PDF and offline HTML." />
     <meta property="og:image" content="assets/favicon.png" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="SlideHelix — Professional AI-Powered Presentation Builder" />
-    <meta name="twitter:description" content="Design stunning presentations in minutes with SlideHelix's minimal, intuitive AI-guided editor." />
+    <meta name="twitter:title" content="SlideHelix — Scientific presentation software" />
+    <meta name="twitter:description" content="Build slides with editable charts, equations and interactive molecules. Present live or export to PowerPoint, PDF and offline HTML." />
     <meta name="twitter:image" content="assets/favicon.png" />
 
     <script src="vendor/chart.js/chart.umd.min.js"></script>
@@ -52,12 +52,12 @@
 
     <!-- App Styles -->
     <link rel="stylesheet" href="css/base.css?v=20261231-slidehelix" />
-    <link rel="stylesheet" href="css/layout.css?v=20261102-icons" />
+    <link rel="stylesheet" href="css/layout.css?v=20261231-toolbar" />
     <link rel="stylesheet" href="css/components.css?v=20261231-slidehelix" />
     <link rel="stylesheet" href="css/properties.css?v=20261231-design" />
-    <link rel="stylesheet" href="css/start-screen.css?v=20261231-design" />
+    <link rel="stylesheet" href="css/start-screen.css?v=20261231-home" />
     <link rel="stylesheet" href="css/dark-mode.css?v=20261001-dark" />
-    <link rel="stylesheet" href="css/editor-chrome.css?v=20261018" />
+    <link rel="stylesheet" href="css/editor-chrome.css?v=20261231-status" />
     <!-- Tailwind's utilities, built ahead by tools/build-tailwind.cjs (last, where its in-page compiler put them). The
          compiler rescanned the page on every change: over a second per edit on a 200-slide deck. -->
     <link rel="stylesheet" href="css/tailwind.css?v=20261102" />
@@ -67,11 +67,11 @@
         <div class="entry-hero-content">
             <div class="entry-hero-copy">
                 <div class="entry-brand">
-                    <span class="entry-brand-mark"><i class="fa-solid fa-layer-group"></i></span>
+                    <img class="entry-brand-mark" src="assets/favicon.svg" alt="" />
                     <span>SlideHelix</span>
                 </div>
                 <h1>SlideHelix</h1>
-                <p class="entry-hero-lede">Build, import, refine, and present polished slide decks from one focused workspace.</p>
+                <p class="entry-hero-lede">Create scientific slides with editable charts, equations and interactive molecules.</p>
                 <div class="entry-hero-actions">
                     <button type="button" class="entry-secondary-action" onclick="continueAsGuest()">
                         Continue locally
@@ -110,9 +110,7 @@
     <header id="app-toolbar" class="toolbar-shell z-30 shrink-0">
         <div class="toolbar-primary-row">
             <div class="toolbar-brand">
-                <div class="toolbar-logo">
-                    <i class="fa-solid fa-layer-group text-white text-xs"></i>
-                </div>
+                <img class="toolbar-logo" src="assets/favicon.svg" alt="" />
                 <div class="toolbar-brand-copy">
                     <span class="toolbar-product">SlideHelix</span>
                     <div class="toolbar-meta">
@@ -124,10 +122,10 @@
 
             <div class="toolbar-project">
                 <div class="toolbar-cluster">
-                    <button onclick="openStartScreen()" class="toolbar-btn" title="Start screen: recent and new presentations">
+                    <button onclick="openStartScreen()" class="toolbar-btn" title="Start screen: recent and new presentations" aria-label="Home">
                         <i class="fa-solid fa-house text-sm"></i>
                     </button>
-                    <button onclick="createNewProject()" class="toolbar-btn" title="New Project">
+                    <button onclick="createNewProject()" class="toolbar-btn" title="New Project" aria-label="New presentation">
                         <i class="fa-regular fa-file text-sm"></i>
                     </button>
                     <button onclick="openProjectsTab()" class="toolbar-btn" title="Projects (Ctrl+O)" aria-label="Open Projects tab">
@@ -143,13 +141,13 @@
                                 value="Untitled Presentation"
                                 placeholder="Project title"
                                 class="toolbar-title-input"
-                                title="Project Title"
+                                title="Project Title" aria-label="Presentation title"
                             />
                             <span id="project-save-hint" class="toolbar-title-hint">Saved</span>
                             <button id="import-review-button" type="button" class="toolbar-btn" onclick="showOfficeImportReview()" title="Review import" aria-label="Review import" hidden>
                                 <i class="fa-solid fa-list-check" aria-hidden="true"></i>
                             </button>
-                            <button onclick="saveProjectFromUi()" class="toolbar-btn toolbar-btn-primary toolbar-save-btn" title="Save Project">
+                            <button onclick="saveProjectFromUi()" class="toolbar-btn toolbar-btn-primary toolbar-save-btn" title="Save Project" aria-label="Save project">
                                 <i class="fa-regular fa-floppy-disk text-sm"></i>
                             </button>
                         </div>
@@ -878,6 +876,8 @@
         </aside>
     </div>
 
+    <div id="save-warning" role="alert" aria-atomic="true"></div>
+
     <!-- Timeline Editor Panel (docked at bottom, hidden by default) -->
     <div id="timeline-editor-panel" style="display:none;"></div>
 
@@ -1187,8 +1187,8 @@
     <script src="js/ui/busy-overlay.js?v=20261230-viewer"></script>
     <script src="js/ui/select-menu.js"></script>
     <script src="js/core/pageSetup.js?v=20261231-circles"></script>
-    <script src="js/core/state.js?v=20261231-slidehelix"></script>
-    <script src="js/core/persistence.js?v=20261223-audit"></script>
+    <script src="js/core/state.js?v=20261231-titles"></script>
+    <script src="js/core/persistence.js?v=20261231-titles"></script>
     <script src="js/plugins/plugins.js?v=20261231-slidehelix"></script>
     <script src="js/plugins/scientific-plots.js?v=20261230-import"></script>
     <script src="js/animations/animation-utils.js"></script>
@@ -1303,7 +1303,7 @@
     <script src="js/editor/insert-toolbar.js?v=20261018"></script>
     <script src="js/editor/contextMenu.js"></script>
     <script src="js/ui/project-tabs.js?v=20261223-audit"></script>
-    <script src="js/ui/start-screen.js?v=20261231-slidehelix"></script>
+    <script src="js/ui/start-screen.js?v=20261231-home"></script>
     <script src="js/ui/share.js?v=20261231-slidehelix"></script>
     <script src="js/ui/plugin-manager.js?v=20261231-slidehelix"></script>
     <script src="js/ui/app-theme.js?v=20261001"></script>

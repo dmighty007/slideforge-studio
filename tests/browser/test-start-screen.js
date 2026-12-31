@@ -52,8 +52,31 @@ async function test(name, fn) {
         assert(await page.evaluate(() => isStartScreenOpen()), "Escape closed the screen with no project open");
     });
 
-    await test("New presentation creates a project and shows the editor", async () => {
-        await page.locator("#sf-start-new").click();
+    await test("import and featured themes fit the desktop window and narrow screens do not scroll sideways", async () => {
+        const original = page.viewportSize();
+        for (const [width, height] of [[1024, 680], [1280, 720], [390, 844]]) {
+            await page.setViewportSize({ width, height });
+            const fits = await page.evaluate(() => {
+                const body = document.querySelector(".sf-start__body");
+                const tiles = document.querySelectorAll(innerWidth > 900 ? ".sf-import, .sf-theme, .sf-more-themes" : ".sf-import");
+                return body.scrollWidth <= body.clientWidth && [...tiles].every(tile => {
+                    const box = tile.getBoundingClientRect();
+                    return box.width && document.elementFromPoint(box.left + 5, box.bottom - 6)?.closest("button") === tile;
+                });
+            });
+            assert(fits, `start screen controls clipped at ${width}×${height}`);
+            const scrolled = await page.evaluate(() => {
+                const root = document.getElementById("start-screen");
+                root.scrollTo(500, 500);
+                return [root.scrollLeft, root.scrollTop];
+            });
+            assert(!scrolled.some(Boolean), `the whole screen scrolled by ${scrolled} at ${width}×${height}`);
+        }
+        await page.setViewportSize(original);
+    });
+
+    await test("New presentation creates one project even on a double click", async () => {
+        await page.locator("#sf-start-new").evaluate(button => { button.click(); button.click(); });
         await page.waitForFunction(() => !isStartScreenOpen() && currentPresentationId);
         assert(writes.filter(m => m === "POST").length === 1, `expected one created project, saw ${writes.join(",")}`);
     });
@@ -128,6 +151,9 @@ async function test(name, fn) {
         const total = await page.evaluate(() => Object.keys(PRESENTATION_THEMES).length);
         const featured = await page.evaluate(() => START_SCREEN_THEMES.length);
         assert(before === featured && after === total && !(await page.locator(".sf-more-themes").count()), `tiles ${before} -> ${after} of ${total}`);
+        await page.locator(".sf-themes-collapse").click();
+        assert(await page.locator(".sf-theme").count() === featured, "theme collection did not collapse");
+        assert(await page.locator(".sf-more-themes").evaluate(node => document.activeElement === node), "theme focus lost");
         await page.keyboard.press("Escape");
         await page.waitForFunction(() => !isStartScreenOpen());
     });

@@ -17,9 +17,17 @@ $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 
 if ($env:SLIDEFORGE_UNINSTALL -eq "1") {
     Say "Removing SlideHelix"
-    if (Get-Command slideforge -ErrorAction SilentlyContinue) { slideforge --remove-shortcut }
-    if (Get-Command uv -ErrorAction SilentlyContinue) { uv tool uninstall $Package }
-    Say "Done. Your presentations are still in your SlideHelix data folder."
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+        throw "uv was not found. For a pip installation, use python -m pip uninstall $Package."
+    }
+    $Launcher = if (Get-Command slidehelix -ErrorAction SilentlyContinue) { "slidehelix" } else { "slideforge" }
+    # A copy that no longer starts cannot remove its icons, and must still be removable.
+    $Removed = $false
+    try { & $Launcher --remove-shortcut; $Removed = $LASTEXITCODE -eq 0 } catch { Write-Host $_ }
+    if (-not $Removed) { Write-Host "Note: the Start menu entry and desktop icon could not be removed. Delete them by hand." -ForegroundColor Yellow }
+    uv tool uninstall $Package
+    if ($LASTEXITCODE -ne 0) { throw "SlideHelix could not be removed." }
+    Say "Done. Your presentations remain in their original data folder."
     return
 }
 
@@ -37,9 +45,15 @@ uv tool install --upgrade --reinstall-package $Package --refresh-package $Packag
 if ($LASTEXITCODE -ne 0) { throw "SlideHelix could not be installed." }
 
 Say "Adding SlideHelix to the Start menu and the desktop"
-if ($env:SLIDEFORGE_NO_DESKTOP_ICON -eq "1") { slideforge --install-shortcut --no-desktop-icon } else { slideforge --install-shortcut }
+$Launcher = if (Get-Command slidehelix -ErrorAction SilentlyContinue) { "slidehelix" } else { "slideforge" }
+if ($env:SLIDEFORGE_NO_DESKTOP_ICON -eq "1") { & $Launcher --install-shortcut --no-desktop-icon } else { & $Launcher --install-shortcut }
+$Open = "Open it from the Start menu or run $Launcher."
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Note: SlideHelix works, but its shortcut could not be added (see above)." -ForegroundColor Yellow
+    $Open = "Open it with: $Launcher"
+}
 
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "Note: videos need ffmpeg to be converted for the app: winget install ffmpeg" -ForegroundColor Yellow
 }
-Say "SlideHelix is installed. Open it from the Start menu or the desktop icon."
+Say "SlideHelix is installed. $Open"

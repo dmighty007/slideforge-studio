@@ -731,9 +731,10 @@ function updateProjectTitleUi() {
 let _projectHintLockUntil = 0;
 
 function setProjectSaveHint(message, tone = "muted") {
+    window.updateSaveWarning?.();
     const hint = document.getElementById("project-save-hint");
     if (!hint) return;
-    if (_projectHintLockUntil > Date.now() && /saved|saving/i.test(String(message))) return;
+    if (_projectHintLockUntil > Date.now() && tone !== "danger" && /saved|saving/i.test(String(message))) return;
     hint.textContent = message;
     hint.style.color =
         tone === "success" ? "#047857" : tone === "warn" ? "#b45309" : tone === "danger" ? "#b91c1c" : "#94a3b8";
@@ -2367,6 +2368,12 @@ function setCurrentPresentationTitle(title) {
     window.updateProjectTabTitle?.();
 }
 
+function applySavedTitle(titleAtRequest, savedTitle) {
+    // A slow response must not replace a later rename or reset the caret while typing.
+    if (currentPresentationTitle !== titleAtRequest || document.activeElement?.id === "project-title-input") return;
+    setCurrentPresentationTitle(savedTitle);
+}
+
 async function createPresentationRecord() {
     const generation = _presentationLoadGeneration;
     const originalId = currentPresentationId;
@@ -2375,6 +2382,7 @@ async function createPresentationRecord() {
         await syncMoleculeViewStatesFromDom();
     }
     if (!stillCurrent()) return null;
+    const titleAtRequest = currentPresentationTitle;
     const payload = {
         title: _inferPresentationTitle(),
         presentationTheme: state.presentationTheme,
@@ -2387,7 +2395,7 @@ async function createPresentationRecord() {
     if (!stillCurrent()) return null;
     currentPresentationId = created.id;
     currentPresentationAutosaveVersion = created.autosaveVersion || 1;
-    setCurrentPresentationTitle(created.title || payload.title);
+    applySavedTitle(titleAtRequest, created.title || payload.title);
     localStorage.setItem(PRESENTATION_STORAGE_KEY, currentPresentationId);
     _lastPersistedFingerprint = JSON.stringify(created.state || payload.state);
     _lastPersistedTitle = created.title || payload.title;
@@ -2602,7 +2610,7 @@ async function saveProjectFromUi() {
         button._savedTimer = setTimeout(() => {
             button.innerHTML = button._idleHtml;
             button.classList.remove("is-saved");
-            button.removeAttribute("aria-label");
+            button.setAttribute("aria-label", "Save project");
             button._savedTimer = null;
         }, 1600);
     }

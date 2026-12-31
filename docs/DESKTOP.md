@@ -1,4 +1,4 @@
-# SlideHelix Studio
+# SlideHelix
 
 A presentation editor that runs on your own computer. Build slides on a free canvas with text, shapes, pictures, tables, charts, LaTeX equations, Mermaid diagrams, 3D molecules, PDFs and videos. Then present them with animations, or export to PowerPoint (.pptx), PDF or a web page.
 
@@ -128,19 +128,19 @@ Each file given opens as a new project, as Import on the start screen would; sev
 SlideHelix is already running, they open in its window instead of starting a second copy (a file given during a
 slide show opens when the show ends). A missing or unsupported file is reported before anything starts.
 
-SlideHelix opens on a start screen. It lists your recent presentations and offers:
-- a new blank deck;
-- a deck in one of six themes;
-- an import from PowerPoint (.pptx), Keynote (.key), a PDF (its pages as slides) or a SlideHelix .json file.
+On first launch, **Home** offers a blank presentation, an editable scientific example and a row of theme previews.
+Choose **More themes** to see the full collection. Each preview starts a new deck.
+Import PowerPoint (.pptx), Keynote (.key), PDF (one slide per page) or a SlideHelix JSON export to create a separate project.
 
-Reopen the start screen any time with the house button in the toolbar. Nothing is created until you choose (or start editing).
+Choose **Projects** to search or sort saved presentations. After you close the app, it remembers whether you were
+working in a deck or browsing the start screen. The house button in the toolbar returns to **Home**.
 
 Other options: `--port N`, `--data-dir PATH`, `--version`. By default SlideHelix reuses the port from its last launch, so the editor reopens your project; if that port is taken, it picks a free one.
 
 Only one SlideHelix runs per data directory. Starting it again opens the running instance in your browser instead.
 
 - **Windows:** `slidehelix-gui` starts it without a console window and reports problems in a dialog.
-- **Icons:** `slidehelix --install-shortcut` adds SlideHelix to your applications menu (Linux, macOS's ~/Applications, the Windows Start menu) and puts its icon on your desktop; add `--no-desktop-icon` for the menu only. `slidehelix --remove-shortcut` takes them away again. The one-line installers do this for you.
+- **Icons:** `slidehelix --install-shortcut` adds SlideHelix to your applications menu (Linux, macOS's ~/Applications, the Windows Start menu) and puts its icon on your desktop; add `--no-desktop-icon` for the menu only. `slidehelix --remove-shortcut` takes them away again. The one-line installers do this for you. If another installation already uses a shortcut, remove it from that installation first or start this copy with `slidehelix`.
 
 ## Your data
 
@@ -191,7 +191,7 @@ These features use programs that pip cannot install. When a program is missing, 
 
 ## Licenses
 
-SlideHelix Studio is free software under the GNU Affero General Public License v3.0 or later (it builds on PyMuPDF, which is offered under the same licence). Bundled libraries and fonts are listed in THIRD_PARTY_NOTICES.md.
+SlideHelix is free software under the GNU Affero General Public License v3.0 or later (it builds on PyMuPDF, which is offered under the same licence). Bundled libraries and fonts are listed in THIRD_PARTY_NOTICES.md.
 
 It depends on PyMuPDF for reading PDFs, which is licensed under the GNU AGPL v3 (or a commercial license from Artifex). Installing SlideHelix with pip downloads PyMuPDF separately under its own license. If you redistribute SlideHelix bundled with PyMuPDF, for example in an installer, the AGPL's terms apply to that bundle.
 

@@ -51,6 +51,19 @@ slidehelix --no-open
 
 This only starts the server and prints its address. Open the whole address, including `?token=…`. The server listens on the machine itself, so forward the port to reach it from elsewhere.
 
+## Saving presentations
+
+### The server cannot be reached
+
+Keep the editor open. SlideHelix retries the save automatically and clears the warning when it succeeds.
+For a separate copy while you wait, export the presentation as JSON.
+
+### Another window changed or deleted the project
+
+If another window saved a different version, export your current edits as JSON before choosing which copy to keep.
+Reload to use the other window's version, or press ++ctrl+s++ to save your version over it.
+If the other window deleted the project, ++ctrl+s++ saves the open deck as a new project.
+
 ## Trajectories and structures
 
 ### The trajectory is rejected

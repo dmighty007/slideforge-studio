@@ -14,6 +14,8 @@ let _startScreenProjects = [];
 let _startScreenReturnFocus = null;
 let _startScreenTab = "home";
 let _startProjectsRequest = 0;
+let _startActionPending = false;
+let _startCloseTimer;
 
 function _startEl(tag, className, text) {
     const node = document.createElement(tag);
@@ -69,7 +71,10 @@ function _startShowError(message) {
 }
 
 async function _startRun(button, action) {
+    if (_startActionPending || document.getElementById("start-screen")?.classList.contains("sf-start--leaving")) return;
+    _startActionPending = true;
     _startShowError("");
+    button?.setAttribute("aria-busy", "true");
     button?.classList.add("sf-card--busy");
     try {
         await action();
@@ -78,6 +83,8 @@ async function _startRun(button, action) {
         console.warn("Start screen action failed:", err);
         _startShowError(err?.message ? `Something went wrong: ${err.message}` : "Something went wrong. Please try again.");
     } finally {
+        _startActionPending = false;
+        button?.removeAttribute("aria-busy");
         button?.classList.remove("sf-card--busy");
     }
 }
@@ -146,8 +153,15 @@ function _startConfirmDelete(card, project) {
             _startShowError(`Could not delete: ${err?.message || err}`);
         }
     });
+    confirm.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            event.stopPropagation();
+            event.preventDefault();
+            cancel.click();
+        }
+    });
     card.append(confirm);
-    remove.focus();
+    cancel.focus();
 }
 
 function _startProjectCard(project, index) {
@@ -204,7 +218,7 @@ let _startShowAllProjects = false;
 
 function _startRenderProjects() {
     const grid = document.getElementById("sf-start-recent");
-    if (!grid) return;
+    if (!grid || grid.getAttribute("aria-busy") === "true" || grid.dataset.loadFailed) return;
     const query = (document.getElementById("sf-start-search")?.value || "").trim().toLowerCase();
     const projects = _startScreenProjects.filter(
         project => !query || `${project.title} ${project.coverTitle || ""}`.toLowerCase().includes(query),
@@ -220,7 +234,7 @@ function _startRenderProjects() {
         const empty = _startEl("div", "sf-recent__empty");
         empty.append(_startIcon("fa-regular fa-folder-open"));
         empty.append(_startEl("strong", "", "No presentations yet"));
-        empty.append(_startEl("span", "", _startScreenTab === "projects" ? "Use New presentation to create your first project." : "Create one on the left. It will show up here next time."));
+        empty.append(_startEl("span", "", _startScreenTab === "projects" ? "Use New presentation to create your first project." : "Start a new presentation or import a file. Your recent work will appear here."));
         grid.append(empty);
         return;
     }
@@ -249,6 +263,8 @@ async function _startLoadProjects() {
     if (count) count.textContent = "Loading projects…";
     const grid = document.getElementById("sf-start-recent");
     if (grid) {
+        delete grid.dataset.loadFailed;
+        grid.setAttribute("aria-busy", "true");
         grid.replaceChildren(...Array.from({ length: 4 }, () => _startEl("div", "sf-skeleton")));
     }
     try {
@@ -261,9 +277,17 @@ async function _startLoadProjects() {
         document.getElementById("sf-project-count").textContent = "Projects unavailable";
         _startScreenProjects = [];
         if (grid) {
-            grid.replaceChildren(_startEl("div", "sf-recent__message", "Recent presentations could not be loaded."));
+            grid.dataset.loadFailed = "true";
+            const message = _startEl("div", "sf-recent__message", "Recent presentations could not be loaded.");
+            const retry = _startEl("button", "sf-recent__more", "Try again");
+            retry.type = "button";
+            retry.addEventListener("click", _startLoadProjects);
+            message.append(retry);
+            grid.replaceChildren(message);
         }
         return;
+    } finally {
+        if (request === _startProjectsRequest) grid?.removeAttribute("aria-busy");
     }
     _startRenderProjects();
 }
@@ -290,15 +314,7 @@ function _buildStartScreen() {
     const brand = _startEl("div", "sf-start__brand");
     const heading = _startEl("h1", "", "SlideHelix");
     heading.id = "sf-start-title";
-    brand.append(
-        heading,
-        _startEl(
-            "p",
-            "",
-            "Build polished slide decks on a free-form canvas: text, charts, equations, diagrams and molecules, " +
-                "with animations and a presenter view. Export to PowerPoint and PDF when you are done.",
-        ),
-    );
+    brand.append(heading, _startEl("p", "", "Scientific figures. Presentation ready."));
     const close = _startEl("button", "sf-start__close");
     close.id = "sf-start-close";
     close.type = "button";
@@ -340,9 +356,9 @@ function _buildStartScreen() {
     const blankIcon = _startEl("span", "sf-new__icon");
     blankIcon.append(_startIcon("fa-solid fa-plus"));
     const blankText = _startEl("div");
-    blankText.append(_startEl("strong", "", "New presentation"), _startEl("span", "", "Start from a blank deck"));
+    blankText.append(_startEl("strong", "", "New presentation"), _startEl("span", "", "Start with a blank slide"));
     blank.append(blankIcon, blankText);
-    blank.addEventListener("click", () => _startRun(null, _startNewPresentation()));
+    blank.addEventListener("click", () => _startRun(blank, _startNewPresentation()));
     create.append(blank);
 
     const example = _startEl("button", "sf-new sf-new--example");
@@ -351,7 +367,7 @@ function _buildStartScreen() {
     const exampleIcon = _startEl("div", "sf-new__icon");
     exampleIcon.append(_startIcon("fa-solid fa-chart-line"));
     const exampleText = _startEl("div");
-    exampleText.append(_startEl("strong", "", "Open scientific example"), _startEl("span", "", "Edit a calibration chart and its equation"));
+    exampleText.append(_startEl("strong", "", "Open scientific example"), _startEl("span", "", "Edit a chart and its equation"));
     example.append(exampleIcon, exampleText);
     example.addEventListener("click", async () => {
         example.disabled = true;
@@ -365,36 +381,53 @@ function _buildStartScreen() {
     });
     create.append(example);
 
-    create.append(_startEl("h3", "", "Start with a theme"));
+    const themeSection = _startEl("section", "sf-start__themes");
+    themeSection.append(_startEl("h2", "", "Start with a theme"));
     const themes = _startEl("div", "sf-themes");
     const addThemeTile = id => {
         const tile = _startEl("button", "sf-theme");
         tile.type = "button";
         tile.title = `New presentation in the ${PRESENTATION_THEMES[id].label} theme`;
+        tile.setAttribute("aria-label", tile.title);
         const theme = PRESENTATION_THEMES[id];
         const cover = _startCover(id, "Aa");
         cover.setAttribute("aria-hidden", "true");
-        cover.style.setProperty("--cover-secondary", theme.cssVars["--slide-accent-2"]);
+        cover.style.setProperty("--cover-secondary", theme.cssVars?.["--slide-accent-2"] || theme.accentStrong || "#64748b");
         tile.append(cover, _startEl("span", "", theme.label));
-        tile.addEventListener("click", () => _startRun(null, _startNewPresentation(id)));
+        tile.addEventListener("click", () => _startRun(tile, _startNewPresentation(id)));
         themes.append(tile);
     };
     START_SCREEN_THEMES.filter(id => PRESENTATION_THEMES?.[id]).forEach(addThemeTile);
-    create.append(themes);
-    // The other themes on request: 11 of the 17 had no preview anywhere.
+    themeSection.append(themes);
+    // Keep the first row compact until the user asks for the complete gallery.
     const more = Object.keys(PRESENTATION_THEMES || {}).filter(id => !START_SCREEN_THEMES.includes(id));
     if (more.length) {
-        const moreButton = _startEl("button", "sf-more-themes", `More themes (${more.length})`);
+        const moreButton = _startEl("button", "sf-more-themes");
+        moreButton.append(_startIcon("fa-solid fa-palette"), _startEl("span", "", `More themes (${more.length})`));
         moreButton.type = "button";
+        const collapse = _startEl("button", "sf-themes-collapse", "Show fewer themes");
+        collapse.type = "button";
+        collapse.hidden = true;
+        themeSection.firstElementChild.append(collapse);
+        collapse.addEventListener("click", () => {
+            for (const tile of themes.querySelectorAll("[data-extra]")) tile.remove();
+            themes.append(moreButton);
+            collapse.hidden = true;
+            moreButton.focus();
+        });
         moreButton.addEventListener("click", () => {
             const firstNew = themes.children.length;
-            more.forEach(addThemeTile);
+            for (const id of more) {
+                addThemeTile(id);
+                themes.lastElementChild.dataset.extra = "";
+            }
+            collapse.hidden = false;
             // Focus stays in the screen (on the first new tile): with the button gone it fell to the page, and
             // Escape no longer closed the screen.
-            themes.children[firstNew]?.focus({ preventScroll: true });
+            const firstTile = themes.children[firstNew];
             moreButton.remove();
+            firstTile?.focus();
         });
-        // In the grid, beside the last tile: on a row of its own it pushed the import tiles further out of sight.
         themes.append(moreButton);
     }
 
@@ -420,7 +453,7 @@ function _buildStartScreen() {
     });
     create.append(imports);
 
-    create.append(_startEl("h3", "", "What you can build"));
+    create.append(_startEl("h3", "sf-features__title", "What you can build"));
     const features = _startEl("ul", "sf-features");
     START_SCREEN_FEATURES.forEach(([icon, text]) => {
         const item = _startEl("li");
@@ -471,7 +504,7 @@ function _buildStartScreen() {
     newProject.type = "button";
     newProject.addEventListener("click", () => _startRun(newProject, _startNewPresentation()));
     controls.append(count, sort, refresh, newProject);
-    recent.append(head, controls, grid);
+    recent.append(themeSection, head, controls, grid);
 
     body.append(create, recent);
 
@@ -569,7 +602,8 @@ function openStartScreen(tab = "home") {
     window.closeEditorDialogs?.({ all: true }); // nothing from the editor may sit on top of the start screen
     window.closeMermaidDialog?.();
     const root = document.getElementById("start-screen") || _buildStartScreen();
-    _startScreenReturnFocus = document.activeElement;
+    if (root.hidden) _startScreenReturnFocus = document.activeElement;
+    clearTimeout(_startCloseTimer);
     root.classList.remove("sf-start--leaving");
     root.hidden = false;
     document.body.classList.add("start-screen-open");
@@ -586,7 +620,7 @@ function openStartScreen(tab = "home") {
 
 function closeStartScreen({ force = false } = {}) {
     const root = document.getElementById("start-screen");
-    if (!root || root.hidden) return;
+    if (!root || root.hidden || root.classList.contains("sf-start--leaving")) return;
     if (!force && !_startCanClose()) return;
     _rememberLastView("editor");
     const finish = () => {
@@ -601,7 +635,7 @@ function closeStartScreen({ force = false } = {}) {
         return;
     }
     root.classList.add("sf-start--leaving");
-    setTimeout(finish, 190);
+    _startCloseTimer = setTimeout(finish, 190);
 }
 
 window.openStartScreen = openStartScreen;

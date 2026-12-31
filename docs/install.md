@@ -82,8 +82,8 @@ To uninstall an installer-managed copy:
     Remove-Item Env:SLIDEFORGE_UNINSTALL
     ```
 
-Your saved presentations are kept. For a pip installation, use
-`python -m pip uninstall slideforge-studio`.
+Your saved presentations are kept. For a pip installation, run `slidehelix --remove-shortcut`
+before `python -m pip uninstall slideforge-studio` so the app can remove its own shortcuts.
 
 ## Need help?
 

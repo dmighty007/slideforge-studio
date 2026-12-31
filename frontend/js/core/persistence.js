@@ -28,9 +28,23 @@ const _saveConflictMessage = () => (_saveConflict?.deleted ? SAVE_DELETED_MESSAG
 // A save that failed for a reason that passes (no connection, a server restarting) is tried again, less and less often
 // up to once a minute, and at once when the browser is back online. An edit made meanwhile tries sooner by itself.
 let _saveRetryDelay = 0;
+let _retryProjectId = null;
+
+// The toolbar hint also reports exports and edits. Keep unresolved save problems visible independently.
+function updateSaveWarning() {
+    const warning = document.getElementById("save-warning");
+    if (!warning) return;
+    let message = "";
+    if (_sessionLapsed) message = "Sign in again to save this project. Your changes are kept here.";
+    else if (_saveConflict?.id === currentPresentationId) message = _saveConflictMessage();
+    else if (_saveRetryDelay && _retryProjectId === currentPresentationId) message = SAVE_OFFLINE_MESSAGE;
+    if (warning.textContent !== message) warning.textContent = message;
+}
+
 const _isPassingFailure = err => !err?.status || err.status >= 500;
 function _retrySaveLater(err) {
     if (!_isPassingFailure(err) || _requestCancelledByLeaving(err)) return;
+    _retryProjectId = currentPresentationId;
     _saveRetryDelay = Math.min(60000, _saveRetryDelay ? _saveRetryDelay * 2 : 2000);
     schedulePresentationAutosave(_saveRetryDelay);
     setProjectSaveHint(SAVE_OFFLINE_MESSAGE, "danger");
@@ -68,8 +82,11 @@ async function _autosavePresentationOnce({ keepMine = false } = {}) {
     // One snapshot for the check, the request and the backup (each used to build its own).
     const persistable = getPersistableState();
     const fingerprint = JSON.stringify(persistable);
+    const titleAtRequest = currentPresentationTitle;
     const title = _inferPresentationTitle();
     if (fingerprint === _lastPersistedFingerprint && title === _lastPersistedTitle) {
+        _saveRetryDelay = 0;
+        applySavedTitle(titleAtRequest, title); // the save that named the deck leaves the box alone while it has the cursor
         setProjectSaveHint("All changes saved", "success");
         return false;
     }
@@ -119,7 +136,7 @@ async function _autosavePresentationOnce({ keepMine = false } = {}) {
     if (keepsReplaced && _keepReplacedOnSave === presentationId) _keepReplacedOnSave = null;
     if (!stillCurrent()) return false;
     currentPresentationAutosaveVersion = saved.autosaveVersion || currentPresentationAutosaveVersion;
-    setCurrentPresentationTitle(payload.title);
+    applySavedTitle(titleAtRequest, payload.title);
     _lastPersistedFingerprint = fingerprint;
     _lastPersistedTitle = payload.title;
     const current = _persistedStateIsCurrent();

@@ -5,6 +5,8 @@
 """
 
 import os
+import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -18,15 +20,10 @@ OLD_NAME = "SlideForge"  # until 0.9.1. The files whose names nobody sees (slide
 
 def _launcher() -> Path:
     """The program that opens SlideHelix without a terminal window."""
-    scripts = Path(sys.executable).parent  # the environment SlideHelix is installed in (a uv tool, a venv…)
-    for name in ("slideforge-gui.exe", "slideforge-gui", "slideforge.exe", "slideforge"):
-        candidate = scripts / name
+    for candidate in paths.launcher_paths():
         if candidate.is_file():
             return candidate
-    found = shutil.which("slideforge-gui") or shutil.which("slideforge")
-    if found:
-        return Path(found)
-    raise RuntimeError("could not find the slideforge program to start")
+    raise RuntimeError("Could not find the SlideHelix launcher in this Python environment.")
 
 
 def _desktop_dir() -> Path | None:
@@ -188,6 +185,12 @@ def _write_icns(target: Path) -> bool:
 
 def install(*, desktop: bool = True) -> list[Path]:
     """Add SlideHelix to the application menu and, with desktop=True, put its icon on the desktop."""
+    targets = _launchers(APP_NAME)
+    # On Linux the visible name changes while the pinned .desktop filename stays the same.
+    names = (APP_NAME, OLD_NAME) if sys.platform.startswith("linux") else (APP_NAME,)
+    for target in targets if desktop else targets[:1]:
+        if (target.exists() or target.is_symlink()) and not any(_replaceable(target, name) for name in names):
+            raise RuntimeError(f"Another application or installation already uses {target}. Its shortcut was left in place.")
     if sys.platform.startswith("linux"):
         return _install_linux(desktop)
     if sys.platform == "darwin":
@@ -196,7 +199,7 @@ def install(*, desktop: bool = True) -> list[Path]:
         written = _install_windows(desktop)
     else:
         raise RuntimeError(f"shortcuts are not supported on {sys.platform}")
-    _delete(_launchers(OLD_NAME))  # under the old name, beside the new ones
+    _remove_owned(OLD_NAME)
     return written
 
 
@@ -204,18 +207,71 @@ def rename_after_update() -> bool:
     """A copy that updated itself from SlideForge still has the icons the old version made: make them again under
     the new name, where they were. Only icons that start this copy, so a development checkout leaves them alone."""
     menu, *on_desktop = _launchers(OLD_NAME)
-    program = menu / "Contents" / "MacOS" / OLD_NAME if sys.platform == "darwin" else menu
-    try:
-        content = program.read_bytes()
-    except OSError:
+    if not _owned(menu, OLD_NAME):
         return False
-    if sys.platform.startswith("linux") and f"\nName={OLD_NAME}\n".encode() not in content:
-        return False
-    # A Windows .lnk holds the path in UTF-16: without its zero bytes it reads as plain text.
-    if str(Path(sys.executable).parent).lower() not in content.replace(b"\0", b"").decode("utf-8", "ignore").lower():
-        return False
-    install(desktop=any(path.is_symlink() or path.exists() for path in on_desktop))
+    install(desktop=any(_owned(path, OLD_NAME) for path in on_desktop))
     return True
+
+
+def _windows_target(link: Path) -> Path:
+    # Read the actual target, not the icon or working directory embedded in the same binary file.
+    script = (
+        "$ErrorActionPreference = 'Stop'; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SF_LINK); "
+        "[Console]::Write($s.TargetPath)"
+    )
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        env={**os.environ, "SF_LINK": str(link)}, capture_output=True, check=True, timeout=10,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    return Path(result.stdout.decode("utf-8-sig"))
+
+
+def _program(path: Path, name: str) -> Path | None:
+    """The program a launcher written by install() starts, or None for anything else. Never guess from a filename alone."""
+    try:
+        if sys.platform == "darwin":
+            bundle = Path.home() / "Applications" / f"{name}.app"
+            if path != bundle and (not path.is_symlink() or path.readlink() != bundle):
+                return None
+            contents = bundle / "Contents"
+            script = contents / "MacOS" / name
+            if any(p.is_symlink() for p in (bundle, contents, script.parent, script, contents / "Resources")):
+                return None
+            info = plistlib.loads((contents / "Info.plist").read_bytes())
+            if not isinstance(info, dict) or info.get("CFBundleIdentifier") != "io.github.dmighty007.slideforge":
+                return None
+            found = re.fullmatch(r'#!/bin/sh\nexec "(.+)" "\$@"\n', script.read_text(encoding="utf-8"))
+            return Path(found[1]) if found else None
+        if path.is_symlink() or not path.is_file():
+            return None
+        if sys.platform == "win32":
+            return _windows_target(path)
+        if sys.platform.startswith("linux"):
+            text = path.read_text(encoding="utf-8")
+            found = re.search(r'^Exec="(.+)"$', text, re.MULTILINE)
+            return Path(found[1]) if found and f"Name={name}" in text.splitlines() else None
+    except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
+        return None
+    return None
+
+
+def _owned(path: Path, name: str) -> bool:
+    """Whether this launcher starts this copy."""
+    return _program(path, name) in paths.launcher_paths()
+
+
+def _replaceable(path: Path, name: str) -> bool:
+    """Whether this launcher starts this copy, or a copy of the app that is no longer there."""
+    program = _program(path, name)
+    if program is None:
+        return False
+    try:
+        return program in paths.launcher_paths() or (paths.is_launcher(program) and not program.exists())
+    except OSError:  # a folder this user cannot look into: the program may well be there
+        return False
 
 
 def _launchers(name: str) -> list[Path]:
@@ -233,21 +289,24 @@ def _launchers(name: str) -> list[Path]:
 
 def remove() -> list[Path]:
     """Remove every launcher install() can make, and those made under the old name. Returns what was removed."""
-    candidates = _launchers(APP_NAME)
-    if sys.platform.startswith("linux"):
-        candidates.append(_xdg_data_home() / "icons" / "hicolor" / "256x256" / "apps" / "slideforge.png")
-    else:
-        candidates += _launchers(OLD_NAME)
-    return _delete(candidates)
+    removed = _remove_owned(APP_NAME) + _remove_owned(OLD_NAME)
+    if sys.platform.startswith("linux") and removed and not any(path.exists() for path in _launchers(APP_NAME)):
+        icon = _xdg_data_home() / "icons" / "hicolor" / "256x256" / "apps" / "slideforge.png"
+        if icon.is_file() and not icon.is_symlink():
+            icon.unlink()
+            removed.append(icon)
+    return removed
 
 
-def _delete(candidates: list[Path]) -> list[Path]:
+def _remove_owned(name: str) -> list[Path]:
     removed = []
-    for path in candidates:
-        if path.is_symlink() or path.is_file():
-            path.unlink()
-            removed.append(path)
-        elif path.is_dir():
+    # Check the desktop alias while its macOS bundle still exists.
+    for path in reversed(_launchers(name)):
+        if not _replaceable(path, name):
+            continue
+        if sys.platform == "darwin" and not path.is_symlink():
             shutil.rmtree(path)
-            removed.append(path)
+        else:
+            path.unlink()
+        removed.append(path)
     return removed

@@ -60,7 +60,7 @@ class QtPlatformTests(SimpleTestCase):
             self.assertFalse(app._open_window("http://127.0.0.1/", Path("/tmp"), gui=False))
         webview.create_window.assert_not_called()
         webview.start.assert_not_called()
-        self.assertIn("slideforge --browser", notify.call_args.args[0])
+        self.assertIn("slidehelix --browser", notify.call_args.args[0])
         self.assertIn("QT_QPA_PLATFORM=xcb", notify.call_args.args[0])
 
     def test_linux_probe_succeeds_and_inherits_platform_override(self):
@@ -114,7 +114,7 @@ class QtPlatformTests(SimpleTestCase):
                 self.subTest(error=error),
                 mock.patch.object(qt_support.sys, "platform", "linux"),
                 mock.patch.object(qt_support.subprocess, "run", side_effect=error),
-                self.assertRaisesRegex(RuntimeError, "slideforge --browser"),
+                self.assertRaisesRegex(RuntimeError, "slidehelix --browser"),
             ):
                 qt_support.check_platform()
 

@@ -4,6 +4,23 @@
     box-shadow: none;
     border-bottom: 1px solid var(--border);
 }
+/* Keep save conflicts and offline recovery visible even when the toolbar is compact. */
+#save-warning:empty { display: none; }
+#save-warning {
+    flex: none;
+    padding: 8px 16px;
+    border-top: 1px solid #f2c477;
+    background: #fffbeb;
+    color: #85410c;
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+}
+html[data-theme="dark"] #save-warning {
+    border-color: #885526;
+    background: #392812;
+    color: #fde5ad;
+}
 #app-toolbar .toolbar-cluster {
     background: transparent;
     border-color: transparent;
