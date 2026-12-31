@@ -111,6 +111,14 @@ from PyPI, then `slidehelix`, and `slidehelix --install-shortcut` for the icons.
 
 To run it from this repository instead, or to help build it, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## New in 0.11.0
+
+- **Drawing in talks:** chalk in three widths, an eraser, undo and a clearer laser, also in the offline web version.
+- **Animations:** see each step of a slide while you edit it. PDF, PNG and SVG show the slide as it ends.
+- **PowerPoint export** keeps motion paths and see-through colours, and includes whiteboard drawings.
+
+See the [0.11.0 release notes](docs/releases/v0.11.0.md).
+
 ## New in 0.10.0
 
 - **SlideForge is now SlideHelix.** Your presentations and settings carry over.
