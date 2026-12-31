@@ -188,8 +188,11 @@ async function test(name, fn) {
                 const transform = animation.frames[0].transform;
                 if (effect === 'fade' || effect === 'diffuse') assert(transform === 'none', `${effect}: ${transform}`);
                 else assert(transform !== 'none', `${effect} missing transform`);
-                await viewer.waitForTimeout(850);
-                assert(await viewer.locator('.presentation-slide.is-active').evaluate(el => el.getAnimations().length === 0), `${effect} did not settle`);
+                // The animation starts on a rendering frame, which may arrive later than the key event.
+                const finished = await viewer.waitForFunction(() =>
+                    document.querySelector('.presentation-slide.is-active')?.getAnimations().length === 0,
+                    null, { timeout: 3000 }).then(() => true, () => false);
+                assert(finished, `${effect} did not settle`);
             }
             // Changing direction while a transition is in flight cancels its old animations.
             await viewer.keyboard.press('ArrowLeft');
@@ -4386,6 +4389,231 @@ async function test(name, fn) {
             if (expect[action]) assert(expect[action].test(text), `"${text}" does not say what ${action} does`);
         });
         assert(labels.length === 4, `buttons: ${JSON.stringify(labels)}`);
+        await page.close();
+    });
+
+    await test("presentation ink: drawing follows the slide, survives resizing, and stays separate from the laser and other slides", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sf-ink-"));
+        const viewer = await context.newPage();
+        viewer.on("pageerror", error => errors.push(error.message));
+
+        async function exercise(show) {
+            const board = show.locator("canvas.presentation-chalkboard");
+            const laser = show.locator(".presentation-laser");
+            const stage = show.locator("#slides-container");
+            const hasInk = (fraction = 0.5) => board.evaluate((c, f) => {
+                const x = Math.round(c.width * 0.04), y = Math.round(c.height * f);
+                return !!c.getContext("2d").getImageData(x - 2, y - 2, 5, 5).data.some(v => v);
+            }, fraction);
+            const rect = await stage.boundingBox();
+            const x = Math.round(rect.x + rect.width * 0.04), y = Math.round(rect.y + rect.height / 2);
+            await show.mouse.move(x, y);
+            await show.keyboard.press("l");
+            const dot = await laser.boundingBox();
+            assert(Math.abs(dot.x + dot.width / 2 - x) < 1 && Math.abs(dot.y + dot.height / 2 - y) < 1, "laser starts off target");
+            assert(await laser.evaluate(el => getComputedStyle(el).opacity === "1"), "laser invisible");
+            await show.mouse.move(1, 1);
+            assert(await laser.evaluate(el => getComputedStyle(el).opacity === "0"), "laser follows pointer off slide");
+            await show.keyboard.press("b");
+            await show.mouse.move(x, y);
+            assert(await laser.evaluate(el => getComputedStyle(el).opacity === "0"), "laser still on with chalk");
+            const canvas = await board.boundingBox();
+            assert(Object.keys(rect).every(key => Math.abs(rect[key] - canvas[key]) < 1), "chalkboard does not cover slide");
+            await show.locator("[data-ink-width]").selectOption("9");
+            await show.mouse.down();
+            await show.mouse.move(x + 120, y, { steps: 6 });
+            await show.mouse.up();
+            assert(await hasInk(), "stroke near slide edge was lost");
+            const secondY = Math.round(rect.y + rect.height * 0.7);
+            await show.mouse.click(x, secondY);
+            await show.locator("[data-ink-eraser]").click();
+            await show.mouse.move(x + 60, y - 30);
+            await show.mouse.down();
+            await show.mouse.move(x + 60, y + 30);
+            await show.mouse.up();
+            assert(!(await hasInk()) && await hasInk(0.7), "eraser should remove just the crossed stroke");
+            await show.locator("[data-ink-undo]").click();
+            assert(await hasInk(), "undo did not restore the erased stroke");
+            await show.keyboard.press("e");
+            await show.keyboard.press("x");
+            assert(!(await hasInk()) && !(await hasInk(0.7)), "clear left marks");
+            await show.keyboard.press("Control+z");
+            assert(await hasInk() && await hasInk(0.7), "undo did not restore the cleared strokes");
+            await show.keyboard.press("Control+z");
+            assert(await hasInk() && !(await hasInk(0.7)), "undo order changed after erasing");
+            await show.keyboard.press("l");
+            assert(await board.isVisible() && await hasInk(), "switching tools hid the ink");
+            const cdp = await context.newCDPSession(show);
+            await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+            const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+            await touch("touchStart", [{ x: x + 270, y }]);
+            await touch("touchMove", [{ x: x + 40, y }]);
+            await touch("touchEnd", []);
+            assert(await hasInk(), "pointing with a finger changed slides");
+            assert(await laser.evaluate(el => getComputedStyle(el).opacity === "0"), "laser stayed visible after touch");
+            await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+            await cdp.detach();
+            await show.keyboard.press("ArrowRight");
+            assert(!(await hasInk()), "ink crossed to the next slide");
+            if (show === page) {
+                await show.keyboard.press("s");
+                assert(!await page.evaluate(() => state.slides[1].whiteboardElements?.length), "saved onto wrong slide");
+            }
+            await show.keyboard.press("ArrowLeft");
+            assert(await hasInk(), "returning lost the ink");
+            if (show === page && await page.evaluate(() => !!document.fullscreenElement)) {
+                await page.keyboard.press("f");
+                await page.waitForFunction(() => !document.fullscreenElement);
+            }
+            await show.setViewportSize({ width: 1110, height: 620 });
+            await show.waitForFunction(w => Math.abs(document.getElementById("slides-container").getBoundingClientRect().width - w) > 1, rect.width);
+            assert(await hasInk(), "resize lost the ink");
+            await show.keyboard.press("Control+z");
+            assert(!(await hasInk()), "undo left the stroke behind");
+            await show.keyboard.press("b");
+            const resized = await stage.boundingBox();
+            await show.mouse.click(resized.x + resized.width * 0.04, resized.y + resized.height / 2);
+            assert(await hasInk(), "a tap should draw a dot");
+            // The width that is already set, chosen again: the list must not keep the arrow keys.
+            const active = () => show.evaluate(() => [...document.querySelectorAll("#slides-container .presentation-slide")].findIndex(el => el.classList.contains("present") || el.classList.contains("is-active")));
+            const widths = show.locator("[data-ink-width]");
+            const width = await widths.inputValue(), at = await active();
+            await widths.click();
+            await show.keyboard.press("Enter");
+            await show.keyboard.press("ArrowRight");
+            await show.waitForTimeout(300);
+            assert(await widths.inputValue() === width && await active() === at + 1, "a key after choosing the same width was lost");
+            await show.keyboard.press("ArrowLeft");
+            await show.waitForTimeout(300);
+        }
+
+        try {
+            await page.setViewportSize({ width: 960, height: 840 });
+            await page.evaluate(async () => {
+                state.slides = ["ink-a", "ink-b"].map(id => ({ ...state.slides[0], id, elements: [] }));
+                renderSlidesFromState();
+                await togglePlayMode();
+            });
+            await page.waitForFunction(() => document.querySelector("#ink-a.present") && !_playModeEntering);
+            await exercise(page);
+            await page.mouse.click(260, 320, { button: "right" });
+            await page.locator("#present-context-save-btn").click();
+            const saved = await page.evaluate(() => state.slides[0].whiteboardElements?.[0]);
+            assert(await page.evaluate(() => state.slides[0].whiteboardElements.length === 1), "right-click drew a dot");
+            assert(saved?.geometry.points.length === 2 && saved.style.strokeWidth === 9, "saved dot missing or width changed");
+            assert(await page.locator("#ink-a .whiteboard-slide-layer path").count() === 1, "saving hid the stroke");
+            await page.evaluate(() => { setPresentationFreezeAnnotations(true); setPresentationSpotlightActive(true); });
+            await page.evaluate(() => togglePlayMode());
+            assert(!await page.locator(".presentation-spotlight-active, .is-frozen.presentation-chalkboard").count(), "tools leaked into editor");
+
+            const files = await page.evaluate(async () => {
+                const zip = await JSZip.loadAsync(await buildViewerBundle({ includeVendor: false }));
+                const out = {};
+                for (const [name, file] of Object.entries(zip.files)) if (!file.dir) out[name] = await file.async("base64");
+                return out;
+            });
+            for (const [name, data] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+                fs.writeFileSync(path.join(dir, name), Buffer.from(data, "base64"));
+            }
+            await viewer.setViewportSize({ width: 960, height: 840 });
+            await viewer.goto("file://" + path.join(dir, "index.html"));
+            assert(await viewer.evaluate(() => document.querySelector("#ink-a .whiteboard-slide-layer")?.naturalWidth > 0), "saved ink missing in Web export");
+            await exercise(viewer);
+            assert(!errors.length, errors.join("; "));
+        } finally {
+            await viewer.close();
+            await page.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    await test("whiteboard drawings and saved ink: deleted ones stay away, ink outlives the whiteboard, and exports have both", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        await page.evaluate(() => { state.slides[0].elements = []; state.slides[0].whiteboardElements = []; renderSlidesFromState(); });
+        const draw = async (...heights) => {
+            await page.evaluate(() => toggleWhiteboardMode());
+            await page.waitForTimeout(500);
+            await page.evaluate(() => setWhiteboardTool("pen"));
+            const box = await page.locator("#slides-container section.present").boundingBox();
+            for (const height of heights) {
+                const y = box.y + box.height * height;
+                await page.mouse.move(box.x + box.width * 0.3, y);
+                await page.mouse.down();
+                await page.mouse.move(box.x + box.width * 0.6, y + 10, { steps: 8 });
+                await page.mouse.up();
+                await page.waitForTimeout(250);
+            }
+            await page.evaluate(() => exitWhiteboardMode());
+            await page.waitForTimeout(500);
+        };
+        const now = () => page.evaluate(() => ({
+            objects: state.slides[0].elements.length,
+            ink: document.querySelectorAll("#slides-container .whiteboard-slide-layer path").length,
+            svg: (window.compileSlideForgeRenderScene().slides[0].layers[0].nodes.find(node => node.type === "annotationLayer")?.annotations || []).length,
+        }));
+        const remove = async () => {
+            await page.evaluate(() => { selectElement(state.slides[0].elements[0].id); deleteSelectedElements(); });
+            await page.waitForTimeout(200);
+        };
+        const same = (got, want, what) => assert(JSON.stringify(got) === JSON.stringify(want), `${what}: ${JSON.stringify(got)}`);
+        await draw(0.4, 0.6);
+        same(await now(), { objects: 2, ink: 0, svg: 2 }, "two drawings");
+        await remove();
+        same(await now(), { objects: 1, ink: 0, svg: 1 }, "one of two deleted");
+
+        // Ink from a show; a 1000 Hz pen sends 16 samples a frame.
+        const points = await page.evaluate(async () => {
+            await togglePlayMode();
+            setPresentationChalkActive(true);
+            const board = document.getElementById("presentation-chalkboard");
+            board.setPointerCapture = () => {};
+            const box = board.getBoundingClientRect();
+            const at = i => ({ pointerId: 1, isPrimary: true, button: 0, clientX: box.x + box.width * (0.2 + 0.4 * i / 4800), clientY: box.y + box.height * 0.8, bubbles: true });
+            board.dispatchEvent(new PointerEvent("pointerdown", at(0)));
+            for (let i = 0; i < 4800; i += 16) {
+                const coalescedEvents = Array.from({ length: 16 }, (_, k) => new PointerEvent("pointermove", at(i + k + 1)));
+                board.dispatchEvent(new PointerEvent("pointermove", { ...at(i + 16), coalescedEvents }));
+            }
+            board.dispatchEvent(new PointerEvent("pointerup", at(4800)));
+            savePresentationAnnotationsToSlide();
+            const saved = state.slides[0].whiteboardElements.at(-1).geometry.points;
+            await togglePlayMode();
+            return { count: saved.length, from: saved[0].x, to: saved.at(-1).x, width: getPresentationPageSetupConfig().width };
+        });
+        assert(points.count > 50 && points.count < 300, `points saved for a straight line: ${points.count}`);
+        assert(Math.abs(points.from - points.width * 0.2) < 1 && Math.abs(points.to - points.width * 0.6) < 1, `the ends of the stroke: ${JSON.stringify(points)}`);
+        await page.waitForTimeout(500);
+        same(await now(), { objects: 1, ink: 1, svg: 2 }, "ink next to a drawing");
+
+        // The web viewer and PowerPoint get the drawing as a picture, and the web viewer the ink too.
+        const web = await page.evaluate(async () => {
+            const zip = await JSZip.loadAsync(await buildViewerBundle({ includeVendor: false }));
+            const html = await zip.file("index.html").async("string");
+            const deck = { slides: JSON.parse(JSON.stringify(state.slides)) };
+            window.replaceWhiteboardsWithPictures(deck);
+            const picture = new Image();
+            picture.src = deck.slides[0].elements[0].content;
+            await picture.decode();
+            const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(picture, 0, 0);
+            return {
+                type: deck.slides[0].elements[0].type,
+                drawn: ctx.getImageData(0, 0, canvas.width, canvas.height).data.some(value => value),
+                ink: html.includes("savedInk"),
+                left: /"type":\s*"whiteboard"/.test(html),
+            };
+        });
+        same(web, { type: "image", drawn: true, ink: true, left: false }, "exported");
+
+        // Opening the whiteboard again takes the ink in as a drawing; deleting the last drawing leaves nothing behind.
+        await draw(0.2);
+        same(await now(), { objects: 3, ink: 0, svg: 3 }, "ink lost on opening the whiteboard");
+        for (let i = 0; i < 3; i++) await remove();
+        same(await now(), { objects: 0, ink: 0, svg: 0 }, "all deleted");
+        assert(!errors.length, errors.join("; "));
         await page.close();
     });
 

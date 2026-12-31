@@ -33,17 +33,19 @@ function _whiteboardFillAttrs(el = {}) {
   return `fill="${_escapeWhiteboardAttr(fill)}"${fill === "none" ? "" : ` fill-opacity="${opacity}"`}`;
 }
 
+// The slide's drawings that are not objects on it: the marks saved during a show. A whiteboard drawing is an object, and
+// its record stays behind when that object is deleted, so a record of one never counts as ink.
+function slideInkWithoutObjects(slide) {
+  const objects = new Set((slide?.elements || [])
+    .filter(el => el.type === "whiteboard")
+    .flatMap(el => [el.annotationId, el.drawingElement?.id]));
+  return (Array.isArray(slide?.whiteboardElements) ? slide.whiteboardElements : [])
+    .filter(el => el && !el.metadata?.mirroredAsElement && !objects.has(el.id));
+}
+
 function _createSlideWhiteboardLayer(slide, slideWidth, slideHeight) {
-  const elements = Array.isArray(slide?.whiteboardElements)
-    ? slide.whiteboardElements
-    : [];
+  const elements = slideInkWithoutObjects(slide);
   if (!elements.length) return null;
-  if (
-    (slide?.elements || []).some(
-      (el) => el.type === "whiteboard" && el.annotationMirror,
-    )
-  )
-    return null;
   const layer = document.createElement("div");
   layer.className = "whiteboard-slide-layer";
   const annotationRenderer = window.SlideForgeAnnotation?.SvgStaticRenderer;

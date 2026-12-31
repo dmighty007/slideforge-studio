@@ -339,7 +339,7 @@ function migrateSlideAnnotationsIfNeeded(slide) {
     return nextAnnotations;
 }
 
-function renderDrawingElementToCanvas(canvas, whiteboardObject) {
+function renderDrawingElementToCanvas(canvas, whiteboardObject, density = window.devicePixelRatio || 1) {
     const drawingElement = whiteboardObject?.drawingElement || whiteboardObject;
     if (!canvas || !drawingElement) return;
     const rect = canvas.getBoundingClientRect();
@@ -348,12 +348,11 @@ function renderDrawingElementToCanvas(canvas, whiteboardObject) {
     const viewBox = whiteboardObject?.drawingViewBox || { width, height };
     const scaleX = width / Math.max(1, Number(viewBox.width) || width);
     const scaleY = height / Math.max(1, Number(viewBox.height) || height);
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    canvas.width = Math.round(width * density);
+    canvas.height = Math.round(height * density);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(density, 0, 0, density, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.save();
     ctx.scale(scaleX, scaleY);
@@ -387,6 +386,21 @@ function renderDrawingElementToCanvas(canvas, whiteboardObject) {
 }
 
 window.renderWhiteboardDrawingElement = renderDrawingElementToCanvas;
+
+// The web viewer and PowerPoint have no whiteboard: each drawing goes there as the picture the editor shows.
+window.replaceWhiteboardsWithPictures = exportState => {
+    for (const slide of exportState?.slides || []) {
+        slide.elements = (slide.elements || []).map(el => {
+            if (el?.type !== "whiteboard") return el;
+            const { drawingElement, drawingViewBox, annotationMirror, annotationId, ...object } = el;
+            const canvas = document.createElement("canvas");
+            canvas.style.width = String(el.width);
+            canvas.style.height = String(el.height);
+            renderDrawingElementToCanvas(canvas, el, 3);
+            return { ...object, type: "image", content: canvas.toDataURL("image/png"), lockAspectRatio: false };
+        });
+    }
+};
 
 function persistWhiteboardToSlide({ renderSlide = false, finalizeActive = false, preserveSelection = true } = {}) {
     if (syncingFromSlide || !engine) return;

@@ -1,5 +1,6 @@
 import { createRenderScene } from "./RenderScene.js";
 import { resolveExportProfile } from "../export/ExportProfiles.js";
+import { AnnotationSerializer } from "../../annotation/engine/AnnotationSerializer.js";
 import { compileShapeGeometry, compileShapeStyle, parsePx } from "../vector/ShapeCompiler.js";
 
 function clone(value) {
@@ -217,7 +218,8 @@ function compileGraph(element = {}) {
 }
 
 function compileAnnotationLayer(slide = {}) {
-    const annotations = Array.isArray(slide.whiteboardElements) ? slide.whiteboardElements : [];
+    // Whiteboard drawings where their objects are now (not the ones deleted since), and the ink saved during a show.
+    const annotations = AnnotationSerializer.slideToAnnotations({ ...slide, elements: (slide.elements || []).filter(element => element && !element.hidden) });
     if (!annotations.length) return null;
     return {
         id: `annotations_${slide.id || "slide"}`,

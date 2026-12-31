@@ -28,7 +28,7 @@ function localizeDrawingElement(el, bounds) {
 
 export class AnnotationSerializer {
     static slideToAnnotations(slide = {}) {
-        const canonical = normalizeAnnotationElements(slide.whiteboardElements || []);
+        const canonical = normalizeAnnotationElements(window.slideInkWithoutObjects(slide));
         const embeddedWhiteboards = [];
         (slide.elements || []).forEach((el, index) => {
             if (el.type === "whiteboard" && el.drawingElement) {
@@ -52,10 +52,6 @@ export class AnnotationSerializer {
                 if (annotation) embeddedWhiteboards.push({ ...annotation, metadata: { ...(annotation.metadata || {}), sourceElementId: el.id, migratedFrom: "whiteboard-element" } });
             }
         });
-        if (embeddedWhiteboards.some(annotation => annotation.metadata?.sourceElementId)) {
-            return embeddedWhiteboards.sort((a, b) => (Number(a.zIndex) || 0) - (Number(b.zIndex) || 0));
-        }
-        if (canonical.length) return canonical;
         return [...canonical, ...embeddedWhiteboards].sort((a, b) => (Number(a.zIndex) || 0) - (Number(b.zIndex) || 0));
     }
 

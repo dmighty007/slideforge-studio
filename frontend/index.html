@@ -53,7 +53,7 @@
     <!-- App Styles -->
     <link rel="stylesheet" href="css/base.css?v=20261231-stages" />
     <link rel="stylesheet" href="css/layout.css?v=20261231-stages2" />
-    <link rel="stylesheet" href="css/components.css?v=20261231-slidehelix" />
+    <link rel="stylesheet" href="css/components.css?v=20261231-ink" />
     <link rel="stylesheet" href="css/properties.css?v=20261231-design" />
     <link rel="stylesheet" href="css/start-screen.css?v=20261231-home" />
     <link rel="stylesheet" href="css/dark-mode.css?v=20261001-dark" />
@@ -508,9 +508,20 @@
                             <span class="sr-only">Chalk color</span>
                             <input id="present-chalk-color-chip" type="color" value="#fff59d" />
                         </label>
-                        <button id="present-chalk-eraser-btn" class="presentation-chalk-action" type="button" title="Clear chalkboard">
+                        <select data-ink-width aria-label="Chalk width" title="Chalk width" class="presentation-chalk-action">
+                            <option value="2">Fine</option>
+                            <option value="5" selected>Medium</option>
+                            <option value="9">Bold</option>
+                        </select>
+                        <button id="present-chalk-eraser-btn" data-ink-eraser class="presentation-chalk-action" type="button" aria-pressed="false" title="Erase strokes (E)" aria-label="Erase strokes">
                             <i class="fa-solid fa-eraser"></i>
-                            <span>Eraser</span>
+                        </button>
+                        <button data-ink-undo class="presentation-chalk-action" type="button" aria-label="Undo chalk edit" title="Undo chalk edit (Ctrl+Z)">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>
+                        <button data-ink-clear class="presentation-chalk-action" type="button" title="Clear this slide’s chalk (X)" aria-label="Clear this slide’s chalk">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Clear</span>
                         </button>
                     </div>
                     <div class="presentation-menu-shell">
@@ -566,7 +577,7 @@
                             <button id="present-exit-btn" class="presentation-menu-item" type="button">
                                 <i class="fa-solid fa-xmark"></i><span>Exit Present</span>
                             </button>
-                            <div class="presentation-menu-hint">Right click for this menu. Keys: Esc exit, F fullscreen, L laser, B chalk, X clear, R record, T timer.</div>
+                            <div class="presentation-menu-hint">Right click for this menu. Keys: Esc exit, F fullscreen, L laser, B chalk, E eraser, X clear, R record, T timer.</div>
                         </div>
                     </div>
                     <div id="present-context-menu" class="presentation-menu presentation-context-menu hidden">
@@ -1231,7 +1242,7 @@
     <script src="js/editor/render/shapes.js?v=20260929-split"></script>
     <script src="js/editor/render/shape-catalog.js"></script>
     <script src="js/editor/render/chart-config.js?v=20261103-scatter"></script>
-    <script src="js/editor/render/whiteboard-layer.js?v=20260929-split"></script>
+    <script src="js/editor/render/whiteboard-layer.js?v=20261231-ink"></script>
     <script src="js/editor/render/slides.js?v=20261229-import-review"></script>
     <script src="js/editor/render/tables.js?v=20261103-merges"></script>
     <script src="js/editor/render/elements.js?v=20261225-picture-details"></script>
@@ -1271,7 +1282,7 @@
     <script src="js/properties/init.js?v=20260929-split"></script>
     <script src="js/editor/interact.js?v=20261225-picture-details"></script>
     <script src="js/export/equation-image.js?v=20261001"></script>
-    <script src="js/export/export.js?v=20261231-stages2"></script>
+    <script src="js/export/export.js?v=20261231-ink"></script>
     <script type="module" src="js/rendering/export/ExportController.js"></script>
     <script src="js/export/importPictures.js?v=20261103-wmf"></script>
     <script src="js/export/pptxPresetShapes.js?v=20261103-presets"></script>
@@ -1297,7 +1308,8 @@
     <script src="js/core/commands/bridge-import.js?v=20261223-audit"></script>
     <script src="js/core/commands/history.js?v=20260929-split"></script>
     <script src="js/core/commands/presentation-viewport.js?v=20260929-split"></script>
-    <script src="js/core/commands/presentation-tools.js?v=20261102-timer"></script>
+    <script src="js/core/commands/presentation-ink.js?v=20261231-ink"></script>
+    <script src="js/core/commands/presentation-tools.js?v=20261231-ink"></script>
     <script src="js/core/commands/presentation-animations.js?v=20261231-stages2"></script>
     <script src="js/animations/animation-stages.js?v=20261231-stages2"></script>
     <script src="js/core/commands/presenter-view.js?v=20261231-stages"></script>
@@ -1317,7 +1329,7 @@
     <script src="js/ui/share.js?v=20261231-slidehelix"></script>
     <script src="js/ui/plugin-manager.js?v=20261231-slidehelix"></script>
     <script src="js/ui/app-theme.js?v=20261001"></script>
-    <script src="js/core/main.js?v=20261231-slidehelix"></script>
+    <script src="js/core/main.js?v=20261231-ink"></script>
     <script type="module" src="js/mermaid/mermaid-dialog.js"></script>
     <script type="module" src="js/drawing/loader.js"></script>
     <script src="js/sketch/sketchRenderer.js"></script>

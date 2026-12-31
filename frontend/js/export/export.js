@@ -164,6 +164,15 @@ async function buildViewerBundle({ includeVendor = true } = {}) {
   // for new decks) was shown in a 4:3 frame with its right side cut off.
   const exportPage = getExportPageSetup();
   exportState.pageSize = { width: exportPage.width, height: exportPage.height };
+  // The viewer has no whiteboard renderer. Keep saved ink above slide content, separate from live chalk.
+  for (const slide of exportState.slides) {
+    delete slide.savedInk;
+    if (!slide.whiteboardElements?.length) continue;
+    const layer = _createSlideWhiteboardLayer(slide, exportPage.width, exportPage.height);
+    const svg = layer?.querySelector("svg");
+    if (svg) slide.savedInk = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  }
+  window.replaceWhiteboardsWithPictures?.(exportState);
   fillMeasuredTextHeights(exportState);
   await drawChartsAndDiagramsAsPictures(exportState);
   if (typeof replaceEquationsWithPictures === "function") await replaceEquationsWithPictures(exportState);
@@ -1416,6 +1425,7 @@ async function exportPPTX() {
     if (typeof replacePdfsWithPictures === "function") await replacePdfsWithPictures(exportState);
     await replaceMermaidWithPictures(exportState);
     replaceIconsWithPictures(exportState);
+    window.replaceWhiteboardsWithPictures?.(exportState);
     // PowerPoint cannot animate the 3D backgrounds: each one goes in as a still picture of its first frame.
     replaceMotionBackgroundsWithPictures(exportState);
     // Motion paths drawn as SVG paths go to PowerPoint as the points they pass.
@@ -1709,8 +1719,13 @@ function generateViewerHtml(stateJson, theme) {
                         <span class="sr-only">Chalk color</span>
                         <input id="viewer-chalk-color-chip" type="color" value="#fff59d" />
                     </label>
-                    <button id="viewer-chalk-eraser" class="presentation-chalk-action" type="button" title="Clear chalkboard">
-                        <span>Eraser</span>
+                    <select data-ink-width aria-label="Chalk width" class="presentation-chalk-action">
+                        <option value="2">Fine</option><option value="5" selected>Medium</option><option value="9">Bold</option>
+                    </select>
+                    <button id="viewer-chalk-eraser" data-ink-eraser type="button" class="presentation-chalk-action" aria-pressed="false" title="Erase strokes (E)">Eraser</button>
+                    <button data-ink-undo type="button" class="presentation-chalk-action" title="Undo chalk edit (Ctrl+Z)">Undo</button>
+                    <button data-ink-clear class="presentation-chalk-action" type="button" title="Clear chalkboard">
+                        <span>Clear</span>
                     </button>
                 </div>
                 <div class="presentation-menu-shell">
@@ -2031,8 +2046,7 @@ body {
     cursor: pointer;
 }
 
-.presentation-menu-item.is-active,
-.presentation-menu-toggle.is-active {
+.presentation-menu-item.is-active {
     background: rgba(14,165,233,0.22);
     border-color: rgba(56,189,248,0.7);
 }
@@ -2045,83 +2059,40 @@ body {
     line-height: 1.35;
 }
 
-.presentation-overlay {
+.presentation-chalkboard {
     position: absolute;
     left: 50%;
     top: 50%;
     width: var(--slide-width);
     height: var(--slide-height);
     transform-origin: center center;
-}
-
-.presentation-chalkboard {
     z-index: 5;
     pointer-events: none;
-    background: transparent;
+    touch-action: none;
 }
 
 .presentation-chalkboard.is-active {
     pointer-events: auto;
+    cursor: crosshair;
 }
 
 .presentation-laser {
-    z-index: 10050;
     position: fixed;
-    inset: auto;
-    width: 24px;
-    height: 24px;
-    margin: 0;
-    border-radius: 999px;
-    background:
-        radial-gradient(circle, #fff 0 6%, #ff1744 7% 20%, rgba(255, 23, 68, 0.72) 21% 38%, rgba(255, 23, 68, 0.26) 39% 58%, transparent 70%),
-        radial-gradient(circle, rgba(0, 0, 0, 0.42) 0 46%, transparent 68%);
-    border: 1px solid rgba(255, 255, 255, 0.82);
-    box-shadow:
-        0 0 0 1px rgba(86, 0, 0, 0.62),
-        0 0 8px rgba(255, 0, 48, 0.95),
-        0 0 18px rgba(255, 0, 48, 0.62),
-        0 0 30px rgba(255, 0, 48, 0.28);
+    inset: 0 auto auto 0;
+    z-index: 10050;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, #fff 0 15%, #ff4964 26%, #ff0037 54%, #bd0026 72%);
+    box-shadow: 0 0 0 1px #fff9, 0 0 0 2px #630015a6, 0 0 9px 4px #ff003885, 0 0 18px 7px #ff003843;
     opacity: 0;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    will-change: left, top, opacity;
-}
-
-.presentation-laser::before,
-.presentation-laser::after {
-    content: "";
-    position: absolute;
-    inset: 50% auto auto 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-}
-
-.presentation-laser::before {
-    width: 30px;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.96) 35%, #ff1744 50%, rgba(255,255,255,0.96) 65%, transparent);
-}
-
-.presentation-laser::after {
-    width: 2px;
-    height: 30px;
-    background: linear-gradient(180deg, transparent, rgba(255,255,255,0.96) 35%, #ff1744 50%, rgba(255,255,255,0.96) 65%, transparent);
+    will-change: transform;
 }
 
 .presentation-laser.is-active {
     opacity: 1;
 }
-
-.presentation-cursor-chalk,
-.presentation-cursor-chalk * {
-    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg transform='rotate(-36 20 20)'%3E%3Crect x='13' y='7' width='14' height='22' rx='4.5' fill='%23fff3b0' stroke='%23655426' stroke-width='1.5'/%3E%3Crect x='13' y='24' width='14' height='6.5' rx='2.8' fill='%23d4c48a' stroke='%23655426' stroke-width='1.2'/%3E%3Cpath d='M13 7h14l-2.6-4h-8.8z' fill='%23ffffff' stroke='%23655426' stroke-width='1.2'/%3E%3Cpath d='M16.5 3h7l-1.1-1.8h-4.8z' fill='%23f8fafc' opacity='0.85'/%3E%3C/g%3E%3C/svg%3E") 13 8, crosshair !important;
-}
-
-.presentation-cursor-hidden,
-.presentation-cursor-hidden * {
-    cursor: none !important;
-}
-
 .canvas-element.sf-anim-hidden {
     opacity: 0 !important;
     visibility: hidden !important;
@@ -2521,6 +2492,7 @@ body {
 
 function generateViewerJs(moleculeScriptUrl = null) {
   return `
+${createPresentationInk.toString()}
 ${sanitizeHtml.toString()}
 ${pictureArtwork.toString()}
 ${typeof _audioCardNode === "function" ? _audioCardNode.toString() : ""}
@@ -2708,7 +2680,6 @@ function initViewer(data) {
     const colorInput = document.getElementById('viewer-chalk-color');
     const colorChip = document.getElementById('viewer-chalk-color-chip');
     const chalkTools = document.getElementById('viewer-chalk-tools');
-    const chalkEraser = document.getElementById('viewer-chalk-eraser');
     const status = document.getElementById('viewer-status');
     const chalkboard = document.getElementById('chalkboard-canvas');
     const laserPointer = document.getElementById('laser-pointer');
@@ -2725,12 +2696,7 @@ function initViewer(data) {
     let activeSlideIndex = 0;
     let activeFragmentIndex = -1;
     let viewerScale = 1;
-    let chalkEnabled = false;
-    let laserEnabled = false;
-    let isDrawing = false;
-    let lastDrawPoint = null;
-    let chalkColor = '#fff59d';
-    const chalkCtx = chalkboard ? chalkboard.getContext('2d', { willReadFrequently: true }) : null;
+    const ink = createPresentationInk(chalkboard, laserPointer, chalkTools, () => true);
     const pageSetups = {
         'standard-4-3': { width: 1024, height: 768 },
         'widescreen-16-9': { width: 1280, height: 720 },
@@ -2773,19 +2739,18 @@ function initViewer(data) {
         const fullscreen = !!document.fullscreenElement;
         if (fullscreenBtn) fullscreenBtn.classList.toggle('is-active', fullscreen);
         if (contextFullscreen) contextFullscreen.classList.toggle('is-active', fullscreen);
-        if (chalkBtn) chalkBtn.classList.toggle('is-active', chalkEnabled);
-        if (contextChalk) contextChalk.classList.toggle('is-active', chalkEnabled);
-        if (laserBtn) laserBtn.classList.toggle('is-active', laserEnabled);
-        if (contextLaser) contextLaser.classList.toggle('is-active', laserEnabled);
-        if (menuToggle) menuToggle.classList.toggle('is-active', chalkEnabled || laserEnabled);
-        if (chalkTools) chalkTools.classList.toggle('hidden', !chalkEnabled);
+        if (chalkBtn) chalkBtn.classList.toggle('is-active', ink.chalkEnabled);
+        if (contextChalk) contextChalk.classList.toggle('is-active', ink.chalkEnabled);
+        if (laserBtn) laserBtn.classList.toggle('is-active', ink.laserEnabled);
+        if (contextLaser) contextLaser.classList.toggle('is-active', ink.laserEnabled);
+        if (menuToggle) menuToggle.classList.toggle('is-active', ink.chalkEnabled || ink.laserEnabled);
+        if (chalkTools) chalkTools.classList.toggle('hidden', !ink.chalkEnabled);
         if (colorChip) {
-            colorChip.value = chalkColor;
-            colorChip.style.boxShadow = '0 0 0 2px ' + chalkColor;
+            colorChip.value = ink.color;
+            colorChip.style.boxShadow = '0 0 0 2px ' + ink.color;
         }
-        if (stage) {
-            stage.classList.toggle('presentation-cursor-hidden', laserEnabled);
-            stage.classList.toggle('presentation-cursor-chalk', chalkEnabled && !laserEnabled);
+        for (const button of [chalkBtn, contextChalk, laserBtn, contextLaser]) {
+            button?.setAttribute('aria-pressed', String(button.classList.contains('is-active')));
         }
     }
 
@@ -3090,6 +3055,15 @@ function initViewer(data) {
             const node = createViewerElement(elData, mediaOptions);
             section.appendChild(node);
         });
+        if (slide.savedInk) {
+            const overlay = new Image();
+            overlay.alt = '';
+            overlay.className = 'whiteboard-slide-layer';
+            overlay.width = page.width;
+            overlay.height = page.height;
+            overlay.src = slide.savedInk;
+            section.appendChild(overlay);
+        }
 
         container.appendChild(section);
     });
@@ -3106,73 +3080,18 @@ function initViewer(data) {
         viewerScale = Math.max(0.1, Math.min(width / page.width, height / page.height));
         const transform = 'translate(-50%, -50%) scale(' + viewerScale + ')';
         container.style.transform = transform;
-        if (chalkboard) chalkboard.style.transform = transform;
-    }
-
-    function resizeChalkboard() {
-        if (!chalkboard || !chalkCtx) return;
-        const snapshot = chalkboard.width > 0 ? chalkCtx.getImageData(0, 0, chalkboard.width, chalkboard.height) : null;
-        chalkboard.width = page.width;
-        chalkboard.height = page.height;
-        chalkCtx.lineCap = 'round';
-        chalkCtx.lineJoin = 'round';
-        chalkCtx.strokeStyle = chalkColor;
-        chalkCtx.lineWidth = 5;
-        if (snapshot) chalkCtx.putImageData(snapshot, 0, 0);
+        chalkboard.style.transform = transform;
+        ink.resize(page.width, page.height, viewerScale);
     }
 
     function setChalkActive(enabled) {
-        chalkEnabled = !!enabled;
-        if (chalkboard) chalkboard.classList.toggle('is-active', chalkEnabled);
+        ink.setTool(enabled ? 'chalk' : null);
         syncControlState();
-        if (!chalkEnabled) {
-            isDrawing = false;
-            lastDrawPoint = null;
-        }
     }
 
     function setLaserActive(enabled) {
-        laserEnabled = !!enabled;
-        if (laserPointer) {
-            laserPointer.classList.toggle('is-active', laserEnabled);
-            if (!laserEnabled) {
-                laserPointer.style.left = '-100px';
-                laserPointer.style.top = '-100px';
-            }
-        }
+        ink.setTool(enabled ? 'laser' : null);
         syncControlState();
-    }
-
-    function clearChalkboard() {
-        if (!chalkboard || !chalkCtx) return;
-        chalkCtx.clearRect(0, 0, chalkboard.width, chalkboard.height);
-    }
-
-    function getStagePoint(event) {
-        if (!chalkboard) return null;
-        const rect = chalkboard.getBoundingClientRect();
-        if (!rect.width || !rect.height) return null;
-        const x = ((event.clientX - rect.left) / rect.width) * page.width;
-        const y = ((event.clientY - rect.top) / rect.height) * page.height;
-        return {
-            x: Math.max(0, Math.min(page.width, x)),
-            y: Math.max(0, Math.min(page.height, y))
-        };
-    }
-
-    function updateLaserPosition(event) {
-        if (!laserEnabled || !laserPointer) return;
-        laserPointer.style.left = event.clientX + 'px';
-        laserPointer.style.top = event.clientY + 'px';
-    }
-
-    function drawSegment(from, to) {
-        if (!chalkCtx || !from || !to) return;
-        chalkCtx.strokeStyle = chalkColor;
-        chalkCtx.beginPath();
-        chalkCtx.moveTo(from.x, from.y);
-        chalkCtx.lineTo(to.x, to.y);
-        chalkCtx.stroke();
     }
 
     function syncHash() {
@@ -3212,6 +3131,7 @@ function initViewer(data) {
     }
 
     function applySlideState() {
+        ink.selectSlide(activeSlideIndex);
         const previousIndex = runtime.slideIndex;
         Array.from(container.children).forEach((slideDom, slideIndex) => {
             slideDom.classList.toggle('is-active', slideIndex === activeSlideIndex);
@@ -3374,64 +3294,31 @@ function initViewer(data) {
         syncControlState();
         closeMenus();
     });
-    chalkBtn && chalkBtn.addEventListener('click', () => { setChalkActive(!chalkEnabled); closeMenus(); });
-    colorInput && colorInput.addEventListener('input', event => { chalkColor = event.target.value || '#fff59d'; closeMenus(); });
+    chalkBtn && chalkBtn.addEventListener('click', () => { setChalkActive(!ink.chalkEnabled); closeMenus(); });
+    colorInput && colorInput.addEventListener('input', event => { ink.color = event.target.value || '#fff59d'; syncControlState(); closeMenus(); });
     colorChip && colorChip.addEventListener('input', event => {
-        chalkColor = event.target.value || '#fff59d';
-        if (colorInput) colorInput.value = chalkColor;
+        ink.color = event.target.value || '#fff59d';
+        if (colorInput) colorInput.value = ink.color;
         syncControlState();
     });
-    clearChalkBtn && clearChalkBtn.addEventListener('click', () => { clearChalkboard(); closeMenus(); });
-    chalkEraser && chalkEraser.addEventListener('click', () => { clearChalkboard(); });
-    laserBtn && laserBtn.addEventListener('click', () => { setLaserActive(!laserEnabled); closeMenus(); });
+    clearChalkBtn && clearChalkBtn.addEventListener('click', () => { ink.clear(); closeMenus(); });
+    laserBtn && laserBtn.addEventListener('click', () => { setLaserActive(!ink.laserEnabled); closeMenus(); });
     contextPrev && contextPrev.addEventListener('click', () => { prevStep(); closeMenus(); });
     contextNext && contextNext.addEventListener('click', () => { nextStep(); closeMenus(); });
     contextFullscreen && contextFullscreen.addEventListener('click', () => { fullscreenBtn && fullscreenBtn.click(); });
     contextChalk && contextChalk.addEventListener('click', () => { chalkBtn && chalkBtn.click(); });
     contextClear && contextClear.addEventListener('click', () => { clearChalkBtn && clearChalkBtn.click(); });
     contextLaser && contextLaser.addEventListener('click', () => { laserBtn && laserBtn.click(); });
-    chalkboard && chalkboard.addEventListener('pointerdown', event => {
-        if (laserEnabled) updateLaserPosition(event);
-        if (!chalkEnabled) return;
-        const point = getStagePoint(event);
-        if (!point) return;
-        isDrawing = true;
-        lastDrawPoint = point;
-        drawSegment(point, point);
-        chalkboard.setPointerCapture && chalkboard.setPointerCapture(event.pointerId);
-        event.preventDefault();
-    });
-    chalkboard && chalkboard.addEventListener('pointermove', event => {
-        if (laserEnabled) updateLaserPosition(event);
-        if (!chalkEnabled || !isDrawing) return;
-        const point = getStagePoint(event);
-        if (!point || !lastDrawPoint) return;
-        drawSegment(lastDrawPoint, point);
-        lastDrawPoint = point;
-        event.preventDefault();
-    });
-    chalkboard && chalkboard.addEventListener('pointerup', event => {
-        if (laserEnabled) updateLaserPosition(event);
-        isDrawing = false;
-        lastDrawPoint = null;
-    });
-    chalkboard && chalkboard.addEventListener('pointerleave', () => {
-        isDrawing = false;
-        lastDrawPoint = null;
-    });
-    stage && stage.addEventListener('pointermove', event => {
-        if (laserEnabled) updateLaserPosition(event);
-    });
-    document.addEventListener('pointermove', updateLaserPosition, true);
     // Touch screens: swipe left or right, or tap the right or left part of the screen, to step through the deck.
     let touchStart = null;
     stage && stage.addEventListener('pointerdown', event => {
-        touchStart = event.pointerType === 'touch' && !chalkEnabled ? { x: event.clientX, y: event.clientY } : null;
+        touchStart = event.pointerType === 'touch' && !ink.chalkEnabled && !ink.laserEnabled && !event.target.closest('.standalone-presentation-ui')
+            ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null;
     });
     stage && stage.addEventListener('pointerup', event => {
         const start = touchStart;
         touchStart = null;
-        if (!start || event.pointerType !== 'touch' || chalkEnabled) return;
+        if (!start || start.id !== event.pointerId || ink.chalkEnabled || ink.laserEnabled) return;
         if (event.target.closest && event.target.closest('a, button, input, iframe, video, audio, .standalone-presentation-ui')) return;
         const dx = event.clientX - start.x;
         const dy = event.clientY - start.y;
@@ -3455,10 +3342,16 @@ function initViewer(data) {
     });
     window.addEventListener('resize', () => {
         updateScale();
-        resizeChalkboard();
     });
     window.addEventListener('keydown', event => {
         const key = String(event.key || '').toLowerCase();
+        if (ink.isTyping(event)) return;
+        if ((event.ctrlKey || event.metaKey) && key === 'z') {
+            event.preventDefault();
+            ink.undo();
+            return;
+        }
+        if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && ['b', 'e', 'l'].includes(key))) return;
         if (key === 'f') {
             event.preventDefault();
             fullscreenBtn && fullscreenBtn.click();
@@ -3471,17 +3364,23 @@ function initViewer(data) {
         }
         if (key === 'b') {
             event.preventDefault();
-            setChalkActive(!chalkEnabled);
+            setChalkActive(!ink.chalkEnabled);
+            return;
+        }
+        if (key === 'e') {
+            event.preventDefault();
+            ink.setTool(ink.erasing ? 'chalk' : 'eraser');
+            syncControlState();
             return;
         }
         if (key === 'l') {
             event.preventDefault();
-            setLaserActive(!laserEnabled);
+            setLaserActive(!ink.laserEnabled);
             return;
         }
         if (key === 'x') {
             event.preventDefault();
-            clearChalkboard();
+            ink.clear();
             return;
         }
         if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
@@ -3509,7 +3408,6 @@ function initViewer(data) {
     } else {
         goToSlide(0, -1);
     }
-    resizeChalkboard();
     updateScale();
     syncControlState();
 }
