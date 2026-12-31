@@ -2777,6 +2777,78 @@ aside,
     border-radius: 10px;
 }
 
+/* The animation step shown in the editor (animation-stages.js), at the foot of the canvas. */
+#animation-stage-bar {
+    position: absolute;
+    left: 22px;
+    bottom: 22px;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 36px;
+    padding: 0 4px;
+    border: 1px solid var(--border, #cad4e0);
+    border-radius: 999px;
+    background: #fff;
+    color: #334155;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+}
+#animation-stage-bar[hidden],
+body.play-mode-active #animation-stage-bar {
+    display: none;
+}
+#animation-stage-bar button {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    font-size: 11px;
+}
+#animation-stage-bar button:hover {
+    background: rgba(100, 116, 139, 0.16);
+}
+#animation-stage-bar select {
+    height: 28px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+}
+html[data-theme="dark"] #animation-stage-bar {
+    border-color: var(--dk-border);
+    background: var(--dk-panel);
+    color: var(--dk-text);
+}
+html[data-theme="dark"] #animation-stage-bar option {
+    background: var(--dk-panel);
+}
+/* Hidden or moved at this step: it cannot be dragged from where it is not. */
+.sf-stage-away {
+    pointer-events: none !important;
+}
+
+.export-menu-stage {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border-top: 1px solid rgba(100, 116, 139, 0.25);
+    font-size: 12px;
+}
+.export-menu-stage select {
+    max-width: 170px;
+    padding: 3px 6px;
+    border: 1px solid rgba(100, 116, 139, 0.4);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+}
+html[data-theme="dark"] .export-menu-stage option {
+    background: var(--dk-panel);
+}
+
 #zoom-control {
     position: absolute;
     right: 22px;

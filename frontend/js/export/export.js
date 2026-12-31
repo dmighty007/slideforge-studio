@@ -601,6 +601,7 @@ function replaceListMarkersForCapture(root = document) {
 }
 
 function hideExportEditorUi() {
+  window.hideAnimationStage?.(); // the export picks its own step
   document.body.classList.add("exporting-slides"); // hides placeholder hints in the captured image
   const restoreListMarkers = replaceListMarkersForCapture();
   const hiddenNodes = Array.from(
@@ -636,6 +637,7 @@ function hideExportEditorUi() {
       el.classList.toggle("group-member-selected", groupMemberSelected);
     });
     if (typeof updateGroupBound === "function") updateGroupBound();
+    window.syncAnimationStage?.();
   };
 }
 
@@ -746,6 +748,13 @@ function exportFileName(extension) {
 // Pictures the running export could not read, named in its closing message.
 const picturesLeftOut = new Set();
 
+// Objects that are off the pages because they leave during the show, so none goes missing without a word.
+function stageNote(slideIndexes) {
+  if (getExportStage() !== "end") return "";
+  const gone = slideIndexes.reduce((count, index) => count + [...getSlideLooks(index, "end").values()].filter((look) => look.opacity === 0).length, 0);
+  return gone ? ` Animated slides are drawn as they end: ${gone} object${gone === 1 ? " that leaves" : "s that leave"} during the show ${gone === 1 ? "is" : "are"} not in it (Export menu, "Animated slides").` : "";
+}
+
 function showExportDone(message) {
   const count = picturesLeftOut.size;
   if (!count) return setProjectSaveHint?.(message, "success");
@@ -830,8 +839,7 @@ function collectSlideTextRuns(slide, page) {
       if (!node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
       const parent = node.parentElement;
       if (!parent || parent.closest(skip)) return NodeFilter.FILTER_REJECT;
-      const style = getComputedStyle(parent);
-      if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return NodeFilter.FILTER_REJECT;
+      if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -957,11 +965,18 @@ async function exportPDF() {
       const restorePlugins =
         typeof showPluginPicturesForCapture === "function" ? await showPluginPicturesForCapture(slide) : () => {};
       const restoreUi = hideExportEditorUi();
-      let canvas;
-      let textRuns = [];
+      // One page per slide, or one per click of its animations (Export menu, "Animated slides").
+      const pictures = [];
       try {
-        canvas = await captureSlideCanvas(slide, page, 3);
-        textRuns = collectSlideTextRuns(slide, page);
+        for (const stage of getExportStagesOfSlide(i)) {
+          const restoreStage = stage === null ? () => {} : showSlideStage(i, slide, stage);
+          try {
+            const canvas = await captureSlideCanvas(slide, page, 3);
+            pictures.push({ image: canvas.toDataURL("image/jpeg", 0.95), textRuns: collectSlideTextRuns(slide, page) });
+          } finally {
+            restoreStage();
+          }
+        }
       } finally {
         restoreUi();
         restoreEquations();
@@ -971,10 +986,11 @@ async function exportPDF() {
         restorePlugins();
       }
 
-      const imgData = canvas.toDataURL("image/jpeg", 0.95);
-      if (i > 0) pdf.addPage([page.width, page.height], page.orientation);
-      pdf.addImage(imgData, "JPEG", 0, 0, page.width, page.height);
-      addInvisibleTextLayer(pdf, textRuns, { unicode: unicodeText });
+      pictures.forEach(({ image, textRuns }, index) => {
+        if (i > 0 || index > 0) pdf.addPage([page.width, page.height], page.orientation);
+        pdf.addImage(image, "JPEG", 0, 0, page.width, page.height);
+        addInvisibleTextLayer(pdf, textRuns, { unicode: unicodeText });
+      });
       setProjectSaveHint?.(
         `Generated slide ${i + 1}/${state.slides.length}`,
         "success",
@@ -983,7 +999,7 @@ async function exportPDF() {
     });
 
     pdf.save(exportFileName("pdf"));
-    showExportDone("PDF Exported!");
+    showExportDone(`PDF Exported!${stageNote(state.slides.map((_, index) => index))}`);
   } catch (err) {
     console.error(err);
     setProjectSaveHint?.(err?.message || "PDF export failed", "danger");
@@ -1044,7 +1060,13 @@ async function exportPNG() {
             restorePlugins();
           };
         }
-        return captureSlideCanvas(slide, page, 4);
+        const stage = getExportStageOfPicture(currentSlideIndex);
+        const restoreStage = stage === null ? () => {} : showSlideStage(currentSlideIndex, slide, stage);
+        try {
+          return await captureSlideCanvas(slide, page, 4);
+        } finally {
+          restoreStage();
+        }
       });
     } finally {
       restoreUi();
@@ -1056,7 +1078,7 @@ async function exportPNG() {
     link.href = canvas.toDataURL("image/png");
     link.click();
 
-    showExportDone("PNG Exported!");
+    showExportDone(`PNG Exported!${getExportStageOfPicture(currentSlideIndex) === "end" ? stageNote([currentSlideIndex]) : ""}`);
   } catch (err) {
     console.error(err);
     setProjectSaveHint?.(err?.message || "Image export failed", "danger");
@@ -1396,6 +1418,13 @@ async function exportPPTX() {
     replaceIconsWithPictures(exportState);
     // PowerPoint cannot animate the 3D backgrounds: each one goes in as a still picture of its first frame.
     replaceMotionBackgroundsWithPictures(exportState);
+    // Motion paths drawn as SVG paths go to PowerPoint as the points they pass.
+    exportState.slides.forEach(slide => (slide.elements || []).forEach(el => (el?.animation?.timelines || []).forEach(timeline => (timeline?.animations || []).forEach(animation => {
+        if (animation?.type === "moveAlongPath" && animation.pathType === "svgPath" && animation.svgPath) {
+            animation.linearPoints = parseSVGPath(animation.svgPath);
+            animation.pathType = "linearPoints";
+        }
+    }))));
     // Plugin objects are drawn as SVG; they become PNG pictures with the other SVGs just below (text-only ones,
     // such as citations, become text boxes).
     if (typeof replacePluginElementsWithPictures === "function") await replacePluginElementsWithPictures(exportState, { text: true });
@@ -2852,7 +2881,8 @@ function initViewer(data) {
         if (typeof playConfiguredSlideAnimations === 'function') {
             playConfiguredSlideAnimations(slideIndex, { trigger: 'on-slide' });
         }
-        runtime.advancedGroups.forEach(group => applyAdvancedGroup(group, false));
+        // Last click first: an object with several clicks to come waits as it is before the first of them.
+        runtime.advancedGroups.slice().reverse().forEach(group => applyAdvancedGroup(group, false));
         runtime.bulletSteps.forEach(step => { if (step.entrance && step.entrance.kind === 'advanced') applyAdvancedGroup(step.entrance.group, false); });
     }
 
@@ -3007,6 +3037,7 @@ function initViewer(data) {
     function hidePreviousAdvancedGroup() {
         const group = runtime.advancedGroups[runtime.revealedAdvanced - 1];
         if (!group) return false;
+        if (typeof finishSlideAnimations === 'function') finishSlideAnimations(); // still playing, it would draw over this
         applyAdvancedGroup(group, false);
         runtime.revealedAdvanced -= 1;
         return true;

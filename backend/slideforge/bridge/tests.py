@@ -110,6 +110,40 @@ class PPTXExportTextTests(TestCase):
         self.assertIsNone(links.get("this"))
         self.assertIsNone(links.get("See"))
 
+    def test_see_through_card_stays_see_through(self):
+        card = {
+            "type": "shape", "shapeType": "rectangle", "x": 10, "y": 10, "width": "200px", "height": "50px",
+            "styles": {"backgroundColor": "rgba(143,216,255,0.13)", "border": "1px solid rgba(143,216,255,0.45)", "opacity": "0.5"},
+        }
+        shape = list(self._export({"pageSetup": "talk-16-9", "slides": [{"elements": [card]}]}).slides[0].shapes)[-1]
+        a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        colours = [(c.get("val"), c.find(f"{a}alpha").get("val")) for c in shape._element.spPr.iter(f"{a}srgbClr")]
+        self.assertEqual(colours, [("8FD8FF", "6500"), ("8FD8FF", "45000")])  # a card on a dark slide came out white
+
+    def test_motion_paths_and_shared_clicks_reach_powerpoint(self):
+        fade = {"type": "fadeIn", "duration": 600, "startOpacity": 0, "endOpacity": 1, "trigger": "on-click", "clickGroup": "click-1", "order": 1}
+        move = {"type": "moveAlongPath", "duration": 30000, "trigger": "on-slide", "pathType": "linearPoints", "linearPoints": [{"x": 0, "y": 0}, {"x": 640, "y": -72}]}
+        curve = {
+            "type": "moveAlongPath", "duration": 900, "delay": 100, "trigger": "on-click", "clickGroup": "click-1", "order": 1, "pathType": "bezier",
+            "controlPoints": {"start": {"x": 640, "y": -72}, "cp1": {"x": 0, "y": 0}, "cp2": {"x": 128, "y": 0}, "end": {"x": 0, "y": 72}},
+        }
+        later = {**fade, "clickGroup": "click-2", "order": 2}
+
+        def box(animations):
+            return {"type": "shape", "shapeType": "rectangle", "x": 0, "y": 100, "width": "120px", "height": "80px", "animation": {"timelines": [{"animations": animations}]}}
+
+        prs = self._export({"pageSetup": "talk-16-9", "slides": [{"elements": [box([later]), box([fade]), box([move, curve])]}]})
+        timing, steps = self._click_steps(prs.slides[0])
+        self.assertEqual(len(steps), 3)  # by itself, then two clicks: those of a click group share theirs
+        per_step = [[node.get("presetClass") for node in step.iter(f"{self.P}cTn") if node.get("presetClass")] for step in steps]
+        self.assertEqual(per_step, [["path"], ["entr", "path"], ["entr"]])
+        motions = list(timing.iter(f"{self.P}animMotion"))
+        self.assertEqual([motion.get("path") for motion in motions], [
+            "M 0.00000 0.00000 L 0.50000 -0.10000",
+            "M 0.50000 -0.10000 C 0.00000 0.00000 0.10000 0.00000 0.00000 0.10000",
+        ])
+        self.assertEqual([motion.find(f".//{self.P}cTn").get("dur") for motion in motions], ["30000", "900"])
+
     def test_click_animations_become_powerpoint_click_effects(self):
         import io
 

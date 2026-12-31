@@ -224,9 +224,14 @@ function renderSlidePreviews(targetIndex = null, options = {}) {
         ),
       );
     }
-    slide.elements.forEach((elData) =>
-      previewSlide.appendChild(_createStaticNode(elData, { forPreview: true })),
-    );
+    // As the slide ends: objects that replace each other during the show were drawn on top of each other.
+    const looks = typeof getSlideLooks === "function" ? getSlideLooks(index, "end") : new Map();
+    const allGone = slide.elements.length > 0 && slide.elements.every((elData) => looks.get(elData.id)?.opacity === 0);
+    slide.elements.forEach((elData) => {
+      const node = _createStaticNode(elData, { forPreview: true });
+      if (!allGone && looks.has(elData.id)) applyElementLook(node, looks.get(elData.id));
+      previewSlide.appendChild(node);
+    });
     return previewSlide;
   };
 
@@ -236,6 +241,8 @@ function renderSlidePreviews(targetIndex = null, options = {}) {
     requestAnimationFrame(() => _fitSlidePreview(thumbnail));
     _getSlidePreviewResizeObserver()?.observe(thumbnail);
   };
+
+  window.syncAnimationStage?.(); // an edit can change the steps shown in the editor
 
   if (targetIndex !== null) {
     // Update only one specific slide thumbnail

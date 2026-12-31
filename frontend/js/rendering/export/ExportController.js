@@ -42,7 +42,14 @@ export class ExportController {
 
     static exportSceneSvg(options = {}) {
         const profile = resolveExportProfile(options.profile || "publication");
-        const scene = this.compileScene({ ...options, profile });
+        // Animated slides as the Export menu says (as they end, unless chosen otherwise), like the PDF and PNG.
+        const source = readGlobal("state", window.state);
+        const slides = (source?.slides || []).map((slide, index) =>
+            window.getSlideElementsAtStage
+                ? { ...slide, elements: window.getSlideElementsAtStage(index, window.getExportStageOfPicture(index)) }
+                : slide,
+        );
+        const scene = compileStateToRenderScene({ ...source, slides }, { ...options, profile });
         const validation = this.validate(scene, { profile });
         if (!validation.ok) {
             const message = validation.issues.map(issue => issue.message).join("\n") || "Export validation failed.";

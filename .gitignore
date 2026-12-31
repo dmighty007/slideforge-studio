@@ -28,6 +28,7 @@ tests/*
 !tests/browser/
 !tests/desktop/
 tests/browser/*
+!tests/browser/test-animation-completion.js
 !tests/browser/test-landscape-usability.js
 !tests/browser/test-async-lifecycle.js
 !tests/browser/test-molecule-trajectory.js

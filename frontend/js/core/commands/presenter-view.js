@@ -118,7 +118,7 @@ function _applyPresenterArrivalState(copy, slideIndex) {
     // Timeline animations (PowerPoint's): each on-click one starts from its own first frame, in the show's order.
     const engine = typeof getAnimationEngine === "function" ? getAnimationEngine() : null;
     if (engine && typeof engine._applyAnimationInitial === "function" && typeof _getAdvancedAnimationClickGroups === "function") {
-        _getAdvancedAnimationClickGroups(slideIndex).forEach(group =>
+        _getAdvancedAnimationClickGroups(slideIndex).reverse().forEach(group =>
             (group.entries || []).forEach(entry => {
                 const node = find(entry.el?.id);
                 if (!node || !entry.animation) return;

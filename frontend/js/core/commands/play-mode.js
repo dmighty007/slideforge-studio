@@ -160,6 +160,7 @@ async function _togglePlayModeNow(willPlay) {
         });
 
         if (typeof suspendEditorZoom === "function") suspendEditorZoom();
+        window.hideAnimationStage?.();
         document.body.classList.add("play-mode-active");
         _syncPresentationViewportLayout();
         // Now await the already-initiated fullscreen promise

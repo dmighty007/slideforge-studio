@@ -12,6 +12,7 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.chart.data import CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
+from pptx.enum.dml import MSO_FILL
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -575,6 +576,25 @@ class PPTXExporter:
             return
         shape.fill.solid()
         shape.fill.fore_color.rgb = self._parse_color(color, default or self.theme["accent"])
+        self._keep_see_through(shape.fill, color)
+
+    def _keep_see_through(self, fill: Any, color: Optional[str]) -> None:
+        """A see-through colour (rgba) as such. Mixed with the theme's background, a faint card over a dark picture came out
+        nearly white."""
+        parsed = self._parse_color_components(color)
+        if not parsed or parsed[3] >= 0.995:
+            return
+        fill.fore_color.rgb = RGBColor(*parsed[:3])
+        self._set_alpha(fill, parsed[3])
+
+    def _set_alpha(self, fill: Any, value: float) -> None:
+        for color in fill._xPr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}solidFill"):
+            alpha = color.find("{http://schemas.openxmlformats.org/drawingml/2006/main}alpha")
+            if alpha is None:
+                alpha = OxmlElement("a:alpha")
+                alpha.set("val", "100000")
+                color.append(alpha)
+            alpha.set("val", str(int(round(value * int(alpha.get("val"))))))
 
     def _corner_radius_px(self, value: Any) -> float:
         """The first corner radius of a CSS border-radius ("10px", "10px 0 0 10px", "999px"), in pixels."""
@@ -589,10 +609,8 @@ class PPTXExporter:
             return
         if not 0 <= value < 1:
             return
-        for color in shape.fill._xPr.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}srgbClr"):
-            alpha = OxmlElement("a:alpha")
-            alpha.set("val", str(int(round(value * 100000))))
-            color.append(alpha)
+        if shape.fill.type == MSO_FILL.SOLID:
+            self._set_alpha(shape.fill, value)
 
     def _apply_shadow(self, shape: Any, box_shadow: Any) -> None:
         """No shadow unless the element has one, then a soft one like the CSS box-shadow.
@@ -661,6 +679,7 @@ class PPTXExporter:
             shape.line.fill.background()
             return
         shape.line.color.rgb = self._parse_color(color, default_color or self.theme["accent"])
+        self._keep_see_through(shape.line.fill, color)
         shape.line.width = Pt(max(0.25, float(self._parse_px(width, 1))))
 
     def _get_bullet_char(self, style: str, level: int) -> str:
@@ -816,7 +835,8 @@ class PPTXExporter:
 
         # Animations: PowerPoint export wrote none, so every object was simply there from the start.
         try:
-            apply_slide_animations(slide, [el for el in slide_data.get("elements", []) if isinstance(el, dict)], shapes_of)
+            elements = [el for el in slide_data.get("elements", []) if isinstance(el, dict)]
+            apply_slide_animations(slide, elements, shapes_of, (self.base_w, self.base_h))
         except Exception:
             logger.exception("Could not export the slide's animations")
 

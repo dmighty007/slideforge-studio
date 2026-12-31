@@ -401,8 +401,10 @@ function _preparePresentationSlideAnimations(slideIndex) {
         playConfiguredSlideAnimations(slideIndex, { trigger: "on-slide" });
     }
     if (!restoreFully) {
+        // Last click first: an object with several clicks to come waits as it is before the first of them.
         _presentationRuntimeState.advancedClickGroups
             .slice(_presentationRuntimeState.revealedAdvancedGroups)
+            .reverse()
             .forEach(group => _applyAdvancedAnimationInitial(group));
         _presentationRuntimeState.bulletSteps.forEach(step => {
             if (step.entrance?.kind === "advanced") _applyAdvancedAnimationInitial(step.entrance.group);
@@ -473,6 +475,7 @@ function _hidePreviousAdvancedAnimationGroup() {
     if (previousIndex < 0) return false;
     const group = _presentationRuntimeState.advancedClickGroups[previousIndex];
     if (!group) return false;
+    window.finishSlideAnimations?.(); // still playing, it would draw over the step taken back
     _applyAdvancedAnimationInitial(group);
     _presentationRuntimeState.revealedAdvancedGroups = previousIndex;
     _syncPresenterPayload();

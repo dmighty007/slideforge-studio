@@ -3,6 +3,12 @@
  * GSAP-inspired timeline-based animation system for slide objects
  */
 
+// Animations that carry an object across the slide. A click while one runs must not make the object jump.
+const MOTION_ANIMATION_TYPES = new Set(["moveAlongPath", "moveInPlace", "combinedTransform"]);
+const MOTION_HANDOFF_MS = 450;
+// Each element's transform without its place on the slide, as last set by any engine.
+const _localTransforms = new WeakMap();
+
 class AnimationEngine {
     constructor() {
         this.timelines = new Map();
@@ -15,6 +21,63 @@ class AnimationEngine {
         this.onUpdate = null;
         this.onComplete = null;
         this.elementSnapshots = new Map();
+        this.handoffs = new Map(); // element id -> the offset it still has to its new path, see _applyHandoff
+        this.carried = []; // engines finishing the motion of an earlier click, see playConfiguredSlideAnimations
+    }
+
+    /** When the last animation ends (ms). */
+    getEndTime() {
+        let end = 0;
+        for (const timeline of this.timelines.values()) {
+            for (const animation of timeline.animations) {
+                end = Math.max(end, (Number(animation.startTime) || 0) + Math.max(1, Number(animation.duration) || 1));
+            }
+        }
+        return end;
+    }
+
+    /** The elements on their way across the slide right now. */
+    getMovingIds() {
+        const ids = new Set();
+        if (!this.isPlaying) return ids;
+        for (const [elementId, timeline] of this.timelines) {
+            const moving = timeline.animations.some(animation => {
+                const start = Number(animation.startTime) || 0;
+                return MOTION_ANIMATION_TYPES.has(animation.type) && this.playheadTime >= start && this.playheadTime < start + (Number(animation.duration) || 0);
+            });
+            if (moving) ids.add(elementId);
+        }
+        return ids;
+    }
+
+    /** Stop at the last frame of every animation. */
+    finish() {
+        window.clearTimeout(this._autoStopTimeout);
+        const wasPlaying = this.isPlaying;
+        this.pause();
+        if (wasPlaying) this.seek(this.getEndTime() + MOTION_HANDOFF_MS + 1);
+    }
+
+    /** How far the animations have moved an element from its place. */
+    getOffset(elementId) {
+        const element = this._resolveElement(elementId);
+        if (!element) return { x: 0, y: 0 };
+        try {
+            const matrix = new DOMMatrix(this._getBaseTransform(element) || "none").inverse().multiply(new DOMMatrix(element.style.transform || "none"));
+            return { x: matrix.e, y: matrix.f };
+        } catch (_error) {
+            return { x: 0, y: 0 };
+        }
+    }
+
+    // An object caught mid-motion glides onto its new path instead of jumping to the path's start.
+    _applyHandoff(elementId, element) {
+        const handoff = this.handoffs.get(elementId);
+        if (!handoff) return;
+        const left = Math.max(0, 1 - this.playheadTime / MOTION_HANDOFF_MS) ** 3;
+        if (left === 0) this.handoffs.delete(elementId);
+        const shift = left ? `translate(${handoff.x * left}px, ${handoff.y * left}px)` : "";
+        element.style.transform = [this._getBaseTransform(element), shift, _localTransforms.get(element)].filter(Boolean).join(" ");
     }
 
     /**
@@ -54,6 +117,7 @@ class AnimationEngine {
         this.pause();
         this.playheadTime = 0;
         this.clearAnimations();
+        this.handoffs.clear();
         this.elementSnapshots.clear(); // Clear old snapshots for new slide
         const animationFilter = typeof options.animationFilter === "function" ? options.animationFilter : null;
 
@@ -249,6 +313,7 @@ class AnimationEngine {
                     break;
                 }
             }
+            this._applyHandoff(elementId, element);
         }
     }
 
@@ -373,6 +438,7 @@ class AnimationEngine {
 
     _setTransform(element, localTransform = "") {
         const baseTransform = this._getBaseTransform(element);
+        _localTransforms.set(element, localTransform);
         element.style.transform = [baseTransform, localTransform].filter(Boolean).join(" ");
     }
 
@@ -453,6 +519,7 @@ class AnimationEngine {
             childSnapshot.element.style.filter = childSnapshot.filter;
         });
         delete element.dataset.sfAnimationBaseTransform;
+        _localTransforms.delete(element);
     }
 
     _getAnimationStyledChildren(element) {
@@ -1635,38 +1702,34 @@ function playConfiguredSlideAnimations(slideIndex = 0, options = {}) {
     if (!slide) return null;
 
     const engine = getAnimationEngine();
+    const trigger = options.trigger === "on-click" ? "on-click" : options.trigger === "all" ? "all" : "on-slide";
+    const animationIds = Array.isArray(options.animationIds) ? new Set(options.animationIds.map(String)) : null;
+    const animationFilter = (animation, elementState, timeline) => {
+        const animationTrigger = animation?.trigger === "on-click" ? "on-click" : "on-slide";
+        if (trigger !== "all" && animationTrigger !== trigger) return false;
+        if (animationIds && !animationIds.has(String(animation.id || ""))) return false;
+        if (typeof options.animationFilter === "function") {
+            return options.animationFilter(animation, elementState, timeline);
+        }
+        return true;
+    };
     // A new click replaces this shared timeline. Settle the previous build before
     // discarding it so rapid clicks cannot strand objects between states.
-    window.clearTimeout(engine._autoStopTimeout);
-    if (engine.isPlaying) {
-        engine.pause();
-        let endTime = 0;
-        for (const timeline of engine.timelines.values()) {
-            for (const animation of timeline.animations) {
-                endTime = Math.max(endTime, (Number(animation.startTime) || 0) + Math.max(1, Number(animation.duration) || 1));
-            }
-        }
-        engine.seek(endTime + 1);
-    }
+    const caughtAt = trigger === "on-click" ? _letMotionsFinish(engine, slide, animationFilter) : new Map();
+    finishSlideAnimations({ keepCarried: trigger === "on-click" });
     if (options.restoreBeforePlay !== false) {
         engine.restoreElements();
     }
-    const trigger = options.trigger === "on-click" ? "on-click" : options.trigger === "all" ? "all" : "on-slide";
-    const animationIds = Array.isArray(options.animationIds) ? new Set(options.animationIds.map(String)) : null;
-    engine.loadSlide(slide, {
-        animationFilter(animation, elementState, timeline) {
-            const animationTrigger = animation?.trigger === "on-click" ? "on-click" : "on-slide";
-            if (trigger !== "all" && animationTrigger !== trigger) return false;
-            if (animationIds && !animationIds.has(String(animation.id || ""))) return false;
-            if (typeof options.animationFilter === "function") {
-                return options.animationFilter(animation, elementState, timeline);
-            }
-            return true;
-        },
-    });
+    engine.loadSlide(slide, { animationFilter });
     engine.seek(0);
+    caughtAt.forEach((from, elementId) => {
+        const to = engine.getOffset(elementId);
+        const gap = { x: from.x - to.x, y: from.y - to.y };
+        if (Math.hypot(gap.x, gap.y) > 1) engine.handoffs.set(elementId, gap);
+    });
+    if (engine.handoffs.size) engine.seek(0);
 
-    let totalDuration = 0;
+    let totalDuration = engine.handoffs.size ? MOTION_HANDOFF_MS : 0;
     for (const timeline of engine.timelines.values()) {
         for (const animation of timeline.animations) {
             totalDuration = Math.max(
@@ -1693,11 +1756,68 @@ function playConfiguredSlideAnimations(slideIndex = 0, options = {}) {
     return engine;
 }
 
+// A click while something is still moving: the objects this click does not animate finish their motion (with the rest of
+// their build, which is timed to it) in an engine of their own. Returns where the ones it does animate were caught.
+function _letMotionsFinish(engine, slide, animationFilter) {
+    const caughtAt = new Map();
+    const inThisClick = new Set();
+    (slide.elements || []).forEach(el => {
+        const config = typeof normalizeElementAnimationConfig === "function" ? normalizeElementAnimationConfig(el) : el.animation;
+        (Array.isArray(config?.timelines) ? config.timelines : []).forEach(timeline => {
+            if ((timeline.animations || []).some(animation => animationFilter(animation, el, timeline))) inThisClick.add(el.id);
+        });
+    });
+    const running = [engine, ...engine.carried];
+    engine.carried = [];
+    running.forEach(runner => {
+        const moving = runner.getMovingIds();
+        if (!moving.size) {
+            runner.finish();
+            return;
+        }
+        moving.forEach(id => {
+            if (inThisClick.has(id)) caughtAt.set(id, runner.getOffset(id));
+        });
+        const rest = new AnimationEngine();
+        for (const [id, timeline] of [...runner.timelines]) {
+            if (inThisClick.has(id)) continue;
+            rest.timelines.set(id, timeline);
+            runner.timelines.delete(id);
+            if (runner.handoffs.has(id)) rest.handoffs.set(id, runner.handoffs.get(id));
+        }
+        rest.elementSnapshots = new Map(runner.elementSnapshots);
+        rest.playheadTime = runner.playheadTime;
+        rest.speed = runner.speed;
+        runner.finish(); // what this click animates starts from the end of its earlier build
+        if (!rest.timelines.size) return;
+        engine.carried.push(rest);
+        rest.play();
+        rest._autoStopTimeout = window.setTimeout(() => {
+            rest.finish();
+            engine.carried = engine.carried.filter(item => item !== rest);
+        }, Math.max(0, rest.getEndTime() - rest.playheadTime) / rest.speed + 80);
+    });
+    return caughtAt;
+}
+
+// Bring everything still playing to its end at once.
+function finishSlideAnimations({ keepCarried = false } = {}) {
+    const engine = getAnimationEngine();
+    if (!keepCarried) engine.carried.splice(0).forEach(runner => runner.finish());
+    engine.finish();
+}
+
 // Helper to stop all animations
 function stopSlideAnimations(options = {}) {
     const engine = getAnimationEngine();
+    engine.carried.splice(0).forEach(runner => {
+        window.clearTimeout(runner._autoStopTimeout);
+        if (options.discardSnapshots) runner.pause();
+        else runner.finish();
+    });
     window.clearTimeout(engine._autoStopTimeout);
     engine.pause();
+    engine.handoffs.clear();
     if (options.discardSnapshots) {
         engine.clearAnimations();
         engine.elementSnapshots.clear();
@@ -1720,6 +1840,7 @@ if (typeof module !== "undefined" && module.exports) {
         applyAnimationToElement,
         playSlideAnimations,
         playConfiguredSlideAnimations,
+        finishSlideAnimations,
         stopSlideAnimations,
     };
 }
