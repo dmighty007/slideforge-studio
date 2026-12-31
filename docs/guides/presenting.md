@@ -34,7 +34,17 @@ Diagrams and bullet lists can be revealed progressively. Use the [animation show
 
 The green play button starts the show. The arrow keys move through builds and slides, and ++esc++ returns to editing.
 
-++p++ opens the **presenter view** with the current slide, the next one, your notes and two clocks. Molecules and embedded web pages show as an empty box there; the audience sees them as usual. ++l++ turns on the laser pointer and ++b++ the chalkboard, and the show menu (++m++) has the spotlight.
+++p++ opens the **presenter view** with the current slide, the next one, your notes and two clocks. Molecules and embedded web pages show as empty boxes there. The audience sees them as usual. Use ++f++ to switch between fullscreen and a window while keeping the show open.
+
+### Point and draw
+
+- Press ++l++ for the laser or ++b++ for chalk. Press the same key again to put the tool away. The show menu (++m++) also has a spotlight.
+- With chalk active, choose a colour and line width, then drag to draw or tap to leave a dot.
+- Press ++e++ or select the eraser, then drag across the strokes you want to remove. Press ++e++ again to draw. **Clear** or ++x++ clears the current slide’s temporary marks.
+- Use **Undo** or ++ctrl+z++ (Mac ++cmd+z++) to undo a stroke, an eraser pass or a clear.
+- Switch to the laser to point at a drawing or an embedded viewer. Press ++l++ again to interact with the viewer. On touchscreens, turn off the tool to resume swiping between slides.
+
+Each slide keeps its own marks while the show is running. In SlideHelix, press ++s++ or choose **Save Annotations** to keep the current slide’s marks in the deck. Ending the show discards unsaved marks. In the offline Web viewer, all new marks are temporary.
 
 Native molecule and landscape controls remain available on the active slide. Their gestures are handled by the object rather than advancing the show. Landscape camera changes made during a talk are temporary; save the intended starting view in the editor.
 

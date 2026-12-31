@@ -160,6 +160,10 @@ window.onload = async () => {
     }
     _trackListener(window, "resize", () =>
         window.requestAnimationFrame(() => {
+            if (document.body.classList.contains("play-mode-active")) {
+                _syncPresentationViewportLayout();
+                return;
+            }
             relayoutReveal();
             if (typeof handleEditorViewportResize === "function") {
                 handleEditorViewportResize();

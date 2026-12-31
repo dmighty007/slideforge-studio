@@ -1,16 +1,8 @@
 // Presentation mode: laser pointer, spotlight, chalkboard and annotations.
 
+let _presentationInk = null;
 const _presentationToolsState = {
-    bound: false,
-    chalkEnabled: false,
-    laserEnabled: false,
     spotlightEnabled: false,
-    frozen: false,
-    isDrawing: false,
-    lastDrawPoint: null,
-    chalkColor: "#fff59d",
-    currentStroke: null,
-    tempStrokes: [],
 };
 
 function _presentationToolsElements() {
@@ -21,7 +13,6 @@ function _presentationToolsElements() {
         chalkTools: document.getElementById("present-chalk-tools"),
         chalkIndicator: document.getElementById("present-chalk-indicator"),
         chalkColorChip: document.getElementById("present-chalk-color-chip"),
-        chalkEraserBtn: document.getElementById("present-chalk-eraser-btn"),
         chalkBtn: document.getElementById("present-chalk-btn"),
         laserBtn: document.getElementById("present-laser-btn"),
         clearBtn: document.getElementById("present-clear-chalk-btn"),
@@ -64,12 +55,12 @@ function _updatePresentationToolButtons() {
         chalkTools,
         chalkColorChip,
     } = _presentationToolsElements();
-    chalkBtn?.classList.toggle("is-active", _presentationToolsState.chalkEnabled);
-    laserBtn?.classList.toggle("is-active", _presentationToolsState.laserEnabled);
-    contextChalkBtn?.classList.toggle("is-active", _presentationToolsState.chalkEnabled);
-    contextLaserBtn?.classList.toggle("is-active", _presentationToolsState.laserEnabled);
-    freezeAnnotationsBtn?.classList.toggle("is-active", _presentationToolsState.frozen);
-    contextFreezeBtn?.classList.toggle("is-active", _presentationToolsState.frozen);
+    chalkBtn?.classList.toggle("is-active", _presentationInk.chalkEnabled);
+    laserBtn?.classList.toggle("is-active", _presentationInk.laserEnabled);
+    contextChalkBtn?.classList.toggle("is-active", _presentationInk.chalkEnabled);
+    contextLaserBtn?.classList.toggle("is-active", _presentationInk.laserEnabled);
+    freezeAnnotationsBtn?.classList.toggle("is-active", _presentationInk.frozen);
+    contextFreezeBtn?.classList.toggle("is-active", _presentationInk.frozen);
     spotlightBtn?.classList.toggle("is-active", _presentationToolsState.spotlightEnabled);
     contextSpotlightBtn?.classList.toggle("is-active", _presentationToolsState.spotlightEnabled);
     const fullscreen = !!document.fullscreenElement;
@@ -77,12 +68,16 @@ function _updatePresentationToolButtons() {
     contextFullscreenBtn?.classList.toggle("is-active", fullscreen);
     menuToggle?.classList.toggle(
         "is-active",
-        _presentationToolsState.chalkEnabled || _presentationToolsState.laserEnabled,
+        _presentationInk.chalkEnabled || _presentationInk.laserEnabled,
     );
-    chalkTools?.classList.toggle("hidden", !_presentationToolsState.chalkEnabled);
+    for (const button of [chalkBtn, laserBtn, freezeAnnotationsBtn, spotlightBtn, contextChalkBtn, contextLaserBtn, contextFreezeBtn, contextSpotlightBtn]) {
+        button?.setAttribute("aria-pressed", String(button.classList.contains("is-active")));
+    }
+    const indicator = chalkTools?.querySelector("#present-chalk-indicator span");
+    if (indicator) indicator.textContent = _presentationInk.frozen ? "Frozen" : "Chalk";
     if (chalkColorChip) {
-        chalkColorChip.value = _presentationToolsState.chalkColor;
-        chalkColorChip.style.boxShadow = `0 0 0 2px ${_presentationToolsState.chalkColor}`;
+        chalkColorChip.value = _presentationInk.color;
+        chalkColorChip.style.boxShadow = `0 0 0 2px ${_presentationInk.color}`;
     }
 }
 
@@ -106,21 +101,18 @@ function openPresentationContextMenu(clientX, clientY) {
     const margin = 12;
     const width = contextMenu.offsetWidth || 220;
     const height = contextMenu.offsetHeight || 220;
-    const left = Math.min(window.innerWidth - width - margin, Math.max(margin, clientX));
-    const top = Math.min(window.innerHeight - height - margin, Math.max(margin, clientY));
+    const left = Math.max(margin, Math.min(window.innerWidth - width - margin, clientX));
+    const top = Math.max(margin, Math.min(window.innerHeight - height - margin, clientY));
     contextMenu.style.left = `${left}px`;
     contextMenu.style.top = `${top}px`;
 }
 
 function _resizePresentationChalkboard() {
-    const { wrapper, chalkboard, laser } = _presentationToolsElements();
-    if (!wrapper || !chalkboard) return;
+    if (!document.body.classList.contains("play-mode-active")) return;
     const slideConfig = getPresentationPageSetupConfig();
     const width = Number(slideConfig.width) || 1024;
     const height = Number(slideConfig.height) || 768;
-    const viewport = document.body.classList.contains("play-mode-active")
-        ? _getPresentationViewportSize()
-        : { width: wrapper.clientWidth, height: wrapper.clientHeight };
+    const viewport = _getPresentationViewportSize();
     const scale = Math.max(0.1, Math.min(viewport.width / width, viewport.height / height));
     document.documentElement.style.setProperty("--presentation-scale", String(scale));
     document.documentElement.style.setProperty(
@@ -131,92 +123,30 @@ function _resizePresentationChalkboard() {
         "--presentation-offset-y",
         `${Math.max(0, (viewport.height - height * scale) / 2)}px`,
     );
-    const snapshotCtx = chalkboard.getContext("2d", { willReadFrequently: true });
-    const snapshot =
-        chalkboard.width > 0 && chalkboard.height > 0
-            ? snapshotCtx?.getImageData(0, 0, chalkboard.width, chalkboard.height)
-            : null;
-
-    chalkboard.width = width;
-    chalkboard.height = height;
-    chalkboard.style.transform = `scale(${scale})`;
-
-    const ctx = chalkboard.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = _presentationToolsState.chalkColor;
-    ctx.lineWidth = 5;
-    if (snapshot && snapshot.width === width && snapshot.height === height) {
-        ctx.putImageData(snapshot, 0, 0);
-    }
-}
-
-function _getPresentationStagePoint(event) {
-    const { chalkboard } = _presentationToolsElements();
-    if (!chalkboard) return null;
-    const rect = chalkboard.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    return {
-        x: Math.max(0, Math.min(chalkboard.width, ((event.clientX - rect.left) / rect.width) * chalkboard.width)),
-        y: Math.max(0, Math.min(chalkboard.height, ((event.clientY - rect.top) / rect.height) * chalkboard.height)),
-    };
-}
-
-function _drawPresentationSegment(from, to) {
-    const { chalkboard } = _presentationToolsElements();
-    const ctx = chalkboard?.getContext("2d");
-    if (!ctx || !from || !to) return;
-    ctx.strokeStyle = _presentationToolsState.chalkColor;
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.lineTo(to.x, to.y);
-    ctx.stroke();
-}
-
-function _redrawPresentationTemporaryAnnotations() {
-    const { chalkboard } = _presentationToolsElements();
-    const ctx = chalkboard?.getContext("2d");
-    if (!ctx || !chalkboard) return;
-    ctx.clearRect(0, 0, chalkboard.width, chalkboard.height);
-    _presentationToolsState.tempStrokes.forEach(stroke => {
-        ctx.save();
-        ctx.strokeStyle = stroke.color || "#fff59d";
-        ctx.lineWidth = Number(stroke.width) || 5;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.globalAlpha = stroke.opacity ?? 0.95;
-        (stroke.points || []).forEach((point, index, points) => {
-            if (!index) return;
-            const prev = points[index - 1];
-            ctx.beginPath();
-            ctx.moveTo(prev.x, prev.y);
-            ctx.lineTo(point.x, point.y);
-            ctx.stroke();
-        });
-        ctx.restore();
-    });
+    _presentationInk?.selectSlide(currentSlideIndex);
+    _presentationInk?.resize(width, height, scale);
 }
 
 function undoPresentationAnnotation() {
-    _presentationToolsState.tempStrokes.pop();
-    _redrawPresentationTemporaryAnnotations();
+    _presentationInk.undo();
 }
 
 function savePresentationAnnotationsToSlide() {
     const slide = state?.slides?.[currentSlideIndex];
-    if (!slide || !_presentationToolsState.tempStrokes.length) return;
+    _presentationInk.selectSlide(currentSlideIndex);
+    _presentationInk.finish();
+    if (!slide || !_presentationInk.strokes.length) return;
     const existing = Array.isArray(slide.whiteboardElements) ? slide.whiteboardElements : [];
-    const next = _presentationToolsState.tempStrokes.map((stroke, index) => ({
+    const next = _presentationInk.strokes.map((stroke, index) => ({
         id: `anno_present_${Date.now()}_${index}`,
         schemaVersion: 2,
         kind: "stroke",
         role: "presenter-pen",
         geometry: {
             points: (stroke.points || []).map(point => ({
-                x: Number(point.x) || 0,
-                y: Number(point.y) || 0,
-                pressure: point.pressure ?? 0.6,
+                x: Math.round((Number(point.x) || 0) * 100) / 100,
+                y: Math.round((Number(point.y) || 0) * 100) / 100,
+                pressure: Math.round((point.pressure ?? 0.6) * 100) / 100,
                 t: point.t || Date.now(),
             })),
         },
@@ -246,14 +176,21 @@ function savePresentationAnnotationsToSlide() {
     }));
     saveStateToUndo?.();
     slide.whiteboardElements = [...existing, ...next];
-    _presentationToolsState.tempStrokes = [];
-    _redrawPresentationTemporaryAnnotations();
+    // Replace just the saved ink. Rebuilding the entire slide restarts media and in-progress builds.
+    const section = document.querySelector('#slides-container > section[data-slide-index="' + currentSlideIndex + '"]');
+    if (section) {
+        const { width, height } = getPresentationPageSetupConfig();
+        const layer = _createSlideWhiteboardLayer(slide, width, height);
+        section.querySelector(":scope > .whiteboard-slide-layer")?.remove();
+        if (layer) section.appendChild(layer);
+    }
+    _presentationInk.discard();
     refreshPreviews?.();
     schedulePresentationAutosave?.(150);
 }
 
 function setPresentationFreezeAnnotations(enabled) {
-    _presentationToolsState.frozen = !!enabled;
+    _presentationInk.freeze(!!enabled);
     _updatePresentationToolButtons();
 }
 
@@ -264,69 +201,38 @@ function setPresentationSpotlightActive(enabled) {
     _updatePresentationToolButtons();
 }
 
-function _updatePresentationCursorMode() {
-    const { wrapper } = _presentationToolsElements();
-    if (!wrapper) return;
-    wrapper.classList.toggle("presentation-cursor-hidden", _presentationToolsState.laserEnabled);
-    wrapper.classList.toggle(
-        "presentation-cursor-chalk",
-        _presentationToolsState.chalkEnabled && !_presentationToolsState.laserEnabled,
-    );
-}
-
-function _updatePresentationLaserPosition(event) {
-    if (_presentationToolsState.spotlightEnabled) {
-        const { wrapper } = _presentationToolsElements();
-        wrapper?.style.setProperty("--spotlight-x", `${event.clientX}px`);
-        wrapper?.style.setProperty("--spotlight-y", `${event.clientY}px`);
-    }
-    if (!_presentationToolsState.laserEnabled || !document.body.classList.contains("play-mode-active")) return;
-    const { laser } = _presentationToolsElements();
-    if (!laser) return;
-    laser.style.left = `${event.clientX}px`;
-    laser.style.top = `${event.clientY}px`;
-}
-
 function setPresentationLaserActive(enabled) {
-    _presentationToolsState.laserEnabled = !!enabled;
-    const { laser } = _presentationToolsElements();
-    laser?.classList.toggle("is-active", _presentationToolsState.laserEnabled);
-    if (!_presentationToolsState.laserEnabled && laser) {
-        laser.style.left = "-100px";
-        laser.style.top = "-100px";
-    }
+    _presentationInk.setTool(enabled ? "laser" : null);
     _updatePresentationToolButtons();
-    _updatePresentationCursorMode();
 }
 
 function setPresentationChalkActive(enabled) {
-    _presentationToolsState.chalkEnabled = !!enabled;
-    _presentationToolsState.isDrawing = false;
-    _presentationToolsState.lastDrawPoint = null;
-    const { chalkboard } = _presentationToolsElements();
-    chalkboard?.classList.toggle("is-active", _presentationToolsState.chalkEnabled);
+    _presentationInk.setTool(enabled ? "chalk" : null);
     _updatePresentationToolButtons();
-    _updatePresentationCursorMode();
 }
 
 function clearPresentationChalkboard() {
-    const { chalkboard } = _presentationToolsElements();
-    const ctx = chalkboard?.getContext("2d");
-    if (!ctx || !chalkboard) return;
-    _presentationToolsState.tempStrokes = [];
-    _presentationToolsState.currentStroke = null;
-    ctx.clearRect(0, 0, chalkboard.width, chalkboard.height);
+    _presentationInk.clear();
 }
 
 function resetPresentationTools() {
-    setPresentationChalkActive(false);
-    setPresentationLaserActive(false);
+    _presentationInk.reset();
+    _presentationRuntimeState.fullscreenExitExpectedUntil = 0;
+    setPresentationSpotlightActive(false);
+    closePresentationMenus();
+}
+
+async function _toggleShowFullscreen() {
+    // Leaving fullscreen with F or the menu keeps the show and its temporary ink, like opening Presenter View.
+    const entering = !document.fullscreenElement;
+    _presentationRuntimeState.fullscreenExitExpectedUntil = entering ? 0 : Date.now() + 2500;
+    await _syncBrowserFullscreen(entering);
+    _updatePresentationToolButtons();
     closePresentationMenus();
 }
 
 function initPresentationTools() {
-    if (_presentationToolsState.bound) return;
-    _presentationToolsState.bound = true;
+    if (_presentationInk) return;
     // Moving the pointer during a show brings up the menu button; it fades again after 2.5 s of stillness.
     let pointerTimer = null;
     document.addEventListener("pointermove", () => {
@@ -338,7 +244,8 @@ function initPresentationTools() {
     const {
         wrapper,
         chalkboard,
-        chalkEraserBtn,
+        laser,
+        chalkTools,
         chalkColorChip,
         chalkBtn,
         laserBtn,
@@ -363,13 +270,25 @@ function initPresentationTools() {
         contextExitBtn,
     } = _presentationToolsElements();
     if (!wrapper || !chalkboard) return;
+    _presentationInk = createPresentationInk(chalkboard, laser, chalkTools,
+        () => document.body.classList.contains("play-mode-active"),
+        event => {
+            if (!_presentationToolsState.spotlightEnabled) return;
+            wrapper.style.setProperty("--spotlight-x", event.clientX + "px");
+            wrapper.style.setProperty("--spotlight-y", event.clientY + "px");
+        },
+    );
+    Reveal.on("slidechanged", event => {
+        if (document.body.classList.contains("play-mode-active")) _presentationInk.selectSlide(event.indexh);
+    });
+    _updatePresentationToolButtons();
 
     chalkBtn?.addEventListener("click", () => {
-        setPresentationChalkActive(!_presentationToolsState.chalkEnabled);
+        setPresentationChalkActive(!_presentationInk.chalkEnabled);
         closePresentationMenus();
     });
     laserBtn?.addEventListener("click", () => {
-        setPresentationLaserActive(!_presentationToolsState.laserEnabled);
+        setPresentationLaserActive(!_presentationInk.laserEnabled);
         closePresentationMenus();
     });
     clearBtn?.addEventListener("click", () => {
@@ -385,7 +304,7 @@ function initPresentationTools() {
         closePresentationMenus();
     });
     freezeAnnotationsBtn?.addEventListener("click", () => {
-        setPresentationFreezeAnnotations(!_presentationToolsState.frozen);
+        setPresentationFreezeAnnotations(!_presentationInk.frozen);
         closePresentationMenus();
     });
     spotlightBtn?.addEventListener("click", () => {
@@ -401,28 +320,17 @@ function initPresentationTools() {
         openPresenterView();
         closePresentationMenus();
     });
-    chalkEraserBtn?.addEventListener("click", () => {
-        clearPresentationChalkboard();
-    });
     colorInput?.addEventListener("input", event => {
-        _presentationToolsState.chalkColor = event.target.value || "#fff59d";
+        _presentationInk.color = event.target.value || "#fff59d";
         closePresentationMenus();
         _updatePresentationToolButtons();
     });
     chalkColorChip?.addEventListener("input", event => {
-        _presentationToolsState.chalkColor = event.target.value || "#fff59d";
-        if (colorInput) colorInput.value = _presentationToolsState.chalkColor;
+        _presentationInk.color = event.target.value || "#fff59d";
+        if (colorInput) colorInput.value = _presentationInk.color;
         _updatePresentationToolButtons();
     });
-    fullscreenBtn?.addEventListener("click", async () => {
-        if (document.fullscreenElement) {
-            await _syncBrowserFullscreen(false);
-        } else {
-            await _syncBrowserFullscreen(true);
-        }
-        _updatePresentationToolButtons();
-        closePresentationMenus();
-    });
+    fullscreenBtn?.addEventListener("click", _toggleShowFullscreen);
     exitBtn?.addEventListener("click", () => {
         closePresentationMenus();
         togglePlayMode();
@@ -433,11 +341,11 @@ function initPresentationTools() {
     });
 
     contextLaserBtn?.addEventListener("click", () => {
-        setPresentationLaserActive(!_presentationToolsState.laserEnabled);
+        setPresentationLaserActive(!_presentationInk.laserEnabled);
         closePresentationMenus();
     });
     contextChalkBtn?.addEventListener("click", () => {
-        setPresentationChalkActive(!_presentationToolsState.chalkEnabled);
+        setPresentationChalkActive(!_presentationInk.chalkEnabled);
         closePresentationMenus();
     });
     contextClearBtn?.addEventListener("click", () => {
@@ -453,86 +361,19 @@ function initPresentationTools() {
         closePresentationMenus();
     });
     contextFreezeBtn?.addEventListener("click", () => {
-        setPresentationFreezeAnnotations(!_presentationToolsState.frozen);
+        setPresentationFreezeAnnotations(!_presentationInk.frozen);
         closePresentationMenus();
     });
     contextSpotlightBtn?.addEventListener("click", () => {
         setPresentationSpotlightActive(!_presentationToolsState.spotlightEnabled);
         closePresentationMenus();
     });
-    contextFullscreenBtn?.addEventListener("click", async () => {
-        if (document.fullscreenElement) {
-            await _syncBrowserFullscreen(false);
-        } else {
-            await _syncBrowserFullscreen(true);
-        }
-        _updatePresentationToolButtons();
-        closePresentationMenus();
-    });
+    contextFullscreenBtn?.addEventListener("click", _toggleShowFullscreen);
     contextExitBtn?.addEventListener("click", () => {
         closePresentationMenus();
         togglePlayMode();
     });
 
-    chalkboard.addEventListener("pointerdown", event => {
-        _updatePresentationLaserPosition(event);
-        if (!_presentationToolsState.chalkEnabled) return;
-        if (_presentationToolsState.frozen) return;
-        const point = _getPresentationStagePoint(event);
-        if (!point) return;
-        _presentationToolsState.isDrawing = true;
-        _presentationToolsState.lastDrawPoint = point;
-        _presentationToolsState.currentStroke = {
-            color: _presentationToolsState.chalkColor,
-            width: 5,
-            opacity: 0.95,
-            points: [{ ...point, pressure: event.pressure || 0.6, t: Date.now() }],
-        };
-        _drawPresentationSegment(point, point);
-        chalkboard.setPointerCapture?.(event.pointerId);
-        event.preventDefault();
-    });
-    chalkboard.addEventListener("pointermove", event => {
-        _updatePresentationLaserPosition(event);
-        if (!_presentationToolsState.chalkEnabled || !_presentationToolsState.isDrawing) return;
-        if (_presentationToolsState.frozen) return;
-        const point = _getPresentationStagePoint(event);
-        if (!point || !_presentationToolsState.lastDrawPoint) return;
-        _drawPresentationSegment(_presentationToolsState.lastDrawPoint, point);
-        _presentationToolsState.lastDrawPoint = point;
-        _presentationToolsState.currentStroke?.points?.push({
-            ...point,
-            pressure: event.pressure || 0.6,
-            t: Date.now(),
-        });
-        event.preventDefault();
-    });
-    chalkboard.addEventListener("pointerup", () => {
-        if (_presentationToolsState.currentStroke?.points?.length > 1) {
-            _presentationToolsState.tempStrokes.push(_presentationToolsState.currentStroke);
-        }
-        _presentationToolsState.currentStroke = null;
-        _presentationToolsState.isDrawing = false;
-        _presentationToolsState.lastDrawPoint = null;
-    });
-    chalkboard.addEventListener("pointerleave", () => {
-        if (_presentationToolsState.currentStroke?.points?.length > 1) {
-            _presentationToolsState.tempStrokes.push(_presentationToolsState.currentStroke);
-        }
-        _presentationToolsState.currentStroke = null;
-        _presentationToolsState.isDrawing = false;
-        _presentationToolsState.lastDrawPoint = null;
-    });
-
-    wrapper.addEventListener("pointermove", event => {
-        _updatePresentationLaserPosition(event);
-    });
-    document.addEventListener("pointermove", _updatePresentationLaserPosition, true);
-    wrapper.addEventListener("contextmenu", event => {
-        if (!document.body.classList.contains("play-mode-active")) return;
-        event.preventDefault();
-        openPresentationContextMenu(event.clientX, event.clientY);
-    });
     document.addEventListener(
         "contextmenu",
         event => {
@@ -545,19 +386,29 @@ function initPresentationTools() {
     // Swipe left or right with a finger: the next or previous step (Reveal's own swipe skipped the bullet and
     // animation steps, and in the editor it changed slides behind the editor's back; it is off).
     let swipe = null;
-    let swipedAt = 0;
+    // Browsers can dispatch a click even after a drag, including when the pen lost capture mid-stroke.
+    let skipClick = false;
+    let laserPress = null;
     wrapper.addEventListener("pointerdown", event => {
-        swipe = event.pointerType === "touch" && document.body.classList.contains("play-mode-active") && !_presentationToolsState.chalkEnabled
-            ? { x: event.clientX, y: event.clientY, id: event.pointerId }
-            : null;
+        if (!document.body.classList.contains("play-mode-active") || !event.isPrimary) return;
+        const touch = event.pointerType === "touch";
+        const start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+        skipClick = _presentationInk.chalkEnabled || (touch && _presentationInk.laserEnabled);
+        laserPress = _presentationInk.laserEnabled ? start : null;
+        swipe = touch && !skipClick && !event.target.closest(".play-mode-ui, [data-presentation-ui]") ? start : null;
     });
+    wrapper.addEventListener("pointercancel", () => { swipe = laserPress = null; });
     wrapper.addEventListener("pointerup", event => {
+        if (laserPress?.id === event.pointerId) {
+            if (Math.hypot(event.clientX - laserPress.x, event.clientY - laserPress.y) > 5) skipClick = true;
+            laserPress = null;
+        }
         if (!swipe || swipe.id !== event.pointerId) return;
         const dx = event.clientX - swipe.x;
         const dy = event.clientY - swipe.y;
         swipe = null;
         if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-        swipedAt = Date.now();
+        skipClick = true;
         if (dx < 0) presentationNextStep();
         else presentationPrevStep();
     });
@@ -566,6 +417,7 @@ function initPresentationTools() {
     let wheelAt = 0;
     wrapper.addEventListener("wheel", event => {
         if (!document.body.classList.contains("play-mode-active") || event.ctrlKey) return;
+        if (event.target.closest(".play-mode-ui, [data-presentation-ui]") || _presentationInk.drawing) return;
         const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
         if (Math.abs(delta) < 4) return;
         event.preventDefault();
@@ -580,12 +432,9 @@ function initPresentationTools() {
     }, { passive: false });
     wrapper.addEventListener("click", event => {
         if (!document.body.classList.contains("play-mode-active")) return;
-        if (_presentationToolsState.chalkEnabled || event.button !== 0) return;
-        if (Date.now() - swipedAt < 400) return; // the swipe's own click
-        if (event.target?.closest?.("[data-presentation-ui]")) return; // the timer, the recorder's dialogs
-        const { menu, contextMenu, menuToggle: toggle } = _presentationToolsElements();
-        if (menu?.contains(event.target) || contextMenu?.contains(event.target) || toggle?.contains(event.target))
-            return;
+        if (_presentationInk.chalkEnabled || event.target === chalkboard || event.button !== 0) return;
+        if (skipClick && event.detail) return;
+        if (event.target.closest?.(".play-mode-ui, [data-presentation-ui]")) return;
         presentationNextStep();
     });
 
@@ -605,16 +454,23 @@ function initPresentationTools() {
             return;
         }
         const key = String(event.key || "").toLowerCase();
+        if (key !== "escape" && _presentationInk.isTyping(event)) return;
+        if ((event.ctrlKey || event.metaKey || event.altKey) && key !== "z") return;
+        if (event.repeat && ["b", "e", "l", "s", "m", "f", "p"].includes(key)) return;
         if (key === "escape") {
             event.preventDefault();
             closePresentationMenus();
             togglePlayMode();
         } else if (key === "b") {
             event.preventDefault();
-            setPresentationChalkActive(!_presentationToolsState.chalkEnabled);
+            setPresentationChalkActive(!_presentationInk.chalkEnabled);
+        } else if (key === "e") {
+            event.preventDefault();
+            _presentationInk.setTool(_presentationInk.erasing ? "chalk" : "eraser");
+            _updatePresentationToolButtons();
         } else if (key === "l") {
             event.preventDefault();
-            setPresentationLaserActive(!_presentationToolsState.laserEnabled);
+            setPresentationLaserActive(!_presentationInk.laserEnabled);
         } else if (key === "x") {
             event.preventDefault();
             clearPresentationChalkboard();
@@ -629,12 +485,7 @@ function initPresentationTools() {
             togglePresentationMenu();
         } else if (key === "f") {
             event.preventDefault();
-            if (document.fullscreenElement) {
-                _syncBrowserFullscreen(false);
-            } else {
-                _syncBrowserFullscreen(true);
-            }
-            _updatePresentationToolButtons();
+            _toggleShowFullscreen();
         } else if (key === "p") {
             event.preventDefault();
             openPresenterView();

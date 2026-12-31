@@ -972,8 +972,7 @@ body.sf-moving-element .floating-text-toolbar {
     display: flex;
 }
 
-.presentation-menu-item.is-active,
-.presentation-menu-toggle.is-active {
+.presentation-menu-item.is-active {
     background: rgba(14, 165, 233, 0.26);
     box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.55) inset;
 }
@@ -1065,7 +1064,15 @@ body.sf-moving-element .floating-text-toolbar {
     background: rgba(30, 41, 59, 0.9);
 }
 
+.presentation-menu-shell .presentation-menu-toggle.is-active {
+    background: #075985;
+    box-shadow: inset 0 0 0 1px #7dd3fc;
+}
+
 .presentation-menu {
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     min-width: 200px;
     padding: 8px;
     border-radius: 16px;
@@ -1297,97 +1304,92 @@ body.play-mode-active.presentation-pointer-active .presentation-menu-shell,
     pointer-events: auto !important;
 }
 
-.presentation-overlay {
+/* Use the same slide rectangle as Reveal, including in letterboxed and scaled shows. */
+#presentation-chalkboard {
+    display: none;
+}
+.play-mode-active #presentation-chalkboard {
+    display: block;
     position: absolute;
-    inset: 0;
-    margin: auto;
-    width: var(--slide-width, 1024px);
-    height: var(--slide-height, 768px);
-    max-width: calc(100vw - 36px);
-    max-height: calc(100vh - 128px);
-    transform-origin: center center;
-    pointer-events: none;
+    left: var(--presentation-offset-x, 0px);
+    top: var(--presentation-offset-y, 0px);
+    width: var(--slide-width);
+    height: var(--slide-height);
+    transform: scale(var(--presentation-scale, 1));
+    transform-origin: top left;
 }
 
 .presentation-chalkboard {
     z-index: 20;
-    background: transparent;
-}
-
-.presentation-chalkboard:not(.is-active) {
-    width: 0;
-    height: 0;
+    pointer-events: none;
+    max-width: none;
+    max-height: none;
+    opacity: 0.95;
 }
 
 .presentation-chalkboard.is-active {
     pointer-events: auto;
+    touch-action: none;
+    cursor: crosshair;
+}
+.presentation-chalkboard.is-active.is-erasing {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='11' cy='11' r='9' fill='white' fill-opacity='.25' stroke='%230f172a' stroke-width='3'/%3E%3Ccircle cx='11' cy='11' r='9' fill='none' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E") 11 11, crosshair;
+}
+.presentation-chalk-tools [aria-pressed="true"] {
+    background: #0369a1;
+    box-shadow: inset 0 0 0 1px #7dd3fc;
+}
+.presentation-chalkboard.is-active.is-frozen {
+    cursor: not-allowed;
+}
+.presentation-chalk-tools select {
+    color-scheme: dark;
+    color: white !important;
+    background: #334155 !important;
+    cursor: pointer;
+}
+
+@media (max-width: 670px) {
+    .standalone-presentation-ui:has(.presentation-chalk-tools:not(.hidden)) .standalone-status {
+        display: none;
+    }
+    .presentation-chalk-tools .presentation-chalk-indicator,
+    .presentation-chalk-tools .presentation-chalk-action i + span {
+        display: none;
+    }
+    .presentation-chalk-tools .presentation-chalk-action {
+        min-width: 36px;
+        justify-content: center;
+        padding: 0 5px;
+    }
+    div.presentation-chalk-tools {
+        gap: 5px;
+        padding: 4px;
+        margin-right: 4px;
+    }
+    .standalone-presentation-ui .presentation-chalk-tools:not(.hidden) {
+        position: absolute;
+        top: 50px;
+        right: 0;
+        margin: 0;
+        width: max-content;
+        max-width: calc(100vw - 24px);
+        flex-wrap: wrap;
+    }
 }
 
 .presentation-laser {
-    z-index: 10050;
     position: fixed;
-    inset: auto;
-    left: 50%;
-    top: 50%;
-    width: 24px;
-    height: 24px;
-    margin: 0;
-    border-radius: 999px;
-    background:
-        radial-gradient(
-            circle,
-            #fff 0 6%,
-            #ff1744 7% 20%,
-            rgba(255, 23, 68, 0.72) 21% 38%,
-            rgba(255, 23, 68, 0.26) 39% 58%,
-            transparent 70%
-        ),
-        radial-gradient(circle, rgba(0, 0, 0, 0.42) 0 46%, transparent 68%);
-    border: 1px solid rgba(255, 255, 255, 0.82);
-    box-shadow:
-        0 0 0 1px rgba(86, 0, 0, 0.62),
-        0 0 8px rgba(255, 0, 48, 0.95),
-        0 0 18px rgba(255, 0, 48, 0.62),
-        0 0 30px rgba(255, 0, 48, 0.28);
+    inset: 0 auto auto 0;
+    z-index: 10050;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, #fff 0 15%, #ff4964 26%, #ff0037 54%, #bd0026 72%);
+    box-shadow: 0 0 0 1px #fff9, 0 0 0 2px #630015a6, 0 0 9px 4px #ff003885, 0 0 18px 7px #ff003843;
     opacity: 0;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    will-change: left, top, opacity;
-}
-
-.presentation-laser::before,
-.presentation-laser::after {
-    content: "";
-    position: absolute;
-    inset: 50% auto auto 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-}
-
-.presentation-laser::before {
-    width: 30px;
-    height: 2px;
-    background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(255, 255, 255, 0.96) 35%,
-        #ff1744 50%,
-        rgba(255, 255, 255, 0.96) 65%,
-        transparent
-    );
-}
-
-.presentation-laser::after {
-    width: 2px;
-    height: 30px;
-    background: linear-gradient(
-        180deg,
-        transparent,
-        rgba(255, 255, 255, 0.96) 35%,
-        #ff1744 50%,
-        rgba(255, 255, 255, 0.96) 65%,
-        transparent
-    );
+    will-change: transform;
 }
 
 .presentation-laser.is-active {
@@ -1408,17 +1410,14 @@ body.play-mode-active.presentation-pointer-active .presentation-menu-shell,
     transition: opacity 0.16s ease;
 }
 
-.presentation-cursor-chalk,
-.presentation-cursor-chalk * {
-    cursor:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg transform='rotate(-36 20 20)'%3E%3Crect x='13' y='7' width='14' height='22' rx='4.5' fill='%23fff3b0' stroke='%23655426' stroke-width='1.5'/%3E%3Crect x='13' y='24' width='14' height='6.5' rx='2.8' fill='%23d4c48a' stroke='%23655426' stroke-width='1.2'/%3E%3Cpath d='M13 7h14l-2.6-4h-8.8z' fill='%23ffffff' stroke='%23655426' stroke-width='1.2'/%3E%3Cpath d='M16.5 3h7l-1.1-1.8h-4.8z' fill='%23f8fafc' opacity='0.85'/%3E%3C/g%3E%3C/svg%3E")
-            13 8,
-        crosshair !important;
+#slides-container.presentation-cursor-hidden,
+#slides-container.presentation-cursor-hidden * {
+    cursor: none !important;
 }
 
-.presentation-cursor-hidden,
-.presentation-cursor-hidden * {
-    cursor: none !important;
+/* A frame consumes pointer movement before it reaches the slide. L returns control to the embed. */
+#slides-container.presentation-cursor-hidden iframe {
+    pointer-events: none !important;
 }
 
 .canvas-element.sf-anim-hidden {
