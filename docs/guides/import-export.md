@@ -52,6 +52,10 @@ imported slide. You can reopen the review after saving the project.
 
 Keep the SlideHelix version if you will need to change a plugin's input data, a LaTeX expression, a molecular view or another scientific source object. Their exported pictures preserve appearance without carrying equivalent native editing tools into PowerPoint.
 
+PDF, PNG and SVG hold still, so an animated slide is drawn **as it ends**. **Animated slides in PDF, PNG and SVG** at the foot of the Export menu changes that: as the slide opens, a PDF page per click, or all objects at once. PNG and SVG show the step chosen under the canvas, if one is.
+
+PowerPoint gets entrances, exits and motion paths, with the same clicks. It follows a path at an even speed.
+
 Check advanced animation effects and transitions in the receiving application. Unsupported effects may be simplified.
 
 ### PDF

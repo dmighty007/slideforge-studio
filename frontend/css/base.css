@@ -425,6 +425,18 @@ body.entry-gate-active .entry-hero {
     text-align: right;
 }
 
+/* html2canvas draws a fresh copy of the page, where the canvas's opening animation ran again: the slide was caught at 99%
+   of its size, with white along the right and bottom edges. */
+body.exporting-slides #canvas-wrapper {
+    animation: none !important;
+}
+
+/* An animated slide is set to the step it is drawn at: at once, not over the editor's short transitions. */
+body.exporting-slides .canvas-element,
+body.exporting-slides .canvas-element * {
+    transition: none !important;
+}
+
 /* Exported images show the slide only, not the editor's frame around it. */
 body.exporting-slides .presentation-slide {
     border: 0 !important;

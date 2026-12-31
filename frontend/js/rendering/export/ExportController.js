@@ -1,6 +1,7 @@
 import { compileStateToRenderScene } from "../scene/SceneCompiler.js";
 import { SvgRenderer } from "../renderers/SvgRenderer.js";
 import { resolveExportProfile } from "./ExportProfiles.js";
+import { embedSvgFonts, withGenericFamilies } from "./SvgFonts.js";
 import { ExportValidator } from "../validation/ExportValidator.js";
 
 // Classic-script globals (including top-level let/const) resolve by bare name from this module.
@@ -42,18 +43,34 @@ export class ExportController {
 
     static exportSceneSvg(options = {}) {
         const profile = resolveExportProfile(options.profile || "publication");
-        const scene = this.compileScene({ ...options, profile });
+        // Animated slides as the Export menu says (as they end, unless chosen otherwise), like the PDF and PNG.
+        const source = readGlobal("state", window.state);
+        const slides = (source?.slides || []).map((slide, index) =>
+            window.getSlideElementsAtStage
+                ? { ...slide, elements: window.getSlideElementsAtStage(index, window.getExportStageOfPicture(index)) }
+                : slide,
+        );
+        const scene = compileStateToRenderScene({ ...source, slides }, { ...options, profile });
         const validation = this.validate(scene, { profile });
         if (!validation.ok) {
             const message = validation.issues.map(issue => issue.message).join("\n") || "Export validation failed.";
             throw new Error(message);
         }
-        const svg = options.slideIndex === undefined
+        const svg = withGenericFamilies(options.slideIndex === undefined
             ? SvgRenderer.renderScene(scene)
-            : SvgRenderer.renderSlide(scene.slides[options.slideIndex], scene);
+            : SvgRenderer.renderSlide(scene.slides[options.slideIndex], scene));
         const filename = options.filename || (options.slideIndex === undefined ? "slidehelix-scene.svg" : `slide-${options.slideIndex + 1}.svg`);
-        downloadTextFile(svg, filename, "image/svg+xml;charset=utf-8");
-        return { scene, svg, validation };
+        // The file is the same drawing with its fonts in it.
+        const saved = embedSvgFonts(svg)
+            .catch(error => {
+                console.warn("SVG saved without its fonts:", error);
+                return svg;
+            })
+            .then(file => {
+                downloadTextFile(file, filename, "image/svg+xml;charset=utf-8");
+                return file;
+            });
+        return { scene, svg, validation, saved };
     }
 
     static exportCurrentSlideSvg(options = {}) {

@@ -1905,6 +1905,7 @@ function normalizeStateIds({ truncate = true } = {}) {
 function setCurrentSlideIndex(index) {
     const changed = currentSlideIndex !== index;
     currentSlideIndex = index;
+    if (changed && typeof window !== "undefined") window.syncAnimationStage?.();
     if (changed && typeof window !== "undefined" && typeof window.refreshTimelineForSlide === "function") {
         requestAnimationFrame(() => window.refreshTimelineForSlide());
     }

@@ -5,8 +5,10 @@ show: lists with "Reveal bullets one by one" first (a bullet and its sub-points 
 coming in with the first bullet), then the click animations. Animations set to start with the slide play
 automatically when it appears.
 
-Exported: entrances and exits as Fade, Fly In/Out (four directions), Zoom and Appear/Disappear. Emphasis, colour,
-path and other effects have no simple PowerPoint equivalent and are left out; the object is then simply visible.
+Exported: entrances and exits as Fade, Fly In/Out (four directions), Zoom and Appear/Disappear, and moves as motion
+paths. PowerPoint follows a path at an even speed, so a path that speeds up and slows down keeps its shape and its
+duration but not its timing along the way. Emphasis, colour and other effects have no simple PowerPoint equivalent and
+are left out; the object is then simply visible.
 """
 
 from __future__ import annotations
@@ -44,14 +46,52 @@ def _number(value: Any, default: float) -> float:
         return default
 
 
+def _point(value: Any) -> tuple[float, float]:
+    value = value if isinstance(value, dict) else {}
+    return _number(value.get("x"), 0), _number(value.get("y"), 0)
+
+
+def _motion_path(animation: dict) -> Optional[list]:
+    """The way an animation moves its object, in slide pixels from the object's place: [("M", [point]), ("L" or "C",
+    points), ...], or None when it does not move it."""
+    anim_type = animation.get("type")
+    if anim_type in {"moveInPlace", "combinedTransform"}:
+        start = _number(animation.get("startX"), 0), _number(animation.get("startY"), 0)
+        end = _number(animation.get("endX"), 0), _number(animation.get("endY"), 0)
+        return [("M", [start]), ("L", [end])] if start != end else None
+    if anim_type != "moveAlongPath":
+        return None
+    control = animation.get("controlPoints")
+    if animation.get("pathType", "bezier") == "bezier" and isinstance(control, dict):
+        return [("M", [_point(control.get("start"))]), ("C", [_point(control.get(key)) for key in ("cp1", "cp2", "end")])]
+    points = animation.get("linearPoints")
+    if not isinstance(points, list) or len(points) < 2:
+        return None
+    kept = [_point(points[0])]
+    for point in map(_point, points[1:]):
+        if abs(point[0] - kept[-1][0]) + abs(point[1] - kept[-1][1]) >= 0.5:  # nothing to see below half a pixel
+            kept.append(point)
+    return [("M", kept[:1]), *(("L", [point]) for point in kept[1:])] if len(kept) > 1 else None
+
+
 def _effect_of(animation: dict) -> Optional[dict]:
     """One editor animation as a PowerPoint effect, or None when it has no equivalent."""
+    path = _motion_path(animation)
     start = _number(animation.get("startOpacity"), 1.0)
     end = _number(animation.get("endOpacity"), 1.0)
     category = str(animation.get("category") or "")
     kind = "entr" if (start < end or category == "entrance") else "exit" if (start > end or category == "exit") else None
-    if kind is None:
+    if kind is None and path is None:
         return None
+    timing = {
+        "duration": int(max(100, min(20000 if kind else 600000, _number(animation.get("duration"), 600)))),
+        "delay": int(max(0, min(60000, _number(animation.get("delay", animation.get("startTime")), 0)))),
+        "click": animation.get("trigger") == "on-click",
+        "order": _number(animation.get("order"), 0),
+        "group": animation.get("clickGroup"),
+    }
+    if kind is None:
+        return {"kind": "path", "effect": "path", "direction": None, "path": path, **timing}
     anim_type = str(animation.get("type") or "")
     if anim_type == "transform" and animation.get("direction") in _FLY_SUBTYPE:
         effect, direction = "fly", str(animation["direction"])
@@ -63,9 +103,7 @@ def _effect_of(animation: dict) -> Optional[dict]:
         "kind": kind,
         "effect": effect,
         "direction": direction,
-        "duration": int(max(100, min(20000, _number(animation.get("duration"), 600)))),
-        "delay": int(max(0, min(60000, _number(animation.get("delay", animation.get("startTime")), 0)))),
-        "click": animation.get("trigger") == "on-click",
+        **timing,
     }
 
 
@@ -95,6 +133,7 @@ def element_effects(el: dict) -> list[dict]:
         "delay": int(max(0, min(60000, _number(animation.get("delayMs", el.get("animDelay")), 0)))),
         "click": animation.get("trigger") == "on-click",
         "order": _number(animation.get("order"), 0),
+        "basic": True,
     }]
 
 
@@ -110,7 +149,8 @@ def bullet_groups(levels: Iterable[int]) -> list[tuple[int, int]]:
 
 
 class _Timing:
-    def __init__(self):
+    def __init__(self, page: tuple[float, float] = (1280, 720)):
+        self.page = page  # slide size in the editor's pixels
         self._id = 2  # 1 is the root, 2 the main sequence
         self.clicks: list[str] = []
         self.builds: list[str] = []
@@ -143,8 +183,26 @@ class _Timing:
     def _fade(self, target: str, direction: str, dur: int) -> str:
         return f'<p:animEffect transition="{direction}" filter="fade"><p:cBhvr><p:cTn id="{self._next()}" dur="{dur}"/>{target}</p:cBhvr></p:animEffect>'
 
+    def _motion(self, effect: dict, target: str, node_type: str) -> str:
+        width, height = self.page
+        path = " ".join(
+            f"{command} " + " ".join(f"{x / width:.5f} {y / height:.5f}" for x, y in points)
+            for command, points in effect["path"]
+        )
+        outer_id, inner_id = self._next(), self._next()
+        return (
+            f'<p:par><p:cTn id="{outer_id}" presetID="0" presetClass="path" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">'
+            f'<p:stCondLst><p:cond delay="{effect.get("delay", 0)}"/></p:stCondLst><p:childTnLst>'
+            f'<p:animMotion origin="layout" path="{path}" pathEditMode="relative" ptsTypes=""><p:cBhvr>'
+            f'<p:cTn id="{inner_id}" dur="{effect["duration"]}" fill="hold"/>{target}'
+            "<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst>"
+            "</p:cBhvr></p:animMotion></p:childTnLst></p:cTn></p:par>"
+        )
+
     def _effect(self, effect: dict, spid: int, paragraph: Optional[int], node_type: str) -> str:
         target = self._target(spid, paragraph)
+        if effect["kind"] == "path":
+            return self._motion(effect, target, node_type)
         dur = effect["duration"]
         entrance = effect["kind"] == "entr"
         subtype = _FLY_SUBTYPE.get(effect.get("direction") or "", 0) if effect["effect"] == "fly" else 0
@@ -224,18 +282,24 @@ def _text_shape(shapes: list) -> Any:
     return None
 
 
-def apply_slide_animations(slide: Any, elements: list[dict], shapes_of: dict[int, list]) -> int:
-    """Write the slide's animation timing. `shapes_of` maps id(element) to the shapes it was exported as.
+def apply_slide_animations(
+    slide: Any, elements: list[dict], shapes_of: dict[int, list], page: tuple[float, float] = (1280, 720)
+) -> int:
+    """Write the slide's animation timing. `shapes_of` maps id(element) to the shapes it was exported as, `page` is the
+    slide's size in the editor's pixels.
 
     Returns the number of click or automatic steps written (0: the slide has no exportable animation).
     """
-    timing = _Timing()
+    timing = _Timing(page)
     automatic: list[tuple[dict, int, Optional[int]]] = []
     bullet_steps: list[list[tuple[dict, int, Optional[int]]]] = []
-    click_steps: list[tuple[float, list[tuple[dict, int, Optional[int]]]]] = []
+    # As in the editor's show: basic effects first, those of the same order on one click; then the timelines' animations,
+    # those of one click group (or the same order) on one click, wherever the group's first one comes.
+    basic_steps: dict[float, list[tuple[dict, int, Optional[int]]]] = {}
+    click_steps: dict[Any, tuple[float, list[tuple[dict, int, Optional[int]]]]] = {}
     fade = {"kind": "entr", "effect": "fade", "direction": None, "duration": 380, "delay": 0, "click": True}
 
-    for position, el in enumerate(elements):
+    for el in elements:
         if not isinstance(el, dict):
             continue
         shapes = shapes_of.get(id(el)) or []
@@ -254,24 +318,23 @@ def apply_slide_animations(slide: Any, elements: list[dict], shapes_of: dict[int
                     bullet_steps.append([(style, text_shape.shape_id, paragraph) for paragraph in range(start, end + 1)])
                 timing.builds.append(f'<p:bldP spid="{text_shape.shape_id}" grpId="0" build="p"/>')
                 effects = [effect for effect in effects if effect is not own]
-        for index, effect in enumerate(effects):
+        for effect in effects:
             targets = [(effect, shape.shape_id, None) for shape in shapes]
-            if effect["click"]:
-                # Legacy animations share a click when they have the same order; the others take one click each.
-                click_steps.append((effect.get("order", 1000 + position + index / 100), targets))
-            else:
+            order = effect.get("order", 0)
+            if not effect["click"]:
                 automatic.extend(targets)
+            elif effect.get("basic"):
+                basic_steps.setdefault(order, []).extend(targets)
+            else:
+                key = effect.get("group") or (f"order-{order:g}" if order > 0 else object())
+                click_steps.setdefault(key, (order if order > 0 else 1000 + len(click_steps), []))[1].extend(targets)
 
     timing.add_step(automatic, click=False)
     for step in bullet_steps:
         timing.add_step(step, click=True)
-    merged: list[tuple[float, list]] = []
-    for order, targets in sorted(click_steps, key=lambda item: item[0]):
-        if merged and merged[-1][0] == order and order < 1000:
-            merged[-1][1].extend(targets)
-        else:
-            merged.append((order, list(targets)))
-    for _order, targets in merged:
+    for _order, targets in sorted(basic_steps.items()):
+        timing.add_step(targets, click=True)
+    for _order, targets in sorted(click_steps.values(), key=lambda step: step[0]):
         timing.add_step(targets, click=True)
 
     xml = timing.xml()

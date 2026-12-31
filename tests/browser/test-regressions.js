@@ -9850,6 +9850,146 @@ async function test(name, fn) {
         await page.close();
     });
 
+    await test("objects that replace each other: the editor shows one step at a time, and still exports show how the slide ends", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const out = await page.evaluate(async () => {
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const animation = (id, list) => ({ elementId: id, timelines: [{ elementId: id, animations: list }] });
+            const step = (id, type, order, more) => ({ id, type, trigger: "on-click", clickGroup: `click-${order}`, order, delay: 0, duration: 300, easing: "linear", ...more });
+            const text = (id, content, list) => ({ id, type: "text", autoHeight: false, content, x: 100, y: 100, width: "600px", height: "60px", styles: { fontSize: "40px" }, animation: animation(id, list) });
+            state.slides[0].background = { type: "image", mimeType: "image/svg+xml", fit: "cover",
+                content: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="#102040"/></svg>') };
+            state.slides[0].elements = [
+                text("st-old", "Goodbye", [step("s1", "fadeOut", 1, { startOpacity: 1, endOpacity: 0 })]),
+                text("st-new", "Welcome", [step("s2", "fadeIn", 1, { startOpacity: 0, endOpacity: 1 })]),
+                { id: "st-ball", type: "shape", shapeType: "ellipse", x: 50, y: 400, width: "40px", height: "40px", styles: { backgroundColor: "#ffcc00" },
+                  animation: animation("st-ball", [
+                      { id: "s0", type: "moveAlongPath", trigger: "on-slide", delay: 0, duration: 300, easing: "linear", pathType: "linearPoints", linearPoints: [{ x: 0, y: 0 }, { x: 40, y: 10 }] },
+                      step("s3", "moveAlongPath", 2, { pathType: "linearPoints", linearPoints: [{ x: 40, y: 10 }, { x: 300, y: -50 }] }),
+                  ]) },
+            ];
+            renderSlidesFromState();
+            await wait(400);
+            const node = id => document.querySelector(`#slides-container [id="${id}"]`);
+            const seen = () => ["st-old", "st-new"].filter(id => Number(getComputedStyle(node(id)).opacity) > 0).join();
+            const at = async stage => {
+                setAnimationStage(stage);
+                await wait(250); // the editor's short transition
+                const now = { seen: seen(), ball: new DOMMatrix(node("st-ball").style.transform).e };
+                renderSlidesFromState(); // an edit draws objects anew: the step stays
+                await wait(250);
+                return { ...now, still: seen() };
+            };
+            const result = { options: [...document.querySelectorAll("#animation-stage-bar option")].map(option => option.value) };
+            renderSlidesFromState();
+            await wait(100);
+            const before = JSON.stringify(getPersistableState().slides);
+            result.first = document.querySelector("#animation-stage-bar select").value;
+            selectElement("st-new"); // hidden at this step: it shows while selected, to be edited
+            await wait(300);
+            result.selected = seen();
+            clearSelection();
+            await wait(300);
+            result.unselected = seen();
+            result.start = await at(0);
+            result.one = await at(1);
+            result.end = await at("end");
+            result.all = await at(null);
+            const after = JSON.stringify(getPersistableState().slides);
+            const from = [...before].findIndex((letter, index) => letter !== after[index]);
+            result.saved = after === before ? "same" : `${before.slice(Math.max(0, from - 60), from + 60)} -> ${after.slice(Math.max(0, from - 60), from + 60)}`;
+            const thumb = document.querySelector("#slide-previews .slide-thumbnail > div");
+            result.thumb = [...thumb.querySelectorAll('[data-type="text"]')].map(n => n.style.opacity || "1");
+            const words = async setting => {
+                setExportStage(setting);
+                const pages = [];
+                const realCapture = captureSlideCanvas, realLayer = addInvisibleTextLayer, realCreate = createExportPdf;
+                captureSlideCanvas = async () => Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
+                addInvisibleTextLayer = (_pdf, lines) => pages.push(lines.map(line => line.text).join(" "));
+                createExportPdf = page => Object.assign(realCreate(page), { save: () => {} });
+                const realHint = setProjectSaveHint;
+                setProjectSaveHint = text => { result.said = text; };
+                try { await exportPDF(); } finally { setProjectSaveHint = realHint; captureSlideCanvas = realCapture; addInvisibleTextLayer = realLayer; createExportPdf = realCreate; }
+                return pages;
+            };
+            result.pdf = {};
+            for (const setting of ["steps", "start", "all", "end"]) result.pdf[setting] = await words(setting);
+            const svg = window.exportCurrentSlideSceneSVG({ filename: "t.svg" }).svg;
+            result.svg = [svg.includes("Goodbye"), svg.includes("Welcome"), svg.includes(state.slides[0].background.content)];
+            await wait(250);
+            result.restored = seen();
+            // The picture fills its frame: html2canvas caught the slide during the canvas's opening animation.
+            const restoreUi = hideExportEditorUi();
+            const canvas = await withUnzoomedSlides(() => captureSlideCanvas(getActiveExportSlideElement(), getExportPageSetup(), 1));
+            restoreUi();
+            result.corner = [...canvas.getContext("2d").getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data];
+            return result;
+        });
+        assert(out.options.join() === "all,0,1,end", `steps offered: ${out.options}`);
+        assert(out.first === "0" && out.selected === "st-old,st-new" && out.unselected === "st-old", `a slide whose objects replace each other opens as in the show: ${JSON.stringify(out)}`);
+        assert(out.start.seen === "st-old" && out.one.seen === "st-new" && out.end.seen === "st-new" && out.all.seen === "st-old,st-new", `objects per step: ${JSON.stringify(out)}`);
+        assert(out.start.still === "st-old" && out.one.still === "st-new", `the step is lost on an edit: ${JSON.stringify(out)}`);
+        assert(out.start.ball === 90 && out.end.ball === 350 && out.all.ball === 50, `the moved object: ${JSON.stringify(out)}`);
+        assert(out.saved === "same", `looking at a step changed the deck: ${out.saved}`);
+        assert(out.thumb.join() === "0,1", `the thumbnail shows how the slide ends: ${out.thumb}`);
+        assert(JSON.stringify(out.pdf) === JSON.stringify({ steps: ["Goodbye", "Welcome", "Welcome"], start: ["Goodbye"], all: out.pdf.all, end: ["Welcome"] }) && out.pdf.all.length === 1 && /Goodbye/.test(out.pdf.all[0]) && /Welcome/.test(out.pdf.all[0]), `PDF pages: ${JSON.stringify(out.pdf)}`);
+        assert(/1 object that leaves during the show is not in it/.test(out.said), `the PDF leaves an object out without a word: ${out.said}`);
+        assert(!out.svg[0] && out.svg[1] && out.svg[2], `SVG: ${out.svg}`);
+        assert(out.restored === "st-old,st-new", `the editor after exporting: ${out.restored}`);
+        assert(out.corner[0] < 60 && out.corner[2] < 90, `a white edge around the picture: ${out.corner}`);
+        assert(!errors.length, errors.join("\n"));
+        await page.close();
+    });
+
+    await test("a slide with entrances only opens with all its objects, and a copied object keeps a click of its own", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const out = await page.evaluate(async () => {
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const enter = { id: "same", type: "fadeIn", trigger: "on-click", delay: 0, duration: 300, startOpacity: 0, endOpacity: 1 };
+            const box = id => ({ id, type: "shape", shapeType: "rectangle", x: 50, y: 100, width: "80px", height: "40px", styles: {}, animation: { timelines: [{ animations: [{ ...enter }] }] } });
+            state.slides[0].elements = [box("cp-a")];
+            renderSlidesFromState();
+            selectElement("cp-a");
+            duplicateSelectedElements();
+            clearSelection();
+            await wait(300);
+            const groups = _getAdvancedAnimationClickGroups(0);
+            return { shown: document.querySelector("#animation-stage-bar select").value, ids: groups.map(group => group.animationIds.join()) };
+        });
+        assert(out.shown === "all", `nothing leaves this slide, so nothing is hidden: ${JSON.stringify(out)}`);
+        assert(out.ids.length === 2 && out.ids[0] !== out.ids[1], `two clicks, each for its own object: ${JSON.stringify(out)}`);
+        assert(!errors.length, errors.join("\n"));
+        await page.close();
+    });
+
+    await test("SVG export: its fonts are in the file, and a line that fits its box is not broken", async () => {
+        const { page, errors } = await openFreshEditor(context);
+        const out = await page.evaluate(async () => {
+            const text = (id, content, styles) => ({ id, type: "text", autoHeight: false, content, x: 60, y: 100, width: "368px", height: "30px", styles: { fontSize: "23px", ...styles } });
+            state.slides[0].elements = [
+                text("sv-1", "May your barriers be crossed", { fontFamily: "DM Sans", fontWeight: "600", textAlign: "center" }),
+                text("sv-2", "Serif words", { fontFamily: "Georgia" }),
+            ];
+            renderSlidesFromState();
+            await document.fonts.load('600 23px "DM Sans"');
+            const result = window.exportCurrentSlideSceneSVG({ filename: "fonts.svg" });
+            const file = await result.saved;
+            const drawn = new DOMParser().parseFromString(file, "image/svg+xml");
+            const lines = id => drawn.querySelectorAll(`[data-node-id="${id}"] > text`).length;
+            return {
+                broken: !!drawn.querySelector("parsererror"),
+                faces: [...file.matchAll(/@font-face\{font-family:"([^"]+)";font-style:normal;font-weight:(\d+)[^}]*url\(data:font\/woff2;base64,/g)].map(match => match.slice(1, 3).join(" ")),
+                lines: lines("sv-1"),
+                families: [...new Set([...drawn.querySelectorAll("tspan")].map(node => node.getAttribute("font-family")))],
+            };
+        });
+        assert(!out.broken && out.lines === 1, `SVG text: ${JSON.stringify(out)}`);
+        assert(out.faces.join() === "dm sans 700", `the face the browser draws, and no other: ${JSON.stringify(out.faces)}`);
+        assert(out.families.includes("DM Sans, sans-serif") && out.families.includes("Georgia, serif"), `fallbacks: ${JSON.stringify(out.families)}`);
+        assert(!errors.length, errors.join("\n"));
+        await page.close();
+    });
+
     await test("research deck: footer and logo text changed on the master reach the slides that already exist, and SVG writes capitals", async () => {
         const { page } = await openFreshEditor(context);
         const out = await page.evaluate(async () => {

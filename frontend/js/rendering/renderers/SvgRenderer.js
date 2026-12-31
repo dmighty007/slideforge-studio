@@ -414,6 +414,13 @@ function renderImage(node = {}) {
     })}/>`;
 }
 
+// A picture behind the slide, fitted as in the editor.
+function renderPictureBackground(background, page) {
+    if (background.kind !== "image" || !background.src) return "";
+    const preserveAspectRatio = { contain: "xMidYMid meet", fill: "none" }[background.fit] || "xMidYMid slice";
+    return `<image ${attrsToString({ href: background.src, x: 0, y: 0, width: page.width, height: page.height, preserveAspectRatio })}/>`;
+}
+
 function renderTable(node = {}) {
     const b = node.bounds || {};
     const table = node.tableData || {};
@@ -575,7 +582,7 @@ export class SvgRenderer {
             ? renderCssBackground(background.css, page, String(slide.id || "slide").replace(/[^a-zA-Z0-9_-]/g, ""))
             : background.kind === "solid"
               ? renderCssBackground(background.color || "#ffffff", page, String(slide.id || "slide").replace(/[^a-zA-Z0-9_-]/g, ""))
-              : `<rect x="0" y="0" width="${page.width}" height="${page.height}" fill="#ffffff"/>`;
+              : `<rect x="0" y="0" width="${page.width}" height="${page.height}" fill="#ffffff"/>${renderPictureBackground(background, page)}`;
         const nodes = (slide.layers || [])
             .flatMap(layer => layer.nodes || [])
             .map(node => this.renderNode(node))

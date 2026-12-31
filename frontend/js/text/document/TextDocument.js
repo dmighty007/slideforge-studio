@@ -440,8 +440,17 @@
         return style;
     }
 
-    function estimateWidth(text, style = {}) {
+    let measuring = null;
+    // As wide as the font draws it: guessed from the number of letters, a line that fits its box was broken in two.
+    function textWidth(text, style = {}) {
         const size = parseFloat(style.fontSize) || 24;
+        measuring = measuring || (typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null);
+        if (measuring) {
+            measuring.font = "24px sans-serif"; // stays if the next line cannot be read
+            measuring.font = `${style.fontStyle === "italic" ? "italic " : ""}${style.fontWeight || 400} ${size}px ${style.fontFamily || "Inter, Arial, sans-serif"}`;
+            const spacing = (parseFloat(style.letterSpacing) || 0) * (/em$/.test(style.letterSpacing || "") ? size : 1);
+            return measuring.measureText(String(text || "")).width + spacing * String(text || "").length;
+        }
         const weightFactor = String(style.fontWeight || "").match(/bold|[6-9]00/) ? 0.61 : 0.56;
         return String(text || "").length * size * weightFactor;
     }
@@ -467,9 +476,12 @@
                     .split(/(\s+)/)
                     .filter(part => part.length)
                     .forEach(part => {
-                        const width = estimateWidth(part, effectiveStyle);
+                        const width = textWidth(part, effectiveStyle);
                         const used = current.runs.reduce((sum, item) => sum + item.width, 0);
-                        if (used + width > maxWidth - current.x && current.runs.length) pushLine();
+                        if (used + width > maxWidth - current.x + 0.5 && current.runs.length) {
+                            pushLine();
+                            if (!part.trim()) return; // the space a line breaks at
+                        }
                         current.runs.push({ text: part, width, style: effectiveStyle, sourceRunId: run.id });
                     });
             });

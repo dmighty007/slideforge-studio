@@ -16,6 +16,10 @@ description: Prepare staged builds, live scientific objects, notes, a talk timer
 3. Add emphasis, exits or supported motion paths where they help the explanation.
 4. Rehearse the sequence in presentation mode.
 
+A slide with animations has a step bar under the canvas. Choose **As the slide opens** or **After click 1** to see and arrange just what is on screen then; **All objects** shows everything at once. A slide whose objects replace each other starts at **As the slide opens**. To edit an object hidden at a step, select it in the layers list: it shows while selected. The bar only changes your view: the show and the saved deck stay the same.
+
+A click during a motion does not make the object jump. It goes on from where it is to its next path, or finishes its own path if the click is for something else. The rest of the earlier click is shown at once, so the order stays.
+
 Diagrams and bullet lists can be revealed progressively. Use the [animation showcase](../showcase/animations.md) to try the available kinds of motion.
 
 <figure class="sf-figure">

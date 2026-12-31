@@ -682,7 +682,8 @@ class PPTXExporterRegressionTests(TestCase):
         text_shape = next(shape for shape in slide.shapes if getattr(shape, "has_text_frame", False) and "Point one" in shape.text)
 
         self.assertEqual(str(slide.background.fill.fore_color.rgb), "0B2442")
-        self.assertEqual(str(text_shape.fill.fore_color.rgb), "1C334F")
+        self.assertEqual(str(text_shape.fill.fore_color.rgb), "FFFFFF")
+        self.assertIn('<a:alpha val="7000"/>', text_shape.element.xml)
         self.assertIn('buChar char="•"', text_shape.element.xml)
 
     def test_native_pptx_keeps_transparent_shapes_unfilled(self):

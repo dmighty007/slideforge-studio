@@ -48,7 +48,7 @@ function normalizeBounds(element = {}) {
 function compileBackground(slide = {}, theme = null) {
     const background = slide.background || {};
     if (background.type === "image" && background.content) {
-        return { kind: "image", src: background.content, exportPolicy: "raster" };
+        return { kind: "image", src: background.content, fit: background.fit || "cover", exportPolicy: "raster" };
     }
     if (background.type === "video" && background.content) {
         return { kind: "video", src: background.content, exportPolicy: "placeholder" };
